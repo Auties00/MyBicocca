@@ -1949,11 +1949,12 @@ export class AndroidDevice implements Device {
 	}
 
 	async fill(what: { css: string }, text: string): Promise<void> {
+		const up = await this.#e.keyboardShown();
 		await this.press(what);
 		const again = await keyboardComes(
 			{
 				shown: () => this.#e.keyboardShown(),
-				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api)) && (await this.#signInField(what.css)),
+				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api), up) && (await this.#signInField(what.css)),
 				tapAgain: () => this.press(what),
 				sleep: (ms) => this.#sleep(ms),
 				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
@@ -1961,7 +1962,7 @@ export class AndroidDevice implements Device {
 			20_000
 		);
 		if (again) {
-			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
+			const line = `${describeControl(what)}: ${this.#setup.target.browser === 'firefox' ? 'the keyboard went at the tap from one field of a sign-in form to the other' : 'the WebView held the keyboard back at the first tap in a sign-in form'}; a second one brought it`;
 			console.log(line);
 			this.#actionNotes.push(line);
 		}

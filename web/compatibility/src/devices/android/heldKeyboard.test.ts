@@ -54,3 +54,8 @@ test('a second tap that brings no keyboard either fails, and there is no third',
 test('only the WebView of Android 14 and later holds it back', () => {
 	assert.deepEqual([holdsKeyboard('webview', 37), holdsKeyboard('webview', 34), holdsKeyboard('webview', 32), holdsKeyboard('customtabs', 37), holdsKeyboard('chrome', 37)], [true, true, false, false, false]);
 });
+
+test('Firefox of Android 10 alone loses it from one field to the other, never at the first field', () => {
+	assert.equal(holdsKeyboard('firefox', 29, true), true);
+	assert.deepEqual([holdsKeyboard('firefox', 29), holdsKeyboard('firefox', 30, true), holdsKeyboard('firefox', 28, true), holdsKeyboard('chrome', 29, true), holdsKeyboard('webview', 32, true)], [false, false, false, false, false]);
+});
