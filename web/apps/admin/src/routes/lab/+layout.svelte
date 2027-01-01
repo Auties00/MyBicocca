@@ -356,7 +356,8 @@
 		padding: 24px;
 	}
 
-	@media (max-width: 640px) {
+	/* The menu, six faces and the longest state don't fit beside the logo. */
+	@media (max-width: 980px) {
 		header {
 			--room: 8px;
 			flex-wrap: wrap;
@@ -372,8 +373,13 @@
 		nav {
 			order: 1;
 			flex-basis: 100%;
-			justify-content: space-between;
 			margin-inline-start: -8px;
+		}
+	}
+
+	@media (max-width: 640px) {
+		nav {
+			justify-content: space-between;
 		}
 
 		nav a {

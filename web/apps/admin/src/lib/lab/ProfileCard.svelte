@@ -69,7 +69,6 @@
 		venue.profiles.get(shown) ?? { email: shown, name: null, logins: [shown] }
 	);
 	const mine = $derived(known.email === me.id);
-	const hue = $derived(hueOf(known.email));
 	/** A long one breaks before its @. */
 	const [login, domain] = $derived(known.email.split(/(?=@)/));
 	const emails = $derived(known.name ? known.logins : known.logins.slice(1));
@@ -116,9 +115,9 @@
 
 <Dialog bind:open={() => who !== null, (open) => !open && (who = null)} width={380}>
 	{#snippet header(id)}
-		<div class="person" style:--hue={hue}>
+		<div class="person">
 			<div class="face">
-				<Shape shape={SHAPE_OF[HUES.indexOf(hue)]} turns={!!here} />
+				<Shape shape={SHAPE_OF[HUES.indexOf(hueOf(known.email))]} turns={!!here} />
 				<div class="picture">
 					<Face {lab} who={{ kind: 'person', id: known.email, name: known.email }} size={124} />
 					{#if here}<Online size={22} />{/if}
@@ -184,19 +183,22 @@
 {/snippet}
 
 <style>
-	/* As wide as the dialog, in the person's own colour. */
+	/* As wide as the dialog. */
 	.person {
 		display: grid;
 		justify-items: center;
 		gap: 12px;
 		margin: -22px -22px 0;
 		padding: 22px 22px 6px;
-		background: linear-gradient(oklch(31% 0.055 var(--hue)), transparent 78%);
+		background: linear-gradient(
+			color-mix(in srgb, var(--container) 62%, var(--surface-raised)),
+			transparent 78%
+		);
 		text-align: center;
 	}
 
 	.face {
-		--shape: oklch(41% 0.075 var(--hue));
+		--shape: color-mix(in srgb, var(--container), var(--on-container) 12%);
 		--ring: var(--shape);
 		display: grid;
 		place-items: center;

@@ -437,6 +437,7 @@
 		}
 
 		.top > :global(.button) {
+			grid-area: 1 / 4;
 			margin: 6px 0 0 -16px;
 		}
 
@@ -447,6 +448,7 @@
 
 		.again {
 			justify-self: end;
+			margin-block: 6px;
 		}
 	}
 
