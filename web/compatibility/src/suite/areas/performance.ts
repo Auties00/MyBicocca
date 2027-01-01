@@ -19,7 +19,8 @@ import { browserHere } from '../define.ts';
 import { atDesktop } from '../boxes.ts';
 import { layoutShift } from '../shift.ts';
 import { Problems } from '../problems.ts';
-import { audit, visit } from '../steps.ts';
+import { audit } from '../check.ts';
+import { visit } from '../visit.ts';
 import { firstLine } from '../../errors.ts';
 
 const SLOWDOWN = 4;

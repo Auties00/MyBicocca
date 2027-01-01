@@ -3,7 +3,11 @@
 // its text nodes are taken away, must keep working through a navigation, and must still lay out.
 import { area, scenario } from '../context.ts';
 import { layerNamed, PIN } from '../layers.ts';
-import { audit, onceFree, runSteps, settled, shown, until, visit } from '../steps.ts';
+import { audit } from '../check.ts';
+import { onceFree } from '../press.ts';
+import { runSteps } from '../steps.ts';
+import { settled, until } from '../wait.ts';
+import { shown, visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'services/exams'])

@@ -3,7 +3,7 @@ import { DESKTOP, LANDSCAPE, PHONE, SHORT_TABLET, TABLET, type Box } from '../co
 import type { Device } from '../devices/device.ts';
 import type { Viewport } from '../page/contract.ts';
 import { noteInReport, skip } from './context.ts';
-import { until } from './steps.ts';
+import { until } from './wait.ts';
 
 export { DESKTOP, LANDSCAPE, PHONE, SHORT_TABLET, type Box };
 

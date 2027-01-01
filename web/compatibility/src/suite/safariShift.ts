@@ -15,7 +15,7 @@ import { sentence, type AuditFinding } from '../page/findings.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import { endAsSkipped, noteInReport } from './context.ts';
-import { fatal, settled } from './steps.ts';
+import { fatal, settled } from './wait.ts';
 
 export const KNOWN_LIMIT = 'known limit of Safari on iOS 26.0: a plain page shows it too';
 /** What Safari 26.0 takes off, in the screen's points, and how far from it a reading may be. */

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
-import { fatal, until } from './steps.ts';
+import { fatal, until } from './wait.ts';
 import { TimedOut } from '../core/errors.ts';
 import { messageOf } from '../errors.ts';
 

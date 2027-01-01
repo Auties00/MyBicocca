@@ -5,7 +5,10 @@ import type { Target } from '../../config/schema.ts';
 import type { Fixture } from '../../page/options.ts';
 import { area, scenario } from '../context.ts';
 import { Problems } from '../problems.ts';
-import { audit, path, runSteps, shown, visit } from '../steps.ts';
+import { audit } from '../check.ts';
+import { path } from '../wait.ts';
+import { runSteps } from '../steps.ts';
+import { shown, visit } from '../visit.ts';
 
 const ROUTES = [
 	'calendar?view=week',

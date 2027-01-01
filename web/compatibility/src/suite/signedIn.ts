@@ -9,7 +9,9 @@ import type { Step, Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { DESKTOP, resize } from './boxes.ts';
-import { noAlerts, runSteps, shown, until, visit } from './steps.ts';
+import { noAlerts, shown, visit } from './visit.ts';
+import { runSteps } from './steps.ts';
+import { until } from './wait.ts';
 
 /** Whether the target uses the production build signed in. */
 export const signedIn = (target: Pick<Target, 'id'>) => SIGNED_IN.includes(whole(target));

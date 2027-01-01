@@ -1,6 +1,7 @@
 import { NotPressable, PressCovered, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
-import { onceFree, until } from './steps.ts';
+import { onceFree } from './press.ts';
+import { until } from './wait.ts';
 
 /**
  * Presses a control of the player's, whose controls step aside after 3 s of playing: at once `pointer-events:

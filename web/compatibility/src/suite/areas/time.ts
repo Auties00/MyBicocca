@@ -12,7 +12,10 @@ import { NOW } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
 import { Problems } from '../problems.ts';
 import { apply } from '../settings.ts';
-import { audit, sought, until, visit } from '../steps.ts';
+import { audit } from '../check.ts';
+import { sought } from '../press.ts';
+import { until } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 interface Moment {
 	name: string;

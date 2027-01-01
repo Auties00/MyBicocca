@@ -6,7 +6,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
-import { audit, cannotPlay, keptOffline, noAlerts, onceFree, path, PLAYER_FAILED, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit } from '../check.ts';
+import { cannotPlay, noAlerts, PLAYER_FAILED, shown, visit } from '../visit.ts';
+import { keptOffline, uncontrolled, workerless } from '../worker.ts';
+import { onceFree } from '../press.ts';
+import { path, until } from '../wait.ts';
 import { astray, landing, leftHow, type Left } from '../backLanding.ts';
 import { openLeaving } from '../leftAtOnce.ts';
 

@@ -14,7 +14,11 @@ import { inTurn } from './inTurn.ts';
 import { messageOf } from '../errors.ts';
 import { Problems } from './problems.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, cannotPlay, fatal, firefoxPlays, inspect, keyboardHidden, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { audit, inspect } from './check.ts';
+import { cannotPlay, firefoxPlays, visit } from './visit.ts';
+import { fatal, settled, until, untilSaying } from './wait.ts';
+import { keyboardHidden, keyboardUp, onceFree } from './press.ts';
+import { runSteps } from './steps.ts';
 import { turnedAndBack } from './upright.ts';
 
 export const PIN = {

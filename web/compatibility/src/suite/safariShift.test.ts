@@ -8,7 +8,7 @@ import { targets } from '../config/matrix.ts';
 import type { Device } from '../devices/device.ts';
 import { sentence, type AuditFinding } from '../page/findings.ts';
 import { begin, type Context } from './context.ts';
-import { audit } from './steps.ts';
+import { audit } from './check.ts';
 import { mayShift, plainToo, SafariShift, short, type Look } from './safariShift.ts';
 
 /** The study plan and the plain page as the iPhone with 26.0 gave them (rented Mac, 27 Dec 2026). */

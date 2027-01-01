@@ -8,7 +8,9 @@ import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
 import { staysUpright, turn, turnedAndBack } from '../upright.ts';
 import { Problems } from '../problems.ts';
-import { inspect, onceFree, settled, until } from '../steps.ts';
+import { inspect } from '../check.ts';
+import { onceFree } from '../press.ts';
+import { settled, until } from '../wait.ts';
 
 /** Phones and tablets both ways, desktop screens, and what browser zoom leaves of a 1280×800 window. */
 const USUAL: Box[] = [

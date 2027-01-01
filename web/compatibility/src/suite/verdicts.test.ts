@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import type { Layer } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import { besideItsAnchor } from './layers.ts';
-import { axeFailures, inspect, noAlerts } from './steps.ts';
+import { axeFailures, inspect } from './check.ts';
+import { noAlerts } from './visit.ts';
 
 /** A device whose page answers what is given: a value, or one after the other of a list of them, the last again. */
 const answering = (answers: Record<string, unknown[]>) =>

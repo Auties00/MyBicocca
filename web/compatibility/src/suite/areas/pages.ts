@@ -17,7 +17,9 @@ import { drawnPicture, viewportLook } from '../drawn.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
 import { Problems } from '../problems.ts';
 import { lessonDay, signedIn, signIn } from '../signedIn.ts';
-import { arrived, audit, sheetUp, shown, until, visit } from '../steps.ts';
+import { arrived, shown, visit } from '../visit.ts';
+import { audit } from '../check.ts';
+import { sheetUp, until } from '../wait.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /**

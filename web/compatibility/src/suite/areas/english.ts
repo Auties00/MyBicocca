@@ -6,7 +6,8 @@ import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import { atDesktop, boxes, resize } from '../boxes.ts';
 import { apply, storeTheme } from '../settings.ts';
-import { audit, axeFailures, visit } from '../steps.ts';
+import { audit, axeFailures } from '../check.ts';
+import { visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['login', ...pages])

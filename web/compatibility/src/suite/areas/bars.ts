@@ -13,7 +13,10 @@ import { area, scenario, skip, undo } from '../context.ts';
 import { browserHere } from '../define.ts';
 import { drawnPicture, screenLook } from '../drawn.ts';
 import { useTheDialog } from '../layers.ts';
-import { inspect, onceFree, path, settled, until, visit } from '../steps.ts';
+import { inspect } from '../check.ts';
+import { onceFree } from '../press.ts';
+import { path, settled, until } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 /** Swipes the middle of the screen up or down, as a thumb does: from 68% of the height to 30%, or back. */
 async function swipe(d: Device, direction: 'up' | 'down') {

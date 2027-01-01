@@ -5,7 +5,7 @@ import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import { drawnPicture, viewportLook } from '../drawn.ts';
 import { Problems } from '../problems.ts';
-import { visit } from '../steps.ts';
+import { visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['login', ...pages])

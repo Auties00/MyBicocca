@@ -8,7 +8,8 @@ import { browserHere } from '../define.ts';
 import { fits, named, SizesGot, type Box } from '../boxes.ts';
 import { auditInTurn, openPin, PIN } from '../layers.ts';
 import { Problems } from '../problems.ts';
-import { audit, inspect, visit } from '../steps.ts';
+import { audit, inspect } from '../check.ts';
+import { visit } from '../visit.ts';
 
 const MODES: WindowMode[] = ['split-half', 'split-third', 'slide-over', 'stage-manager', 'freeform', 'desktop-windowing', 'ipados-windows'];
 const HEIGHTS = [300, 350, 400, 450, 500, 550, 600];

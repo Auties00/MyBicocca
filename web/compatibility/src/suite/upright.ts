@@ -8,7 +8,7 @@ import type { Device } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Screen, Target } from '../config/schema.ts';
 import { mayTurn } from '../config/android.ts';
-import { fatal, settled, until } from './steps.ts';
+import { fatal, settled, until } from './wait.ts';
 import { messageOf } from '../errors.ts';
 
 /** Whether the app keeps this screen upright: an Android phone, a closed foldable or an iPhone. */

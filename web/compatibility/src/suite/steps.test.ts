@@ -20,7 +20,12 @@ import { begin, Skip, type Context } from './context.ts';
 import type { AuditFinding } from '../page/findings.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
-import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardHidden, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying, workersNow } from './steps.ts';
+import { arrived, cannotPlay, playerNotice, unlikeAnApp } from './visit.ts';
+import { audit } from './check.ts';
+import { eitherInReach, keyboardHidden, keyboardUp, onceFree, sought, steady, TOAST_WAIT } from './press.ts';
+import { runSteps } from './steps.ts';
+import { uncontrolled, workersNow } from './worker.ts';
+import { until, untilSaying } from './wait.ts';
 
 interface Fake {
 	device: Device;

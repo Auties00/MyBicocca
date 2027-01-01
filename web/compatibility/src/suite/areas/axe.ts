@@ -8,7 +8,9 @@ import { boxes, DESKTOP, fits, named, PHONE, resize, type Box } from '../boxes.t
 import { cameraRefused, layerFits, leftOut, openLayer, opensScanner } from '../layers.ts';
 import { Problems } from '../problems.ts';
 import { apply, storeTheme } from '../settings.ts';
-import { axeFailures as axe, settled, visit } from '../steps.ts';
+import { axeFailures as axe } from '../check.ts';
+import { settled } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 /** Wide enough for what stands beside the calendar in every view. */
 const WIDE: Box = [1440, 900];

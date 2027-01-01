@@ -5,7 +5,7 @@ import { Unsupported } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { Skip } from './context.ts';
 import { Problems } from './problems.ts';
-import { fatal } from './steps.ts';
+import { fatal } from './wait.ts';
 
 /** What stands in the way of one and of all after it: they are not run, and it names them. */
 export class NoneAfter extends Error {}

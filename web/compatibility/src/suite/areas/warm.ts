@@ -3,7 +3,8 @@
 import { area, scenario, Skip } from '../context.ts';
 import { atDesktop } from '../boxes.ts';
 import { layoutShift } from '../shift.ts';
-import { audit, shown, visit } from '../steps.ts';
+import { audit } from '../check.ts';
+import { shown, visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['calendar?view=week', 'services', 'elearning/5101', 'map', 'settings', 'services/exams'])

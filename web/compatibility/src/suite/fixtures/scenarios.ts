@@ -20,7 +20,8 @@ import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
 import { Problems } from '../problems.ts';
 import { SafariShift } from '../safariShift.ts';
-import { audit, eitherInReach } from '../steps.ts';
+import { audit } from '../check.ts';
+import { eitherInReach } from '../press.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');

@@ -22,7 +22,7 @@ import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import type { Site } from '../site/contract.ts';
-import { settled } from './steps.ts';
+import { settled } from './wait.ts';
 
 /** The least a phone's keyboard takes of the window, in CSS px: less missing is not a keyboard's height. */
 export const KEYBOARD = 180;

@@ -4,7 +4,8 @@
 // PIN dialog's buttons must stay inside. First the sweep proves it sees a page that is broken
 // on purpose (/__ci/wide, broken from 480 to 498 pixels). Only sweep targets run this file.
 import { area, scenario } from '../context.ts';
-import { runSteps, visit } from '../steps.ts';
+import { runSteps } from '../steps.ts';
+import { visit } from '../visit.ts';
 import { FROM, ranges, share, TO } from '../widths.ts';
 
 area((c) => {

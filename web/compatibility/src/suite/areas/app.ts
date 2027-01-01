@@ -4,7 +4,10 @@
 import { area, scenario } from '../context.ts';
 import { browserHere } from '../define.ts';
 import { layerNamed, PIN } from '../layers.ts';
-import { audit, runSteps, shown, unlikeAnApp, until } from '../steps.ts';
+import { audit } from '../check.ts';
+import { runSteps } from '../steps.ts';
+import { shown, unlikeAnApp } from '../visit.ts';
+import { until } from '../wait.ts';
 
 area(() => {
 	scenario('installed app', async (t, c) => {

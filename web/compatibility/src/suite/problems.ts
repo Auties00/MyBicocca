@@ -10,7 +10,7 @@ import { machineFailed } from '../core/errors.ts';
 import type { Finding } from '../contracts/outcome.ts';
 import { messageOf } from '../errors.ts';
 import { foundIn, keepFound, type Kept } from './context.ts';
-import { fatal } from './steps.ts';
+import { fatal } from './wait.ts';
 
 export class Problems implements Kept {
 	readonly between: string;

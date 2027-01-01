@@ -6,7 +6,8 @@ import { fileName, pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import { browserHere } from '../define.ts';
 import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
-import { settled, shown, until, visit } from '../steps.ts';
+import { settled, until } from '../wait.ts';
+import { shown, visit } from '../visit.ts';
 
 /** Chrome before 108 fills a sheet after the other, 32,018 of them, for an empty row with a gap; Edge 109 never ends (the app's emptyRowsOnPaper.ts). */
 const ENDLESS = 100;

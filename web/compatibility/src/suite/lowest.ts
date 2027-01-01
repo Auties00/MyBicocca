@@ -1,6 +1,7 @@
 // The lowest control of an open layer, proven drawn where a finger or the mouse reaches it.
 import type { Device } from '../devices/device.ts';
-import { fatal, onceFree } from './steps.ts';
+import { fatal } from './wait.ts';
+import { onceFree } from './press.ts';
 
 /**
  * Finds the open layer's lowest control on the screen. The app may put an equal one in its place between its marking

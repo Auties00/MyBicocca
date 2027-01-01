@@ -7,7 +7,8 @@ import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
 import { auditInTurn, layersInTurn, leftOut } from '../layers.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
-import { runSteps, visit } from '../steps.ts';
+import { runSteps } from '../steps.ts';
+import { visit } from '../visit.ts';
 
 /** The app's own mark for a page used by finger (app.html). */
 const BY_FINGER = 'html[data-pointer="coarse"]';

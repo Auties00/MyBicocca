@@ -19,7 +19,8 @@ import { fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario } from '../context.ts';
 import { browserHere } from '../define.ts';
 import { passedOver, passesLinks } from '../focusWalk.ts';
-import { until, visit } from '../steps.ts';
+import { until } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 /** The stops taken: the course's content with its seven sections open has about 40 controls. */
 const STOPS = 50;
