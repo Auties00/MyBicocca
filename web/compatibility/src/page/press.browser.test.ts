@@ -147,7 +147,36 @@ inBrowsers(() => {
 				}
 			}, change);
 			await browser.pause(100);
-			assert.equal((await call('pressSeen'))?.changedSinceMouseUp, true, change);
+			seen = await call('pressSeen');
+			assert.equal(seen?.changedSinceMouseUp, true, change);
+			assert.match(seen?.change ?? '', { node: /^body.*: span put in$/, attribute: /Save.*: its data-busy$/, text: /Save.*: (its text|#text put in)/, scroll: /style$|^a scroll$/ }[change], change);
+		}
+		// What changed before the mouseup, in its very task, is none; the change named is the one after it.
+		await call('pressArm');
+		await browser.execute(() => {
+			const button = document.querySelector('#save')!;
+			button.setAttribute('data-before', '');
+			button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+			button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+		});
+		seen = await call('pressSeen');
+		assert.deepEqual([seen?.changedSinceMouseUp, seen?.change], [false, undefined]);
+		await browser.execute(() => document.querySelector('#save')!.setAttribute('data-after', ''));
+		await browser.pause(100);
+		assert.match((await call('pressSeen'))?.change ?? '', /: its data-after$/);
+		// A file the page starts to load ahead is none; a style sheet is.
+		for (const rel of ['modulepreload', 'stylesheet']) {
+			await call('pressArm');
+			await browser.execute((rel: string) => {
+				const button = document.querySelector('#save')!;
+				button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+				button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+				button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+				document.head.append(Object.assign(document.createElement('link'), { rel, href: 'data:text/javascript,' }));
+			}, rel);
+			await browser.pause(100);
+			assert.equal((await call('pressSeen'))?.changedSinceMouseUp, rel === 'stylesheet', rel);
 		}
 		// Put in and taken out at once, as the app measures its text size after each touch: nothing of it is left.
 		for (const at of ['head', 'body', 'moved', 'own'] as const) {

@@ -69,10 +69,10 @@ export function pressError(missed: PressMissed): Error {
 }
 
 /** How long the finger was down and what the mouse's events did: 3 ms and none of them, once, on an iPad with iOS 18.6 (CI run 52878852159). */
-const heldWords = (seen: Pick<PressSeen, 'heldFor' | 'mouse' | 'mouseBeforeUp' | 'changedSinceMouseUp'>) =>
+const heldWords = (seen: Pick<PressSeen, 'heldFor' | 'mouse' | 'mouseBeforeUp' | 'changedSinceMouseUp' | 'change'>) =>
 	seen.heldFor == null
 		? ''
-		: `, down for ${seen.heldFor} ms, ${!seen.mouse ? "none of the mouse's events" : seen.mouseBeforeUp ? `the mouse's events before the lift, the page ${seen.changedSinceMouseUp ? 'changed' : 'the same'} since` : "the mouse's events after the lift"}`;
+		: `, down for ${seen.heldFor} ms, ${!seen.mouse ? "none of the mouse's events" : seen.mouseBeforeUp ? `the mouse's events before the lift, the page ${seen.changedSinceMouseUp ? 'changed' : 'the same'} since${seen.change ? ` (${seen.change})` : ''}` : "the mouse's events after the lift"}`;
 
 /** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
 export const STILL_BEFORE = 500;
