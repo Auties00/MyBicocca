@@ -185,11 +185,12 @@ export async function settings(ui: Native, page: string, option: string | readon
 	await turnTo(ui, 'com.apple.Preferences');
 	try {
 		await delay(1600);
-		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR))) await throughSearch(ui, page);
-		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+		const small = await smallWindow(ui);
+		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
+		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
 		if (!(await chosen(ui, named(names)))) {
 			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
-			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
 			if (!(await chosen(ui, named(names)))) console.log(`Nor after the second press`);
 		}
 	} finally {
@@ -267,14 +268,32 @@ export async function fromBelow(ui: Native, predicate: string, page: ReadonlySet
 }
 
 /** Presses an element of a list, scrolling the list until it shows. */
-async function scrollTo(ui: Native, predicate: string, what: string, x?: number) {
-	if (!(await scrolledTo(ui, predicate, x))) throw new DeviceFault(`${what} is not on the screen`);
+async function scrollTo(ui: Native, predicate: string, what: string, x?: number, within?: Rect) {
+	if (!(await scrolledTo(ui, predicate, x, within))) throw new DeviceFault(`${what} is not on the screen`);
 }
 
-/** Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never does. */
-async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<boolean> {
+/**
+ * Settings' window where it is lower than the screen: on an iPad it keeps the size it was last given. Flicked by the
+ * screen's height there, its list went past the row between two looks, for 7 scenarios and two restarts (iPadOS 27.0,
+ * CI run 53017330283).
+ */
+async function smallWindow(ui: Native): Promise<Rect | undefined> {
+	const { height } = await ui.window();
+	for (const id of await displayed(ui, 'type == "XCUIElementTypeWindow"')) {
+		const r = await rectOf(ui, id).catch(gone);
+		if (r && r.height > 200 && r.height < height * 0.9) return r;
+	}
+	return undefined;
+}
+
+/**
+ * Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never
+ * does. `within`: the window the list is in, where it is not the screen's height; scrolled by less than it shows.
+ */
+async function scrolledTo(ui: Native, predicate: string, x?: number, within?: Rect): Promise<boolean> {
 	const { width, height } = await ui.window();
-	const at = x ?? width / 2;
+	const at = within ? within.x + Math.min(x ?? within.width / 2, within.width / 2) : (x ?? width / 2);
+	const [from, to, ms] = within ? [within.y + within.height * 0.75, within.y + within.height * 0.45, 900] : [height * 0.75, height * 0.3, 500];
 	for (let tries = 0; tries < 10; tries++) {
 		const [id] = await displayed(ui, predicate);
 		if (id) {
@@ -293,7 +312,7 @@ async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<bo
 			await delay(900);
 			return true;
 		}
-		await flick(ui, { x: at, y: height * 0.75 }, { x: at, y: height * 0.3 }, 500);
+		await flick(ui, { x: at, y: from }, { x: at, y: to }, ms);
 		await delay(500);
 	}
 	return false;
