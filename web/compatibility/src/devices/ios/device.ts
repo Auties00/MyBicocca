@@ -40,7 +40,8 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, pressedAgain, TapTaken } from '../clicked.ts';
+import { armClick, pressedAgain, pressEnded, pressError, type NoClick, type PressMissed } from '../clicked.ts';
+import { explanations, type Explanation } from './pressAgain.ts';
 import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { holdsStill, LIFT_EDGE, standing, viewText } from '../native.ts';
 import { explainMarkers, findMarkers, markerBlobs, markersGone, marksStayed, type Markers } from '../picture/markers.ts';
@@ -1269,7 +1270,7 @@ return true;`,
 			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
 			const firstTap = this.core.firstTap.take();
 			// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
-			let lost: { error: NoClick; armed: string } | undefined;
+			let lost: { missed: PressMissed; armed: string | null } | undefined;
 			let near: { at: Point; radius: number };
 			for (let attempt = 0; ; attempt++) {
 				// A control gone by the second tap may be gone through the first: said so, and not waited for.
@@ -1279,7 +1280,7 @@ return true;`,
 				// Before the arm: nothing runs between the arm and the tap.
 				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
 				const p = toPoints(at, scale);
-				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
+				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`taken`).
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
 				// Not known counts as had: the focus then proves nothing of this press (`focusedAllTheSame`).
@@ -1289,15 +1290,15 @@ return true;`,
 				if (lost) {
 					// Unreadable: red. No record (null) is a new document, which only the first press's click can have opened.
 					const late = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => undefined);
-					if (late === undefined || (late && (late.away || late.cancelled))) throw lost.error;
+					if (late === undefined || (late && (late.away || late.cancelled))) throw pressError(lost.missed);
 					if (late === null || late.click || late.doc !== lost.armed) {
-						const line = `${lost.error.message}: its click came as the control was marked again: no second press made`;
+						const line = `${lost.missed.why}: its click came as the control was marked again: no second press made`;
 						console.log(line);
 						this.acted.push(line);
 						break;
 					}
 					this.core.lostClicks++;
-					const line = `${lost.error.message}: Safari gave the mouse's events before the finger's lift, then no click, and nothing of the page changed since: pressed once more (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
+					const line = `${lost.missed.why}: Safari gave the mouse's events before the finger's lift, then no click, and nothing of the page changed since: pressed once more (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
 					console.log(line);
 					this.acted.push(line);
 					this.happened.push({ event: 'pressed-again', why: 'lost-click' });
@@ -1313,66 +1314,46 @@ return true;`,
 				if (this.tab !== undefined) await delay(TAB_CLOSES_MS);
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
-				let note: string | ClickedElsewhere | null | undefined;
-				try {
-					note = await clicked(this, what, armed, {
-						away: async () => {
-							// A question that fails says nothing moved: the press then ends as it would have.
-							const now = await this.viewport().then(
-								(v) => v.visual.height,
-								() => shown
-							);
-							return Math.abs(now - shown) > 4
-								? `the page's visible height changed (${Math.round(shown)} px, then ${Math.round(now)}): Safari's bars or the keyboard`
-								: undefined;
-						}
-					});
-				} catch (error) {
-					// Never more than two taps: either cause gives the first one, and only the first, again.
-					if (attempt === 0 && error instanceof ClickedElsewhere) note = error;
-					else if (attempt === 0 && error instanceof TapTaken) {
-						const line = `${error.message}: pressed once more where the control now stands`;
-						console.log(line);
-						this.acted.push(line);
-						this.happened.push({ event: 'pressed-again', why: 'moved' });
-						await delay(500);
-						continue;
+				const ended = await pressEnded(this, what, armed, {
+					away: async () => {
+						// A question that fails says nothing moved: the press then ends as it would have.
+						const now = await this.viewport().then(
+							(v) => v.visual.height,
+							() => shown
+						);
+						return Math.abs(now - shown) > 4
+							? `the page's visible height changed (${Math.round(shown)} px, then ${Math.round(now)}): Safari's bars or the keyboard`
+							: undefined;
 					}
-					// A press with the sign of a lost click is that rule's alone, with its checks and its count.
-					else if (attempt === 0 && firstTap && !(error instanceof NoClick && error.mouseBeforeUp) && (await this.firstTapLost(error))) {
-						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
-						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
-						console.log(line);
-						this.acted.push(line);
-						this.happened.push({ event: 'pressed-again', why: 'lost-click' });
-						continue;
-					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
-						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST + this.core.afresh} in this job)`;
-						console.log(line);
-						this.acted.push(line);
-						this.happened.push({ event: 'pressed-again', why: 'lost-finger' });
-						continue;
-					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
-						lost = { error: error as NoClick, armed };
-						continue;
-					} else if (!had && (await this.focusedAllTheSame(error))) {
-						this.core.lostClicks++;
-						const line = `${messageOf(error)}: Safari's engine gave the mouse's events before the finger's lift, then no click, but the field has the focus: pressed (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
-						console.log(line);
-						this.acted.push(line);
-						break;
-					} else throw error;
+				});
+				if (ended.kind === 'pressed') {
+					if (ended.note) console.log(`${describeControl(what)}: ${ended.note}`);
+					break;
 				}
-				if (note instanceof ClickedElsewhere) {
-					const line = `${note.message}: pressed once more, marked anew`;
+				const say = (line: string, again?: Extract<ScenarioEvent, { event: 'pressed-again' }>['why']) => {
 					console.log(line);
 					this.acted.push(line);
-					this.happened.push({ event: 'pressed-again', why: 'moved' });
+					if (again) this.happened.push({ event: 'pressed-again', why: again });
+				};
+				const why = await this.explained(ended, explanations(ended, { attempt, firstTap, armed, hadFocus: had }), armed, tapped);
+				if (why === undefined) throw pressError(ended);
+				if (why === 'moved') {
+					say(`${ended.why}: pressed once more, marked anew`, 'moved');
 					await delay(1000);
-					continue;
+				} else if (why === 'taken') {
+					say(`${ended.why}: pressed once more where the control now stands`, 'moved');
+					await delay(500);
+				} else if (why === 'firstTap')
+					// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
+					say(`${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${ended.kind === 'noClick' ? ended.down : null}): tapped once more`, 'lost-click');
+				else if (why === 'lostFinger')
+					say(`${ended.why}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST + this.core.afresh} in this job)`, 'lost-finger');
+				else if (why === 'lostClick') lost = { missed: ended, armed };
+				else {
+					this.core.lostClicks++;
+					say(`${ended.why}: Safari's engine gave the mouse's events before the finger's lift, then no click, but the field has the focus: pressed (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`);
+					break;
 				}
-				if (note) console.log(`${describeControl(what)}: ${note}`);
-				break;
 			}
 			await delay(300);
 			// The markers were erased before the press: none may be left on the screen after it.
@@ -2055,6 +2036,30 @@ return true;`,
 		return this.guard('reopen', () => this.reopenNow(url));
 	}
 
+	/** The first of these explanations that holds for a press without its click. */
+	private async explained(missed: PressMissed, ask: Explanation[], armed: string | null, tapped: number): Promise<Explanation | undefined> {
+		const noClick = missed.kind === 'noClick' ? missed : undefined;
+		const holds = (explanation: Explanation) => {
+			switch (explanation) {
+				case 'moved':
+				case 'taken':
+					return true;
+				case 'lostFinger':
+					return this.fingerLost(armed, tapped);
+				case 'firstTap':
+					return !!noClick && this.firstTapLost(noClick);
+				case 'lostClick':
+					return !!noClick && this.clickLost(noClick, armed);
+				case 'focused':
+					return !!noClick && this.focusedAllTheSame(noClick);
+			}
+		};
+		for (const explanation of ask) {
+			if (await holds(explanation)) return explanation;
+		}
+		return undefined;
+	}
+
 	/**
 	 * Whether the simulator lost the finger of the press made at `tapped` (`fingerLost`), and it may be made
 	 * again: not past the job's count, not where its log cannot be read, and not where the page has had the
@@ -2079,10 +2084,10 @@ return true;`,
 	 * again: not past the job's count, and only by the page's record read now; one that cannot be read gives none.
 	 * Counted only once the second press is made (`press`), after a last look for a late click.
 	 */
-	private async clickLost(error: unknown, armed: string | null): Promise<boolean> {
-		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
+	private async clickLost(missed: NoClick, armed: string | null): Promise<boolean> {
+		if (!missed.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
 		const again = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
-		return lostClick(error, armed, again);
+		return lostClick(missed, armed, again);
 	}
 
 	/**
@@ -2090,17 +2095,16 @@ return true;`,
 	 * focus, which it had not before. The keyboard that came with it has changed the page since, so it is not made again (Firefox on
 	 * iOS 27.2, the password after the e-mail address, CI run 52878852159).
 	 */
-	private async focusedAllTheSame(error: unknown): Promise<boolean> {
-		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
-		if (error.onControl !== true || !error.down || error.down !== error.up) return false;
+	private async focusedAllTheSame(missed: NoClick): Promise<boolean> {
+		if (!missed.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
+		if (missed.onControl !== true || !missed.down || missed.down !== missed.up) return false;
 		return this.script<boolean>(MARKED_FOCUSED, true).catch(() => false);
 	}
 
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
-	private async firstTapLost(error: unknown): Promise<boolean> {
-		if (!(error instanceof NoClick)) return false;
+	private async firstTapLost(missed: NoClick): Promise<boolean> {
 		const keyboardUp = await this.keyboardShown().catch(() => true);
-		return lostFirstTap(error, { system: this.info.system, keyboardUp });
+		return lostFirstTap(missed, { system: this.info.system, keyboardUp });
 	}
 
 	/** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
