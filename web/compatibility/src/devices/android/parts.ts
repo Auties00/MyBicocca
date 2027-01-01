@@ -6,7 +6,7 @@ import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import type { Site } from '../../site/contract.ts';
 import type { DeviceInfo, WindowMode } from '../device.ts';
 import type { Emulator } from './adb.ts';
-import type { AndroidTarget, Driving } from './browsers.ts';
+import type { AndroidTarget, BrowserApp, Driving } from './browsers.ts';
 import type { Physical } from './screen.ts';
 
 /** What the device was started with: the matrix's target, one screen configuration, the site. */
@@ -38,4 +38,14 @@ export class Notes {
 	actionNotes: string[] = [];
 	/** Of these, what the report counts (Device.events). */
 	happened: ScenarioEvent[] = [];
+}
+
+/** What each part has at hand. */
+export interface Common {
+	readonly setup: AndroidSetup;
+	/** The emulator, each of its commands checking the scenario's lease before and after. */
+	readonly e: Emulator;
+	readonly app: BrowserApp | undefined;
+	readonly info: DeviceInfo;
+	readonly notes: Notes;
 }

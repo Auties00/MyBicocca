@@ -13,11 +13,9 @@
 // Every press is a native tap (adb input), proven by the marker pixels (devices/native.ts, searched
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
-import { execFile } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
@@ -46,22 +44,11 @@ import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type BrowserApp } from './browsers.ts';
-import {
-	appiumCapabilities,
-	appiumListsSocket,
-	chromedriverCapabilities,
-	chromiumMilestone,
-	devtoolsSockets,
-	geckoCapabilities,
-	pickContext,
-	socketFrom,
-	targetsText,
-	type SessionPlan
-} from './capabilities.ts';
-import { APPIUM, APPIUM_LOG, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
+import { appiumCapabilities, appiumListsSocket, chromedriverCapabilities, chromiumMilestone, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
+import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
-import { Notes, type AndroidSetup } from './parts.ts';
+import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
@@ -80,10 +67,11 @@ import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
 import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
+import { Evidence } from './evidence.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -163,6 +151,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #evidence: Evidence;
 	readonly #app?: BrowserApp;
 	readonly #notes = new Notes();
 	#socket?: string;
@@ -183,15 +172,10 @@ export class AndroidDevice implements Device {
 	readonly #ui: BrowserUi;
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
-	#deaths = 0;
 	/** When the clipboard was last filled (Date.now()), as long as Android's preview of it may still be up (`#previewAway`). */
 	#copied: number | undefined;
 	/** Which image and emulator ran, for the start's notes (`#readImage`). */
 	#imageLine?: string;
-	/** Sessions that did not start, for their logs' file names. */
-	#sessionFailures = 0;
-	/** system_server's process as last read (`#systemRestarted`). */
-	#systemServer?: string;
 	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
 	#barOverLayer: string | undefined;
 	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
@@ -207,9 +191,6 @@ export class AndroidDevice implements Device {
 	#paintedOver = 0;
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
 	#schemeRead = false;
-	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
-	#kept = 0;
-	#keptOf = new Map<string, number>();
 	/** What the device is set to now, so a reset only changes what a scenario changed. */
 	#state: Settings;
 	/**
@@ -258,6 +239,17 @@ export class AndroidDevice implements Device {
 				? undefined
 				: APPS[setup.target.browser === 'customtabs' ? (setup.target.host ?? 'chrome') : setup.target.browser];
 		this.info = setup.info;
+		const common: Common = { setup, e: this.#e, app: this.#app, info: this.info, notes: this.#notes };
+		this.#evidence = new Evidence(common, {
+			session: () => this.#session !== undefined,
+			pkg: () => this.#pkg(),
+			running: () => this.#running(),
+			native: (work) => this.#native(work),
+			tree: () => this.#tree(),
+			windows: () => this.#windows(),
+			measureBars: () => this.#measureBars(),
+			call: (name, args, options) => this.call(name, args, options)
+		});
 		this.#ui = {
 			browser: setup.info.browser,
 			pkg: this.#pkg(),
@@ -266,7 +258,7 @@ export class AndroidDevice implements Device {
 			mobile: (name, args) => this.#mobile(name, args),
 			tree: () => this.#tree(),
 			sleep: (ms) => this.#sleep(ms),
-			keep: (label) => this.#keepScreen(label),
+			keep: (label) => this.#evidence.keepScreen(label),
 			closeOffer: async () => !!(await this.#closeOffer(await this.#tree(), true)),
 			turned: () => this.#turned,
 			upright: (work) => this.#upright(work)
@@ -520,8 +512,8 @@ export class AndroidDevice implements Device {
 	 * configuration says. Called once by `launch`.
 	 */
 	async boot(): Promise<void> {
-		this.#imageLine ??= await this.#readImage();
-		await this.#systemRestarted();
+		this.#imageLine ??= await this.#evidence.readImage();
+		await this.#evidence.systemRestarted();
 		// Folded first (`#start`): the browser's first tab asks for the site as the configured screen has it.
 		await this.#start(this.#blank(), true);
 		await this.#configure();
@@ -533,24 +525,6 @@ export class AndroidDevice implements Device {
 
 	#blank() {
 		return this.#setup.site.url('demo', '__ci/blank');
-	}
-
-	/**
-	 * Which image and which emulator ran, as one line for the start's notes: the image's build fingerprint
-	 * and the emulator's version (`emulator -version` from ANDROID_HOME). sdkmanager installs the newest
-	 * image revision each run, and API 37.0's changed between 23 and 25 December with nothing in the
-	 * reports to say so. A part that cannot be read says so; never throws.
-	 */
-	async #readImage(): Promise<string> {
-		const fingerprint = (await this.#e.sh(['getprop', 'ro.build.fingerprint']).catch(() => '')).trim() || 'unread';
-		const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
-		const emulator = sdk
-			? await promisify(execFile)(join(sdk, 'emulator', process.platform === 'win32' ? 'emulator.exe' : 'emulator'), ['-version'], { timeout: 30_000 }).then(
-					({ stdout }) => /Android emulator version (\S+ \(build_id \d+\))/.exec(stdout)?.[1] ?? 'unread',
-					() => 'unread'
-				)
-			: 'unread (no ANDROID_HOME)';
-		return `The image: ${fingerprint}; the emulator: ${emulator}`;
 	}
 
 	/** The posture the screen configuration says, before the browser starts (`#start` at boot, after a reboot). */
@@ -730,7 +704,7 @@ export class AndroidDevice implements Device {
 			}
 			if (!socket)
 				throw new DeviceDied(
-					`${this.#app.label} opened no DevTools socket${found ? ` (@${found} before)` : ''}${await this.#devtoolsReport()}${await this.#startEvidence()}`
+					`${this.#app.label} opened no DevTools socket${found ? ` (@${found} before)` : ''}${await this.#evidence.devtoolsReport()}${await this.#evidence.startEvidence()}`
 				);
 			this.#socket = socket;
 		}
@@ -758,7 +732,7 @@ export class AndroidDevice implements Device {
 			this.#webContext = pickContext(contexts, plan);
 			if (this.#webContext) break;
 			if (Date.now() > end)
-				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#devtoolsReport()}${await this.#startEvidence()}`);
+				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#evidence.devtoolsReport()}${await this.#evidence.startEvidence()}`);
 			await this.#sleep(1000);
 		}
 		const channel = new WebDriverChannel(this.#web);
@@ -789,8 +763,8 @@ export class AndroidDevice implements Device {
 			if (await probe.next(generation, wait).then(() => true, () => false)) {
 				// Started, but not cleanly: a crash or a dialog on the way is reported, never masked.
 				if (done.length) {
-					const kept = await this.#keepScreen('start').catch(() => '');
-					const why = await this.#saveLogs('start').catch(() => '');
+					const kept = await this.#evidence.keepScreen('start').catch(() => '');
+					const why = await this.#evidence.saveLogs('start').catch(() => '');
 					console.log(
 						`::warning title=Browser start::${this.info.browser} on ${this.info.system} reached its first page only after: ${done.join(', ')}${kept}. ${why.split('\n').slice(-3).join(' | ')}`
 					);
@@ -807,7 +781,7 @@ export class AndroidDevice implements Device {
 			const running = await this.#running();
 			const stuck = repeatedDialog(answers);
 			if (stuck)
-				throw new DeviceDied(`${this.info.browser} did not start: the system kept answering "${stuck}" (waited on three times)${await this.#startEvidence()}`);
+				throw new DeviceDied(`${this.info.browser} did not start: the system kept answering "${stuck}" (waited on three times)${await this.#evidence.startEvidence()}`);
 			if (!answered.length && running) {
 				// Running behind another app (the launcher, as a person would see it): brought forward as a
 				// person does, opening it again, at most twice and only after two looks agree; said with
@@ -839,53 +813,8 @@ export class AndroidDevice implements Device {
 		}
 		throw new DeviceDied(
 			`${this.info.browser} opened no page that the probe could reach in 90 s` +
-				`${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#startEvidence()}`
+				`${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#evidence.startEvidence()}`
 		);
-	}
-
-	/**
-	 * For the error of a browser that did not start: whether it runs, its first crash (a Java
-	 * exception's or a native signal's line), what the screen shows, and the screen, crash.log and
-	 * processes.log kept in the results (`#keepScreen`, `#saveLogs`).
-	 */
-	async #startEvidence(): Promise<string> {
-		const running = await this.#running().catch(() => false);
-		const crashes = await this.#e.crashes(400).catch(() => '');
-		const lines = crashes.split('\n').filter((line) => /FATAL EXCEPTION|Fatal signal|>>> \S+ <<<|Abort message|Process: /.test(line));
-		// The browser's own first (its package in the line), else whichever app's came first.
-		const crash = lines.find((line) => line.includes(this.#pkg())) ?? lines[0];
-		const names = this.#session ? shownNames(await this.#tree().catch(() => [] as UiNode[])) : [];
-		const kept = await this.#keepScreen('start').catch(() => '');
-		await this.#saveLogs('start').catch(() => '');
-		return (
-			`; ${running ? 'it runs' : 'it is not running'}${crash ? `; it crashed: ${crash.trim().slice(0, 200)}` : ''}` +
-			`${this.#session ? `; it shows: ${names.length ? names.join(' | ') : 'nothing'}` : ''}${kept}`
-		);
-	}
-
-	/**
-	 * Keeps the screen in the configuration's results, for a failure the names on screen do not
-	 * explain: its accessibility tree as Appium dumps it (every window's, with ids, classes and what
-	 * each says of itself, such as whether it scrolls), as `<label>-<n>-screen.xml`, and a screenshot,
-	 * as `<label>-<n>-screen.png`. The first five of a label only: a failure that repeats on every
-	 * scenario (no page view, 212 times in a configuration) is told by its first. What to add to the
-	 * error: where they are, or nothing.
-	 */
-	async #keepScreen(label: string): Promise<string> {
-		const results = this.#setup.results;
-		const count = (this.#keptOf.get(label) ?? 0) + 1;
-		if (!results || count > 5) return '';
-		this.#keptOf.set(label, count);
-		const name = `${label}-${++this.#kept}-screen`;
-		const [xml, png] = [
-			await this.#native((s) => s.getPageSource()).catch(() => ''),
-			await this.#e.screenshot().catch(() => undefined)
-		];
-		if (!xml && !png) return '';
-		await mkdir(results, { recursive: true });
-		if (xml) await writeFile(join(results, `${name}.xml`), xml);
-		if (png) await writeFile(join(results, `${name}.png`), png);
-		return `; the screen is kept as ${[xml && `${name}.xml`, png && `${name}.png`].filter(Boolean).join(' and ')}`;
 	}
 
 	/**
@@ -925,7 +854,7 @@ export class AndroidDevice implements Device {
 		} catch (error) {
 			await server[Symbol.asyncDispose]();
 			throw new DeviceDied(
-				`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`,
+				`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}${await this.#evidence.socketEvidence(socket)}${await this.#evidence.startEvidence()}`,
 				{ cause: error }
 			);
 		}
@@ -959,7 +888,7 @@ export class AndroidDevice implements Device {
 			if (Array.isArray(list) && list.some((t) => (t as { type?: unknown }).type === 'page')) break;
 			if (Date.now() > end || done.length > STEPS)
 				throw new DeviceDied(
-					`${this.info.browser} showed no page on @${socket}${done.length > STEPS ? ` after ${done.length} steps` : ' in 90 s since its last step'}${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`
+					`${this.info.browser} showed no page on @${socket}${done.length > STEPS ? ` after ${done.length} steps` : ' in 90 s since its last step'}${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#evidence.socketEvidence(socket)}${await this.#evidence.startEvidence()}`
 				);
 			// The system's "isn't responding" dialog first (`#answer`): Opera's welcome under it is still in
 			// the tree, and a tap meant for it lands on the dialog's dimmed backdrop.
@@ -990,50 +919,9 @@ export class AndroidDevice implements Device {
 			await this.#sleep(2000);
 		}
 		if (done.length) {
-			const kept = await this.#keepScreen('start').catch(() => '');
+			const kept = await this.#evidence.keepScreen('start').catch(() => '');
 			console.log(`::warning title=Browser start::${this.info.browser} on ${this.info.system} showed its page only after: ${done.join(', ')}${kept}`);
 		}
-	}
-
-	/**
-	 * For chromedriver failing on a socket, read the moment it gave up: the engine the socket names
-	 * (`/json/version`) and the targets it lists (`/json/list`; chromedriver attaches only to a
-	 * `page`), both kept whole in the results as `devtools-<n>.json`, and told in short.
-	 */
-	async #socketEvidence(socket: string): Promise<string> {
-		const read = (path: string) => this.#e.devtools(socket, path).catch((error: unknown) => ({ error: firstLine(error) }));
-		const version = (await read('/json/version')) as Record<string, unknown>;
-		const list = await read('/json/list');
-		let kept = '';
-		const results = this.#setup.results;
-		if (results) {
-			const name = `devtools-${++this.#kept}.json`;
-			await mkdir(results, { recursive: true });
-			await writeFile(join(results, name), JSON.stringify({ socket, version, list }, null, 2));
-			kept = `, kept as ${name}`;
-		}
-		const engine = [version.Browser, version['User-Agent']].filter((v) => typeof v === 'string').join('; ');
-		return `; @${socket} names ${engine || JSON.stringify(version)} and lists ${targetsText(list)}${kept}`;
-	}
-
-	/**
-	 * The DevTools sockets on the device and what each answers on `/json/list` (forwarded here), for
-	 * the error of a browser Appium offers no web context for: Appium drops a socket whose list is
-	 * empty or does not answer (`ensureWebviewsHavePages`), and lists only `<name>_devtools_remote`.
-	 */
-	async #devtoolsReport(): Promise<string> {
-		const sockets = devtoolsSockets(await this.#e.expr('cat /proc/net/unix').catch(() => ''));
-		if (!sockets.length) return '; no DevTools socket is listening on the device';
-		const seen: string[] = [];
-		for (const socket of sockets) {
-			try {
-				const list = (await this.#e.devtools(socket, '/json/list')) as unknown[];
-				seen.push(`@${socket}: ${list.length} targets`);
-			} catch (error) {
-				seen.push(`@${socket}: ${firstLine(error)}`);
-			}
-		}
-		return `; DevTools sockets on the device: ${seen.join(', ')}`;
 	}
 
 	/** The tab the driver is on is this device's own; every tab there now is not a new one. */
@@ -1201,7 +1089,7 @@ export class AndroidDevice implements Device {
 			connectionRetryTimeout: 300_000,
 			logLevel: 'warn'
 		}).catch(async (error: Error) => {
-			const kept = await this.#keepSessionLogs(since);
+			const kept = await this.#evidence.keepSessionLogs(since);
 			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}${kept}`, { cause: error });
 		});
 		try {
@@ -1343,7 +1231,7 @@ export class AndroidDevice implements Device {
 					(why: unknown) => `the document before does not answer (${firstLine(why)})`
 				);
 				throw new DeviceDied(
-					`The tab does not leave for the blank page: ${error.message}; ${answers}; its processes: ${own.join(' | ') || 'none'}${await this.#keepScreen('wedged')}`
+					`The tab does not leave for the blank page: ${error.message}; ${answers}; its processes: ${own.join(' | ') || 'none'}${await this.#evidence.keepScreen('wedged')}`
 				);
 			}
 			throw Error(`Opening ${url}: ${error.message}`);
@@ -1699,7 +1587,7 @@ export class AndroidDevice implements Device {
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
 			if (frozen !== undefined) this.#stoodStill = true;
-			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#around()}`;
+			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#evidence.around()}`;
 			if (now && wentWithPage(before, now)) throw new Moved(how);
 			throw 'covered' in markers ? new Covered(how) : Error(how);
 		}
@@ -1721,7 +1609,7 @@ export class AndroidDevice implements Device {
 		// sliding away or back after a scroll): the visual viewport says so.
 		if (after && viewMoved(before.viewport, after.viewport)) {
 			if (!retried && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
-			throw new Moved(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
+			throw new Moved(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#evidence.around()}`);
 		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
@@ -2158,7 +2046,7 @@ export class AndroidDevice implements Device {
 
 	async reset(): Promise<void> {
 		this.#notes.resetNotes = [];
-		await this.#systemRestarted();
+		await this.#evidence.systemRestarted();
 		// The logs of a failure then hold only this scenario.
 		await this.#e.clearLogs();
 		await this.#leaveAddressBar();
@@ -2228,7 +2116,7 @@ export class AndroidDevice implements Device {
 					}
 				),
 			startAgain: () => this.reopen(this.#blank()),
-			keep: () => this.#keepScreen('stood-still').catch(() => '')
+			keep: () => this.#evidence.keepScreen('stood-still').catch(() => '')
 		});
 		if (!stood) return undefined;
 		this.#standsStill = !stood.draws;
@@ -2248,75 +2136,8 @@ export class AndroidDevice implements Device {
 				? (await this.#setup.emulator.alive()) && (await this.#running().catch(() => false))
 				: !!this.#page && (await this.#setup.emulator.alive()) && (await this.#page.alive().catch(() => false));
 		const crashes = await this.#setup.emulator.crashes(400);
-		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#saveLogs(living ? 'failure' : 'died');
+		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#evidence.saveLogs(living ? 'failure' : 'died');
 		return living;
-	}
-
-	/**
-	 * What a session that did not start leaves to read: the Appium server's log (its last 400 lines, which
-	 * hold the session's attempt) and the device's log since the attempt began, kept as
-	 * session-<n>-appium.log and session-<n>-logcat.log in the results. Returned: the files' names, for the
-	 * failure's message (CI run 51774613083: "Appium Settings app is not running after 30000ms", and
-	 * nothing more to go by). Never throws.
-	 */
-	async #keepSessionLogs(since: string): Promise<string> {
-		const results = this.#setup.results;
-		if (!results) return '';
-		const n = ++this.#sessionFailures;
-		const appium = await readFile(APPIUM_LOG, 'utf8').then(
-			(log) => log.split('\n').slice(-400).join('\n'),
-			(error: unknown) => `Appium's log unread: ${messageOf(error)}`
-		);
-		// Since the attempt began: a refusal at the start of Appium's 30 s wait is the cause, its end only the
-		// failure, and a fresh emulator logs too much in between for a count of lines to reach back.
-		const logcat = await this.#e
-			.exec(['logcat', '-d', '-v', 'time', ...(since ? ['-T', since] : ['-t', '10000'])], 60_000)
-			.catch((error: unknown) => `logcat unread: ${messageOf(error)}`);
-		try {
-			await mkdir(results, { recursive: true });
-			await writeFile(join(results, `session-${n}-appium.log`), appium);
-			await writeFile(join(results, `session-${n}-logcat.log`), logcat);
-			return ` (kept: session-${n}-appium.log, session-${n}-logcat.log)`;
-		} catch (error) {
-			return ` (its logs not kept: ${messageOf(error)})`;
-		}
-	}
-
-	/**
-	 * Whether Android's whole system started again since the last look (system_server's process changed),
-	 * never silent: said in the job's log and as a note of the scenario that follows (resetNotes). API
-	 * 37.0's images did so every 20 s with gesture navigation, and every scenario then failed as a lost
-	 * browser (provision.ts, THREE_BUTTONS_ONLY_API). Read as the device starts and before each scenario;
-	 * never throws.
-	 */
-	async #systemRestarted(): Promise<void> {
-		const now = (await this.#e.sh(['pidof', 'system_server']).catch(() => '')).trim();
-		if (!now) return;
-		if (this.#systemServer && now !== this.#systemServer) {
-			const line = `Android's system started again before this scenario (system_server ${this.#systemServer} became ${now})`;
-			console.log(`::warning title=System restarted::${this.info.browser} on ${this.info.system}: ${line}`);
-			this.#notes.resetNotes.push(line);
-		}
-		this.#systemServer = now;
-	}
-
-	/** crash.log and processes.log (what Android killed and why), kept for every failure. */
-	async #saveLogs(label: string): Promise<string> {
-		const e = this.#setup.emulator;
-		const [crashes, processes] = [await e.crashes(400), await e.processes()];
-		const n = ++this.#deaths;
-		if (this.#setup.results) {
-			await mkdir(this.#setup.results, { recursive: true });
-			await writeFile(join(this.#setup.results, `${label}-${n}-crash.log`), crashes);
-			await writeFile(join(this.#setup.results, `${label}-${n}-processes.log`), processes);
-			// The driver's own last words: chromedriver's log goes to Appium's.
-			const appium = await readFile(APPIUM_LOG, 'utf8').catch((error: unknown) => `Appium's log unread: ${messageOf(error)}`);
-			await writeFile(join(this.#setup.results, `${label}-${n}-appium.log`), appium.split('\n').slice(-400).join('\n'));
-		} else
-			console.log(
-				`::warning title=Logs lost::No results folder for ${label}-${n}-crash.log and processes.log: pass \`results\` to launch (or set MYBICOCCA_RESULTS)\n${crashes.slice(-4000)}\n${processes.slice(-4000)}`
-			);
-		return processes.split('\n').slice(-20).join('\n') || crashes.split('\n').slice(-20).join('\n');
 	}
 
 	/**
@@ -2325,7 +2146,7 @@ export class AndroidDevice implements Device {
 	 * (crash.log, processes.log); a film running is kept and goes on in a file of its own.
 	 */
 	async restart(): Promise<void> {
-		const why = await this.#saveLogs('died');
+		const why = await this.#evidence.saveLogs('died');
 		console.log(`::warning title=Browser died::${this.info.browser} on ${this.info.system} restarts. ${why.split('\n').slice(-3).join(' | ')}`);
 		await this.#film.pause().catch((e: Error) => console.warn(`The film's part could not be kept: ${e.message}`));
 		await this.#teardown();
@@ -2346,7 +2167,7 @@ export class AndroidDevice implements Device {
 		} else rebooted = true;
 		if (rebooted) {
 			// The suite's own reboot is no restart to report.
-			this.#systemServer = undefined;
+			this.#evidence.systemServer = undefined;
 			await e.reboot();
 			await prepare(this.#setup);
 			this.#turned = false;
@@ -2405,36 +2226,6 @@ export class AndroidDevice implements Device {
 		await this.#setup.emulator.sh(['am', 'force-stop', this.#pkg()]).catch(() => {});
 		await stopAppium(this.#setup.appium);
 		await stopMarkers();
-	}
-
-	/**
-	 * What lay around a control no press could reach, for the failure's message, so that one run tells a
-	 * hiding keyboard, a bar, another window or a layer apart: the on-screen keyboard, the browser's bars
-	 * and the page's view on the screen (screen pixels), the windows besides the page, the visual
-	 * viewport (CSS pixels) and the page's open layer. Each part that cannot be read says so; it never
-	 * fails the step itself.
-	 */
-	async #around(): Promise<string> {
-		const read = async <T>(what: () => Promise<T>, text: (value: T) => string) =>
-			what().then(text, (error: unknown) => `unread (${firstLine(error)})`);
-		const parts = [
-			`keyboard ${await read(() => this.#e.keyboardShown(), (up) => (up ? 'up' : 'down'))}`,
-			`bars ${await read(() => this.#measureBars(), (b) => `top ${b.top}, bottom ${b.bottom}`)}`,
-			`page view ${await read(
-				async () => pageView(await this.#tree(), this.#pkg()),
-				(v) => (v ? `${v.left},${v.top} to ${v.right},${v.bottom}` : 'none')
-			)}`,
-			`windows ${await read(() => this.#windows(), (w) => w.join(', ') || 'none')}`,
-			`visual ${await read(
-				() => this.call('viewport', [], { again: true }),
-				(v) => `${Math.round(v.visual.width)}x${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetLeft)},${Math.round(v.visual.offsetTop)} scale ${v.visual.scale.toFixed(2)}, scrolled ${Math.round(v.scrollY)}`
-			)}`,
-			`layer ${await read(
-				async () => [await this.call('layer', [], { again: true }), await this.call('depth', [], { again: true })] as const,
-				([kind, depth]) => `${kind ?? 'none'} (depth ${depth})`
-			)}`
-		];
-		return ` [${parts.join('; ')}]`;
 	}
 
 	/** Whether the screen shows anything: after a crash the emulator's graphics can stay black. */
@@ -2574,7 +2365,7 @@ export class AndroidDevice implements Device {
 	async #closeOwnDialog(nodes: UiNode[]): Promise<string | undefined> {
 		const dialog = ownDialog(nodes, this.#pkg());
 		if (!dialog) return undefined;
-		const kept = await this.#keepScreen('own-dialog');
+		const kept = await this.#evidence.keepScreen('own-dialog');
 		await this.#e.keyevent(BACK);
 		await this.#sleep(700);
 		const what = `${this.info.browser}: its own dialog over the page closed with Back (${dialog.join(' | ')})`;
@@ -2584,7 +2375,7 @@ export class AndroidDevice implements Device {
 
 	async #measureBars(): Promise<{ top: number; bottom: number; left: number; right: number }> {
 		const view = await this.#pageView();
-		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#keepScreen('no-page-view')}`);
+		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#evidence.keepScreen('no-page-view')}`);
 		const { width, height } = await display(this.#e);
 		return { top: view.top, bottom: height - view.bottom, left: view.left, right: width - view.right };
 	}
@@ -2592,7 +2383,7 @@ export class AndroidDevice implements Device {
 	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
 	async #foldBars([from, to]: readonly [number, number] = SWIPED, ms = SWIPE_MS): Promise<boolean> {
 		const { view, kept } = await this.#pageViewOrKept(true);
-		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
+		if (!view) throw Error(`No page view on screen to swipe${await this.#evidence.keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
 		const before = view.top + (screen - view.bottom);
 		const x = (view.left + view.right) / 2;
@@ -2775,7 +2566,7 @@ export class AndroidDevice implements Device {
 			task = await this.#task();
 			const lost = /freeform/.test(task.mode) && !(await this.#windowDraws());
 			if (lost) {
-				const kept = await this.#keepScreen('free-window').catch(() => '');
+				const kept = await this.#evidence.keepScreen('free-window').catch(() => '');
 				if (!losesFreeWindow(this.#setup.target)) throw Error(`The browser, moved open into a free window, drew nothing of its page there for ${DRAWS_WITHIN_MS / 1000} s${kept}`);
 				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${kept}`;
 				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
