@@ -25,14 +25,10 @@ import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
 import { answered, beforeBrowser, firstStart, run, simctl, until, xcrun } from './shell.ts';
+import { deniesCamera, denyCamera, forgetSitesIn } from './sitePreferences.ts';
 import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
-	CAMERA_DENIED_SQL,
-	CAMERA_READ_SQL,
-	CAMERA_SCHEMA_SQL,
-	SITE_TABLES_SQL,
-	forgetSitesSql,
 	FENNEC,
 	FIREFOX_GROUP,
 	FIREFOX_PREVENT,
@@ -42,7 +38,6 @@ import {
 	SAFARI,
 	SAFARI_IPAD_PREVENT,
 	barsPlan,
-	cameraSchemaOk,
 	defaultsEqual,
 	defaultsArgs,
 	firstLife,
@@ -489,11 +484,8 @@ export async function cameraDenied(udid: string, required: boolean, token?: Toke
 		return false;
 	}
 	for (const db of found) {
-		const schema = await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_SCHEMA_SQL]));
-		if (!cameraSchemaOk(schema)) throw Error(`${db} has no default_preferences (preference, default_value) table: ${schema.trim() || 'no such table'}`);
-		await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_DENIED_SQL]));
-		const value = (await host(token, 'sqlite3', () => run('sqlite3', [db, CAMERA_READ_SQL]))).trim();
-		if (value !== '1') throw Error(`${db} kept the camera's default at ${value || 'nothing'} after it was set to 1 (Deny)`);
+		token?.check('PerSitePreferences.db');
+		denyCamera(db);
 	}
 	return true;
 }
@@ -502,9 +494,8 @@ export async function cameraDenied(udid: string, required: boolean, token?: Toke
 export async function forgetSitePreferences(udid: string, token?: Token): Promise<string[]> {
 	const emptied: string[] = [];
 	for (const db of await containerFiles(udid, 'PerSitePreferences.db', token)) {
-		const tables = (await host(token, 'sqlite3', () => run('sqlite3', [db, SITE_TABLES_SQL]))).split('\n').map((line) => line.trim()).filter(Boolean);
-		if (tables.length) await host(token, 'sqlite3', () => run('sqlite3', [db, forgetSitesSql(tables)]));
-		emptied.push(...tables);
+		token?.check('PerSitePreferences.db');
+		emptied.push(...forgetSitesIn(db));
 	}
 	return emptied;
 }
@@ -512,9 +503,8 @@ export async function forgetSitePreferences(udid: string, token?: Token): Promis
 /** Whether every PerSitePreferences.db already denies the camera (read only: Safari may run). */
 export async function cameraIsDenied(udid: string, token?: Token): Promise<boolean> {
 	const found = await containerFiles(udid, 'PerSitePreferences.db', token);
-	if (!found.length) return false;
-	for (const db of found) if ((await host(token, 'sqlite3', () => run('sqlite3', ['-readonly', db, CAMERA_READ_SQL]).catch(() => ''))).trim() !== '1') return false;
-	return true;
+	token?.check('PerSitePreferences.db');
+	return found.length > 0 && found.every(deniesCamera);
 }
 
 /** Safari's container plist, read once at Safari's launch. */

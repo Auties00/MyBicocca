@@ -205,32 +205,6 @@ export const PREVENT: { domain: string; values: Record<string, boolean> }[] = [
 	{ domain: 'com.apple.keyboard.preferences', values: { DidShowContinuousPathIntroduction: true, AutomaticMinimizationEnabled: false } }
 ];
 
-/**
- * Safari's camera answer for every site, in PerSitePreferences.db: 1 is Deny (Safari's
- * default_preferences, as administrators set it on macOS; not documented for iOS, so the table's
- * shape is checked first and the value read back). The simulator has no camera; the scanner's
- * answer to a refusal is what is checked.
- */
-export const CAMERA_SCHEMA_SQL = 'PRAGMA table_info(default_preferences);';
-export const CAMERA_DENIED_SQL = [
-	"DELETE FROM default_preferences WHERE preference = 'PerSitePreferencesCamera';",
-	"INSERT INTO default_preferences (preference, default_value) VALUES ('PerSitePreferencesCamera', 1);"
-].join(' ');
-export const CAMERA_READ_SQL = "SELECT default_value FROM default_preferences WHERE preference = 'PerSitePreferencesCamera';";
-
-/**
- * What Safari keeps for single sites (page zoom, desktop site) is in the same database, a row per site in a
- * table with a `domain`: the statement that lists those tables, and the ones that empty them.
- */
-export const SITE_TABLES_SQL = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c ON c.name = 'domain' WHERE m.type = 'table';";
-export const forgetSitesSql = (tables: string[]) => tables.map((table) => `DELETE FROM "${table.replaceAll('"', '""')}";`).join(' ');
-
-/** Whether `PRAGMA table_info(default_preferences)` (sqlite3's `cid|name|type|...` lines) has the columns written. */
-export function cameraSchemaOk(pragma: string) {
-	const columns = new Set(pragma.split('\n').map((line) => line.split('|')[1]?.trim()).filter(Boolean));
-	return columns.has('preference') && columns.has('default_value');
-}
-
 /** The `simctl` commands, after `xcrun`, that put a booted simulator in the screen configuration. */
 export function screenCommands(udid: string, screen: Screen): string[][] {
 	return [
