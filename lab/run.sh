@@ -8,5 +8,5 @@ mkdir -p "$W/out"
 export LAB_OUT="$W/out/lab" LAB_TOP=136
 for l in $LABS; do MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/$l.ts" one new $l; done
 export MYBICOCCA_ONLY="$ONLY"
-[ -z "$ONLY" ] || for n in 1; do one new $n; done
+[ -z "$ONLY" ] || for n in 1 2; do one new $n; done
 exit $bad

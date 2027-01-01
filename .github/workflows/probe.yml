@@ -50,7 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-33-tablet-firefox-2, labs: '', only: '^(flow coffeecapp-top-up-no-answer|reduced motion: (flows|layers) 2 of 2)$' }
+          - { id: android-32-phone-firefox-3, labs: '', only: '^(text size (1.3|2) times the configuration's|window freeform|page services)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
