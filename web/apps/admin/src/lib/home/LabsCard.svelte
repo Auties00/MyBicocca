@@ -14,6 +14,7 @@
 	import { when } from '#lib/when.ts';
 	import Building from './Building.svelte';
 	import { factsOf, mounting, recorded, walkable, wallsOf, type Facts } from './facts.ts';
+	import Rolling from '#lib/ui/Rolling.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -48,7 +49,7 @@
 	{/snippet}
 	{#snippet aside()}
 		{#if present.length > 0}
-			<span class="there"><i></i>{present.length} there now</span>
+			<span class="there"><i></i><span><Rolling text="{present.length} there now" /></span></span>
 			<span class="faces">
 				{#each present.slice(0, MOST_FACES) as p (p.id)}
 					<Face
@@ -80,16 +81,17 @@
 		</div>
 		<dl class="figures">
 			<div>
-				<dt>{count(f.beacons.length, 'beacon')}</dt>
+				<dt><Rolling text={count(f.beacons.length, 'beacon')} /></dt>
 				<dd class={{ bad: beacons.bad }}>
-					{f.beacons.length > 0 ? beacons.text : 'None added yet'}
+					<Rolling text={f.beacons.length > 0 ? beacons.text : 'None added yet'} />
 				</dd>
 			</div>
 			{#if f.recordings}
 				{@const long = recorded(f.recordings)}
 				<div>
 					<dt>
-						{count(f.recordings.length, 'recording')}{#if long}<span>, {long}</span>{/if}
+						<Rolling text={count(f.recordings.length, 'recording')} />{#if long}<span>, {long}</span
+							>{/if}
 					</dt>
 					<dd>
 						{f.recordings.length > 0
@@ -107,7 +109,7 @@
 		</dl>
 	{:else}
 		{#if !failed}
-			<Ghost label="Loading the building" height={380} />
+			<Ghost label="Loading the building" height={380} plain />
 		{/if}
 	{/each}
 </Card>

@@ -50,7 +50,7 @@
 	{:else if pulls.list}
 		<p>None is open.</p>
 	{:else if !pulls.problem}
-		<Ghost label="Loading the pull requests" height={220} />
+		<Ghost label="Loading the pull requests" height={220} plain />
 	{/if}
 </Card>
 

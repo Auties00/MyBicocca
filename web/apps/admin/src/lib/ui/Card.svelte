@@ -8,6 +8,7 @@
 	import Frame from './Frame.svelte';
 	import Go from './Go.svelte';
 	import Self from './Card.svelte';
+	import Rolling from './Rolling.svelte';
 	import type { LookName } from './looks.ts';
 
 	interface Props {
@@ -46,7 +47,7 @@
 	<header>
 		<h2 {id}><a class="whole" href="{resolve(page)}{part ? `#${part}` : ''}">{title}</a></h2>
 		{@render mark?.()}
-		{#if note}<span class="note figures">{note}</span>{/if}
+		{#if note}<span class="note figures"><Rolling text={note} /></span>{/if}
 		<span class="aside">{@render aside?.()}<Go /></span>
 	</header>
 	{@render children()}

@@ -9,6 +9,7 @@
 	import type { Insights } from '#lib/app/source.svelte.ts';
 	import { fineShare, PLATFORM_NAMES, shareColor } from '#lib/app/words.ts';
 	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
+	import Rolling from '#lib/ui/Rolling.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import Pulse from './Pulse.svelte';
@@ -30,7 +31,7 @@
 			<span class="emblem"><ShapeBadge {...EMBLEMS[all.mood]} size={52} /></span>
 			<div>
 				<h3>{all.title}</h3>
-				<p class="figures">{all.detail}</p>
+				<p class="figures"><Rolling text={all.detail} /></p>
 			</div>
 		</div>
 		{#if all.bars.length > 0}
@@ -41,14 +42,14 @@
 	{:else if services.problem}
 		<p>They can't be shown: {services.problem}.</p>
 	{:else}
-		<Ghost label="Loading the services" height={130} />
+		<Ghost label="Loading the services" height={130} plain />
 	{/if}
 
 	{#if worst || broken || crashes.problem}
 		<a class="crashes figures" href={resolve('/(site)/app/crashes')}>
 			{#if worst}
 				<span>
-					<b style:color={shareColor(worst.share)}>{fineShare(worst.share)}</b>
+					<b style:color={shareColor(worst.share)}><Rolling text={fineShare(worst.share)} /></b>
 					crash-free{worst.platform === 'android' ? '' : ` on ${PLATFORM_NAMES[worst.platform]}`}
 				</span>
 			{/if}
@@ -59,7 +60,7 @@
 						: `Crashes can't be shown: ${crashes.problem}`}
 				</span>
 			{/if}
-			{#if broken}<span class="broken">{broken}</span>{/if}
+			{#if broken}<span class="broken"><Rolling text={broken} /></span>{/if}
 		</a>
 	{/if}
 </Card>

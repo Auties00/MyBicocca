@@ -71,6 +71,9 @@
 
 	i {
 		flex: 1;
+		transition:
+			block-size var(--spatial),
+			background-color var(--effects);
 		border-radius: 99px;
 		background: color-mix(in srgb, var(--success) 80%, transparent);
 	}

@@ -18,6 +18,7 @@
 	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import type { SHAPES } from '#lib/ui/shapes.ts';
 	import Frame from '#lib/ui/Frame.svelte';
+	import Rolling from '#lib/ui/Rolling.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import type { News } from './news.ts';
 	import Self from './NewsCard.svelte';
@@ -53,6 +54,8 @@
 		const before = news.slice(0, i).filter((m) => m.about === n.about).length;
 		return shapes[before % shapes.length];
 	};
+	/** They come sorted by how much hangs on them. */
+	const worst = $derived(news.length > 1 ? news.findIndex((n) => KINDS[n.about].bad) : -1);
 	const all = $derived(news.length + unknown.length);
 </script>
 
@@ -61,7 +64,8 @@
 		<div class="news">
 			<div class="head">
 				<ShapeBadge shape="sunny" size={30}>
-					{#if news.length > 0}<span class="figures">{news.length}</span>{:else}?{/if}
+					{#if news.length > 0}<span class="figures"><Rolling text={`${news.length}`} /></span
+						>{:else}<span>?</span>{/if}
 				</ShapeBadge>
 				<h2 id="news">Needs attention</h2>
 			</div>
@@ -69,10 +73,13 @@
 				{#each news as n, i (i)}
 					{@const { icon, bad } = KINDS[n.about]}
 					<li>
-						<a href="{resolve(n.page)}{n.hash}" class={{ bad }}>
+						<a href="{resolve(n.page)}{n.hash}" class={{ bad, worst: i === worst }}>
 							<ShapeBadge shape={shapeOf(n, i)} {icon} />
 							<span class="text">
-								<span class="what"><b>{n.text}</b><IconGo aria-hidden="true" /></span>
+								<span class="what">
+									{#if i === worst}<span class="sr-only">Most urgent:</span>{/if}
+									<b>{n.text}</b><IconGo aria-hidden="true" /></span
+								>
 								<span class="detail">{n.detail}</span>
 							</span>
 						</a>
@@ -179,6 +186,15 @@
 		--ink: var(--danger);
 	}
 
+	/* Only its colours: it stays as large as the others, and where it was. */
+	a.worst {
+		--shape: var(--danger-solid);
+		--ink: var(--on-danger-container);
+		border-color: color-mix(in srgb, var(--danger-solid) 55%, transparent);
+		background: color-mix(in srgb, var(--danger-container) 62%, var(--surface));
+		color: color-mix(in srgb, var(--text) 82%, transparent);
+	}
+
 	.unknown {
 		--shape: var(--surface-hover);
 		--ink: var(--text-muted);
@@ -216,6 +232,11 @@
 		a:hover {
 			border-color: #5e2937;
 			background: #361820;
+		}
+
+		a.worst:hover {
+			border-color: var(--danger-solid);
+			background: color-mix(in srgb, var(--danger-container) 80%, var(--surface));
 		}
 
 		a:hover .what > :global(svg) {

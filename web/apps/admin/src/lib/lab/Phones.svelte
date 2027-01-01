@@ -243,7 +243,9 @@
 					</div>
 					<div class="text">
 						<h3>
-							{device.name}{#if look.name}<span class="model">{` - ${look.name}`}</span>{/if}
+							{device.name}{#if look.name}<span class="dash">{' - '}</span><span class="model"
+									>{look.name}</span
+								>{/if}
 						</h3>
 						<p>
 							<FaceButton
@@ -502,6 +504,35 @@
 		z-index: 1;
 	}
 
+	@media (max-width: 520px) {
+		li {
+			gap: 12px;
+		}
+
+		.dash {
+			display: none;
+		}
+
+		.model {
+			display: block;
+		}
+
+		.stage {
+			inline-size: 108px;
+			block-size: 116px;
+		}
+
+		.shape {
+			inline-size: 100px;
+			block-size: 100px;
+		}
+
+		.stage > :global(:is(img, svg)) {
+			max-inline-size: 72px;
+			max-block-size: 80px;
+		}
+	}
+
 	.text p {
 		display: flex;
 		align-items: center;
@@ -514,9 +545,10 @@
 		gap: 6px;
 		min-inline-size: 0;
 		padding-block-start: 10px;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 
+	.dash,
 	.model {
 		color: var(--text-muted);
 		font-weight: 400;

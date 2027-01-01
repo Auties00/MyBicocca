@@ -13,6 +13,7 @@
 	import Frame from './Frame.svelte';
 	import type { LookName } from './looks.ts';
 	import Self from './PageHead.svelte';
+	import Rolling from './Rolling.svelte';
 	import ShapeBadge from './ShapeBadge.svelte';
 	import type { ShapeName } from './shapes.ts';
 
@@ -71,7 +72,10 @@
 		<div class="told">
 			<ul role="list" class={{ waiting: !figures }}>
 				{#each figures ?? [] as { value, text, color, words }, i (i)}
-					<li class={{ words }}><b class="figures" style:color>{value}</b> {text}</li>
+					<li class={{ words }}>
+						<b class="figures" style:color><Rolling text={value} /></b>
+						{text}
+					</li>
 				{/each}
 			</ul>
 			{#if filter}<div class="filter">{@render filter()}</div>{/if}

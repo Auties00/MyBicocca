@@ -44,7 +44,7 @@
 	{:else if problem}
 		<p>It can't be shown: {problem}.</p>
 	{:else}
-		<Ghost label="Loading the activity" height={220} />
+		<Ghost label="Loading the activity" height={220} plain />
 	{/if}
 </Card>
 

@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import type { Crowd } from '#lib/people/crowd.ts';
 	import { demoCrowd, demoMembers, demoSite } from '#lib/people/demo.ts';
+	import Rolling from '#lib/ui/Rolling.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -63,11 +64,11 @@
 			{#if people.length > MOST}<span class="more figures">+{people.length - MOST}</span>{/if}
 		</div>
 		<footer>
-			<span class="said">{said}</span>
+			<span class="said"><Rolling text={said} /></span>
 			<a href={resolve('/(site)/permissions')}>What tags allow</a>
 		</footer>
 	{:else if !failed}
-		<Ghost label="Loading the people" height={80} />
+		<Ghost label="Loading the people" height={80} plain />
 	{/if}
 </Card>
 

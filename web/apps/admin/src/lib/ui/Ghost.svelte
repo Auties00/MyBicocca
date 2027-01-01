@@ -11,7 +11,7 @@
 		label: string;
 		/** About as high as what comes. */
 		height: number;
-		/** Without the loading shape, where several wait next to each other. */
+		/** It only breathes, where several wait next to each other. */
 		plain?: boolean;
 	}
 
@@ -19,7 +19,7 @@
 </script>
 
 <!-- @component Keeps the place of something that is still loaded. -->
-<div style:--height="{height}px" aria-busy="true" aria-label={label}>
+<div class={{ plain }} style:--height="{height}px" aria-busy="true" aria-label={label}>
 	{#if !plain}<Loading size={Math.max(32, Math.min(64, Math.round(height / 5)))} />{/if}
 </div>
 
@@ -38,5 +38,17 @@
 		min-block-size: var(--height);
 		border-radius: var(--ghost-round, var(--r-md));
 		background: var(--ghost, color-mix(in srgb, var(--surface-sunken) 60%, transparent));
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.plain {
+			animation: wait 1.2s 200ms ease-in-out infinite alternate;
+		}
+	}
+
+	@keyframes wait {
+		to {
+			opacity: 0.55;
+		}
 	}
 </style>
