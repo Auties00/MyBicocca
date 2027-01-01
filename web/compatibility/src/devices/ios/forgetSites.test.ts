@@ -110,6 +110,15 @@ test("every table with a row per site is emptied, and the camera's answer for al
 	assert.equal(deniesCamera(file), true);
 });
 
+test("a camera's answer the database does not keep is an error", async () => {
+	await using folder = await tempFolder('sites');
+	const file = join(folder.path, 'PerSitePreferences.db');
+	using db = new DatabaseSync(file);
+	db.exec(`CREATE TABLE default_preferences (preference TEXT, default_value);
+		CREATE TRIGGER allowed AFTER INSERT ON default_preferences BEGIN UPDATE default_preferences SET default_value = 2; END;`);
+	assert.throws(() => denyCamera(file), /kept the camera's default at 2 after it was set to 1 \(Deny\)/);
+});
+
 test("Safari's default_preferences table must have the columns written", async () => {
 	await using folder = await tempFolder('sites');
 	const file = join(folder.path, 'PerSitePreferences.db');

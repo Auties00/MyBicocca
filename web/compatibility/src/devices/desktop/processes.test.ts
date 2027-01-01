@@ -163,6 +163,9 @@ describe('ending a process the suite started', () => {
 
 	it('ends it and what it started, not a process older than its parent', () => {
 		assert.deepEqual(treeOf(driver, () => true, list), [100, 200, 300]);
+		const killed: number[] = [];
+		killTree(driver, () => true, list, (pid) => killed.push(pid));
+		assert.deepEqual(killed, [100, 200, 300]);
 	});
 
 	it('ends nothing once its pid belongs to another process, or to one that is not ours', () => {
