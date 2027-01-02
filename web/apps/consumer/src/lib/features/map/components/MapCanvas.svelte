@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { on } from 'svelte/events';
 	import type { JumpToOptions, Map as MapLibreMap } from 'maplibre-gl';
 	import { m } from '#lib/paraglide/messages.js';
 	import { theme } from '#lib/ui/theme.svelte.ts';
 	import type { Basemap } from '../basemap.ts';
 	import { campus, type Building } from '../catalog.ts';
-	import { framingRoom, pinDrop, reach } from '../framing.ts';
+	import { clearOfTop, framingRoom, pinDrop, reach } from '../framing.ts';
 	import { resolveColors } from '../palette.ts';
 	import type { Insets } from '../view.svelte.ts';
-	import { CHOSEN_HEIGHT, PIN_HEIGHT } from './BuildingPin.svelte';
+	import { spreadHeads } from '../pinShape.ts';
+	import { CHOSEN_HEIGHT, PIN_HEIGHT, pinHead } from './BuildingPin.svelte';
 	import Pins from './Pins.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import { startFailure, startWithNetwork, type MapFailure } from '../failure.ts';
@@ -24,6 +26,8 @@
 		framed: readonly Building[];
 		/** What covers the map's edges (bars, panel, sheet): the camera frames inside. */
 		insets: Insets;
+		/** The phone's sheet is raised over the map: only strips of its pins still show. */
+		underSheet?: boolean;
 		onselect: (code: string) => void;
 		onhover: (code: string, inside: boolean) => void;
 		/** A tap on the map itself, not on a pin. */
@@ -39,6 +43,7 @@
 		dimmed,
 		framed,
 		insets,
+		underSheet = false,
 		onselect,
 		onhover,
 		onbackground,
@@ -183,11 +188,9 @@
 		const come = () => {
 			close ??= open();
 		};
-		window.addEventListener('pagehide', leave);
-		window.addEventListener('pageshow', come);
+		const offs = [on(window, 'pagehide', leave), on(window, 'pageshow', come)];
 		return () => {
-			window.removeEventListener('pagehide', leave);
-			window.removeEventListener('pageshow', come);
+			for (const off of offs) off();
 			close?.();
 		};
 	});
@@ -283,6 +286,12 @@
 		}
 	}
 
+	/** The upper edge of each pin's head, those that would cover each other spread apart. */
+	function headTops(points: { x: number; y: number }[]): number[] {
+		const heads = points.map(({ x, y }) => pinHead(x, y, false));
+		return spreadHeads(heads).map(({ dy }, i) => heads[i].y + dy - heads[i].r);
+	}
+
 	function frameAll(
 		map: MapLibreMap,
 		list: readonly Building[],
@@ -293,14 +302,20 @@
 		if (list.length === 0 || !room) return;
 		const longitudes = list.map((entry) => entry.longitude);
 		const latitudes = list.map((entry) => entry.latitude);
-		const camera = map.cameraForBounds(
-			[
-				[Math.min(...longitudes), Math.min(...latitudes)],
-				[Math.max(...longitudes), Math.max(...latitudes)]
-			],
-			{ padding: room, absolutePadding: true, maxZoom: 17 }
-		);
-		if (!camera) return;
+		const cameraFor = (down: number) =>
+			map.cameraForBounds(
+				[
+					[Math.min(...longitudes), Math.min(...latitudes)],
+					[Math.max(...longitudes), Math.max(...latitudes)]
+				],
+				{ padding: room, absolutePadding: true, maxZoom: 17, offset: [0, down] }
+			);
+		const middle = cameraFor(0);
+		if (!middle) return;
+		const { clientWidth: width, clientHeight: height } = map.getCanvas();
+		const zoom = middle.zoom ?? map.getZoom();
+		const down = clearOfTop(list, zoom, { width, height }, padding, room, headTops);
+		const camera = (down && cameraFor(down)) || middle;
 		letReach(map, padding, camera.zoom ?? map.getZoom());
 		if (animate) {
 			const c = camera.center;
@@ -389,7 +404,8 @@
 
 <div class={['canvas', { ready, blank }]} bind:this={container}>
 	{#if basemap}
-		<div class="pin-layer" {@attach adopt(basemap.map)}>
+		<!-- Under the raised sheet a finger beside it met the tip of a pin, a few pixels high. -->
+		<div class="pin-layer" inert={underSheet} {@attach adopt(basemap.map)}>
 			<Pins
 				map={basemap.map}
 				{buildings}

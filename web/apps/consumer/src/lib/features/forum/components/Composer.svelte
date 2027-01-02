@@ -461,9 +461,7 @@
 		margin-inline-end: 4px;
 	}
 
-	@media (pointer: coarse) {
-		.shortcut {
-			display: none;
-		}
+	:global(:where(html[data-pointer='coarse'])) .shortcut {
+		display: none;
 	}
 </style>

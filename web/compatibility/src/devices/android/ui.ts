@@ -146,8 +146,10 @@ function isContentView(nodes: UiNode[], n: UiNode): boolean {
 	if (!parent || !/:id\/compositor_view_holder$/.test(parent.id) || !/FrameLayout$/.test(n.cls) || area(n.bounds) === 0) return false;
 	// Custom Tabs once listed it without its description, holding only the page's drawing surface, while a
 	// layer of the page's was open (37.0-phone-customtabs-1, CI run 51842647471: "No page view on screen").
+	// Chrome 159 lists that surface as a plain View, as large as the content view (Android 10, CI run 52878852159).
 	const at = nodes.indexOf(n);
-	return n.desc !== '' || nodes.some((m) => m.parent === at && /\.SurfaceView$/.test(m.cls) && area(m.bounds) > 0);
+	const surface = (m: UiNode) => /\.SurfaceView$/.test(m.cls) || (m.cls === 'android.view.View' && area(m.bounds) === area(n.bounds));
+	return n.desc !== '' || nodes.some((m) => m.parent === at && surface(m) && area(m.bounds) > 0);
 }
 
 /**
@@ -255,9 +257,27 @@ function drawnUnder(nodes: UiNode[], a: UiNode, b: UiNode): boolean {
 
 const sameBounds = (a: Bounds, b: Bounds) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 
-/** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`). */
+/**
+ * The notification of Android's over the middle of `item`, dropped down over the browser for some seconds
+ * or in the open shade: a tap meant for the item lands on it, and opens it (fixtures/android-28-notice-over-toolbar.xml).
+ */
+export function noticeOver(nodes: UiNode[], item: Bounds): UiNode | undefined {
+	const at = middle(item);
+	const stacks = nodes.flatMap((n, i) => (n.pkg === 'com.android.systemui' && /:id\/notification_stack_scroller$/.test(n.id) ? [i] : []));
+	return nodes.find(
+		(n) =>
+			n.clickable &&
+			n.bounds.left <= at.x &&
+			at.x < n.bounds.right &&
+			n.bounds.top <= at.y &&
+			at.y < n.bounds.bottom &&
+			stacks.some((stack) => inside(nodes, n, stack))
+	);
+}
+
+/** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`, `noticeOver`). */
 export function reachable(nodes: UiNode[], label: RegExp, pkg: string): UiNode[] {
-	return named(nodes, label).filter((n) => ownedBy(n, pkg) && !coveredBy(nodes, n.bounds, pkg));
+	return named(nodes, label).filter((n) => ownedBy(n, pkg) && !coveredBy(nodes, n.bounds, pkg) && !noticeOver(nodes, n.bounds));
 }
 
 /**
@@ -611,7 +631,7 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
 /** The system's home and bars: waited on when they stop answering, never closed (`notResponding`). */
-const SYSTEM_SHELL = /launcher|system ui|ui sistema|interfaccia di sistema/i;
+const SYSTEM_SHELL = /launcher|avvio app|system ui|ui sistema|interfaccia di sistema/i;
 
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
 	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|continua a interrompersi|si .? interrott/i.test(n.text));
@@ -633,7 +653,7 @@ export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode;
 export function repeatedDialog(answered: string[], limit = 3): string | null {
 	const counts = new Map<string, number>();
 	for (const answer of answered) {
-		const dialog = /"([^"]*(?:isn.t|is not) responding)"/i.exec(answer)?.[1];
+		const dialog = /"([^"]*(?:(?:isn.t|is not) responding|non risponde))"/i.exec(answer)?.[1];
 		if (!dialog) continue;
 		counts.set(dialog, (counts.get(dialog) ?? 0) + 1);
 		if (counts.get(dialog)! >= limit) return dialog;

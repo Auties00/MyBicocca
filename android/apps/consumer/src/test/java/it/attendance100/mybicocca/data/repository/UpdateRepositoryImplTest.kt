@@ -74,7 +74,7 @@ class UpdateRepositoryImplTest {
         tagName = tag,
         name = "Nightly $tag",
         body = "commit: abcdef0",
-        htmlUrl = "https://github.com/MyBicocca/MyBicocca/releases/tag/$tag",
+        htmlUrl = "https://github.com/Unisfera/MyBicocca/releases/tag/$tag",
         publishedAt = "2026-08-29T12:00:00Z",
         draft = false,
         prerelease = prerelease,

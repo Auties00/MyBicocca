@@ -25,7 +25,8 @@ export function roomAtEnd(more = 8): Attachment<HTMLElement> {
 		const size = new ResizeObserver(update);
 		size.observe(bar);
 		const pinned = new MutationObserver(update);
-		pinned.observe(bar, { attributeFilter: ['data-unpinned'] });
+		// Its style too: where it stands is written there (underThumb), and how much of it stays (the quiz's).
+		pinned.observe(bar, { attributeFilter: ['data-unpinned', 'style'] });
 		const stopBars = onBarsUnpinned(update);
 		window.addEventListener('resize', update);
 		return () => {

@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import type { ViewableKind } from '../files.ts';
 
 /** How a kind of file opens without asking: in the viewer here, or saved to the device. */
@@ -33,7 +34,7 @@ class FileOpenPreferences {
 
 	constructor() {
 		if (typeof window === 'undefined') return;
-		window.addEventListener('storage', (event) => {
+		on(window, 'storage', (event) => {
 			if (event.key === KEY || event.key === null) this.choices = read();
 		});
 	}

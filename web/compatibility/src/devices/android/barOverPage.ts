@@ -47,15 +47,21 @@ export const scrolledSaid = ({ still, scrolls }: { still: number | undefined; sc
  * the bar folded and brought back by a finger there, and the blank page opened again. What the report says;
  * undefined where the bar lies right. A page the app itself opens under a folded bar is still met as a student
  * meets it.
+ *
+ * With the bar at the foot (`foot`) the page after it is drawn a bar's height low, and a click lands that much
+ * below the finger: "Condividi" in the calendars' sheet ticked "Lezioni" under it, and "Continua" lay under the bar
+ * (Firefox 115 on Android 12, CI runs 53017330283 and 53040989748). Neither view nor page shows it there, so it is
+ * ended wherever the page before was left with the bar folded; `over` then says whether the bar still is.
  */
-export async function barBetweenPages(does: { over: () => Promise<number | undefined>; tall: () => Promise<void>; scroll: () => Promise<void>; blank: () => Promise<void> }): Promise<string | undefined> {
+export async function barBetweenPages(does: { foot?: boolean; over: () => Promise<number | undefined>; tall: () => Promise<void>; scroll: () => Promise<void>; blank: () => Promise<void> }): Promise<string | undefined> {
 	const over = await does.over();
 	if (over === undefined) return undefined;
 	await does.tall();
 	const { still: onTall, scrolls } = await scrolledOff(does.over, does.scroll);
 	await does.blank();
 	const still = onTall ?? (await does.over());
-	return `Setup: Firefox's address bar lay ${over} px over the page between two scenarios (Firefox up to ${LAST_FIREFOX}, bar on top, animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
+	const lay = does.foot ? `was left folded (${over} px) at the foot` : `lay ${over} px over the page`;
+	return `Setup: Firefox's address bar ${lay} between two scenarios (Firefox up to ${LAST_FIREFOX}, ${does.foot ? '' : 'bar on top, '}animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
 }
 
 /**

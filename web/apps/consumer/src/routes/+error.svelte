@@ -98,6 +98,7 @@
 		<ErrorState
 			size="page"
 			{message}
+			asked={signInOffered}
 			{retrying}
 			onretry={retry}
 			action={signInOffered ? anyway : elsewhere ? toCalendar : undefined}

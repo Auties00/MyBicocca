@@ -73,10 +73,12 @@ test('a picture of the page as it was is no try, though a spinner makes each a n
 	const turning = (n: number) => Array.from({ length: n }, (_, i) => ({ png: `spinner ${i}`, markers: missing, old: true as const }));
 	const s = search([...turning(5), { png: 'marked', markers: found }]);
 	assert.deepEqual(await s.run(), { markers: found, behind: 10_000 });
+	const late = search([...turning(7), { png: 'marked', markers: found }]);
+	assert.deepEqual(await late.run(), { markers: found, behind: 21_000 });
 	// One that never comes ends after its time, and says how long; it is not taken for a hidden control sooner.
 	const never = search(turning(200));
 	assert.deepEqual(await never.run(), { markers: missing, behind: BEHIND_MS });
-	assert.equal(never.looked(), 7, 'few looks: each keeps the screen from drawing');
+	assert.equal(never.looked(), 9, 'few looks: each keeps the screen from drawing');
 	// The page as it is now, without the marks: hidden, after the usual looks, whatever turns on it.
 	const hidden = search(Array.from({ length: 50 }, (_, i) => ({ png: `now ${i}`, markers: missing })));
 	assert.deepEqual(await hidden.run(), { markers: missing, behind: undefined });
@@ -99,5 +101,5 @@ test('erased marks are waited for, painted over once, and fail where they stay',
 	assert.deepEqual(await run(() => true), { ms: 0, looks: 1, over: 0 });
 	assert.deepEqual(await run((looks) => looks > 5), { ms: 6400, looks: 6, over: 1 }, 'the screen was behind');
 	assert.deepEqual(await run((_, over) => over > 0), { ms: 3400, looks: 5, over: 1 }, 'left there until something else was drawn');
-	assert.deepEqual(await run(() => false), { ms: null, looks: 9, over: 1 });
+	assert.deepEqual(await run(() => false), { ms: null, looks: 11, over: 1 });
 });

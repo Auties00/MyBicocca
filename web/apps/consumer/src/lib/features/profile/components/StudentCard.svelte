@@ -15,6 +15,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import { byFinger } from '#lib/ui/pointer.ts';
 	import { chipIndex, institutionalEmail, titleCase } from '../card.ts';
 	import { CardMotion } from '../cardMotion.ts';
 	import CardBack from './CardBack.svelte';
@@ -84,7 +85,7 @@
 		if (
 			typeof DeviceOrientationEvent === 'undefined' ||
 			typeof (DeviceOrientationEvent as unknown as Prompting).requestPermission === 'function' ||
-			!matchMedia('(pointer: coarse)').matches
+			!byFinger()
 		)
 			return () => {};
 		let rest: { beta: number; gamma: number } | undefined;

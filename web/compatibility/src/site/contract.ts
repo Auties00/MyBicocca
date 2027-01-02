@@ -117,6 +117,8 @@ export interface Site {
 	reset(): void;
 	/** Serves a newer build of the demo, for the service worker's update across a deploy. */
 	redeploy(): Promise<void>;
+	/** Serves a build on another free port as well, its addresses there from now on: for a device that has the first one in use. */
+	move(build: 'prod' | 'demo'): Promise<void>;
 
 	/** The in-page probe, when `probe` was asked for. */
 	readonly probe?: Probe;

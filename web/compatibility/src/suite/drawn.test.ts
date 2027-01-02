@@ -288,6 +288,21 @@ test("in a low window the page's own text may lie below the view; in a high one 
 	};
 	assert.match((await covered(60)).note!, /below the view \(3 lines, the window 300 px high; 1 in view covered: "Aperta" under nav\.tabbar\)/);
 	await assert.rejects(covered(229), /the page's own text in view is covered \("Aperta" under nav\.tabbar, 229 px high\)/);
+	// Its one line in view is cut by the picture's foot (the library's list on an opened foldable, CI run 53017330283):
+	// judged by what is left of it, drawn or blank, however high it is and in any window.
+	const atFoot = (top: number, height: number, drawn: boolean, high = 300) => {
+		const v = view(360, high);
+		const own: TextBox = { text: 'Aperta', left: 10, top, width: 200, height, main: true };
+		const png = picture(360, high, LIGHT, { colour: [30, 30, 30], in: drawn ? [own, ...bar] : bar });
+		return drawnPicture('services/library/libraries', async () => ({ png, boxes: [own, ...bar], viewport: v, below: 2, place: () => viewportPlacement(png, v, false) }));
+	};
+	for (const [top, height, high] of [[280, 20, 300], [250, 60, 300], [52, 250, 300], [379, 20, 399], [580, 20, 600]]) {
+		assert.equal((await atFoot(top, height, true, high)).note, undefined);
+		await assert.rejects(atFoot(top, height, false, high), /none of the page's own lines \(in main\) is drawn, 1 looked at/);
+	}
+	// Less than half of it left: as good as below the view, in a low window only.
+	assert.match((await atFoot(290, 20, false)).note!, /below the view \(3 lines, the window 300 px high\), judged by the 4 lines in view/);
+	await assert.rejects(atFoot(590, 20, false, 600), /no line of the page's own text \(in main\) can be seen/);
 	// Below the view and the bars blank too: red, as a blank picture.
 	const v = view(360, 300);
 	const blank = picture(360, 300, LIGHT);
@@ -381,6 +396,31 @@ test('a screen placed by its marks (iOS): lines judged where they are drawn, bar
 	const zoomVerdict = judge(decode(zoomedPng), inZoom, zoomAt, zoomed);
 	assert.deepEqual([zoomVerdict.ok, zoomVerdict.drawn, zoomVerdict.looked.length], [true, 8, 8]);
 	assert.equal(judge(decode(picture(1320, 2868, LIGHT)), inZoom, zoomAt, zoomed).ok, false);
+});
+
+test('a phone whose page is one colour all over is pictured again for 10 s, and said; one that stays so fails', async () => {
+	const v = view(400, 800);
+	const boxes = lines(8);
+	const drawn = picture(400, 800, LIGHT, { colour: [30, 30, 30], in: boxes });
+	const nothing = picture(400, 800, LIGHT);
+	const phone = (pictures: Buffer[]) => {
+		let n = 0;
+		const waits: number[] = [];
+		const d = { call: async () => ({ boxes, viewport: v, below: 0 }), screenshot: async () => pictures[Math.min(n++, pictures.length - 1)] } as unknown as Device;
+		return { waits, look: (look = 1, desktop = false) => viewportLook(d, desktop, look, async (ms) => void waits.push(ms)) };
+	};
+	const late = phone([nothing, nothing, drawn]);
+	assert.deepEqual(await drawnPicture('check-in', late.look), { png: drawn, note: 'check-in: drawn late, by itself: the screen was all one colour in 2 pictures before' });
+	assert.deepEqual(late.waits, [1000, 2000]);
+	const never = phone([nothing]);
+	await assert.rejects(drawnPicture('check-in', never.look), /the browser drew no text at all on the page/);
+	assert.deepEqual(never.waits, [1000, 2000, 3000, 4000], 'the first look alone waits');
+	// Boxes drawn and no letters in them: the browser's fault, not waited for. Nor is a desktop's window.
+	const letterless = phone([picture(400, 800, LIGHT, { colour: [200, 30, 30], in: [{ ...boxes[0]!, top: 700, height: 60 }] })]);
+	await letterless.look();
+	const desktop = phone([nothing]);
+	await desktop.look(1, true);
+	assert.deepEqual([letterless.waits, desktop.waits], [[], []]);
 });
 
 test('a device that finds the page by its marks gives the whole screen and that place; without the marks the look fails, three times, its screen kept', async () => {

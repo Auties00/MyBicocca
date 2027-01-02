@@ -515,6 +515,40 @@ export function onePlace(): { scrollY: number; pageTop: number } | null {
 	return was;
 }
 
+/** How long the page's place must stay the same: Firefox corrected it up to 572 ms after a script's scroll. */
+const PLACE_STILL = 800;
+/** How long that is waited for. */
+const PLACE_WAIT = 3000;
+
+/**
+ * Waits until Firefox has the page at one place for good, and says where it went meanwhile. At a page's end a
+ * script may scroll it further than its toolbar leaves room for: the page then tells of that place, is drawn at
+ * another, and goes back to it a moment later, by the toolbar's height (122 to 65 px, 349 to 286, 279 to 205).
+ * What was read in between is no longer true: marks and presses were judged by it, and a page that had long stood
+ * still "moved before the press" (Firefox 128 to 162 on Android 9 to 15, CI run 53017330283). Only at such an end,
+ * or where the two places differ; null where there was nothing to wait for, or nothing moved.
+ */
+export async function onePlaceStill(): Promise<{ from: number; to: number; ms: number; still: boolean } | null> {
+	const v = window.visualViewport;
+	if (!FIREFOX || !v || v.height < innerHeight - 1 || v.width < innerWidth - 1) return null;
+	const apart = () => Math.abs(v.pageTop - scrollY) > 1;
+	const end = document.documentElement.scrollHeight;
+	if (!apart() && (scrollY <= 0 || scrollY + Math.max(innerHeight, v.height) < end - 1)) return null;
+	const start = performance.now();
+	const from = Math.round(scrollY);
+	let [told, drawn, since] = [scrollY, v.pageTop, start];
+	let moved = apart();
+	let now = start;
+	while (now - start < PLACE_WAIT && (now - since < PLACE_STILL || apart())) {
+		await new Promise((done) => setTimeout(done, 50));
+		now = performance.now();
+		if (Math.abs(scrollY - told) <= 1 && Math.abs(v.pageTop - drawn) <= 1) continue;
+		[told, drawn, since] = [scrollY, v.pageTop, now];
+		moved = true;
+	}
+	return moved ? { from, to: Math.round(scrollY), ms: Math.round(since - start), still: !apart() && now - since >= PLACE_STILL } : null;
+}
+
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
 	const going = keyboardGoing(missingHeight());
@@ -620,13 +654,18 @@ export function transitioning(): boolean {
 	}
 }
 
+/** How often the window changed its size so far: one that is back at its old size had another in between. */
+let resizes = 0;
+// The window's own: a video tells of a picture of another size by an event of the same name.
+addEventListener('resize', (event) => void (event.target === window && resizes++), { capture: true, passive: true });
+
 /** The marked control's box, or null while there is none or a view transition covers the page. */
-export function target(): { rect: Rect; viewport: Viewport } | null {
+export function target(): { rect: Rect; viewport: Viewport; resizes: number } | null {
 	const e = marked();
 	if (!e || transitioning()) return null;
 	const r = e.getBoundingClientRect();
 	const at = frameOffset(e);
-	return { rect: { x: r.x + at.x, y: r.y + at.y, width: r.width, height: r.height }, viewport: viewport() };
+	return { rect: { x: r.x + at.x, y: r.y + at.y, width: r.width, height: r.height }, viewport: viewport(), resizes };
 }
 
 /**

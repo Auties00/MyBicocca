@@ -23,7 +23,7 @@ export function containersHoldFixed(): boolean {
 }
 
 /** The outermost size container around `node`: the page (Page.svelte), or what stands for it. */
-function outermostContainer(node: Node): Element | undefined {
+export function outermostContainer(node: Node): Element | undefined {
 	let found: Element | undefined;
 	for (let e = node.parentElement; e; e = e.parentElement) {
 		const type = getComputedStyle(e).getPropertyValue('container-type');

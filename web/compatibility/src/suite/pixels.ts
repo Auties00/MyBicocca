@@ -120,6 +120,21 @@ export function restored(
 	return { same: share < (options.noticeable ?? NOTICEABLE), share, otherSize: false, picture: PNG.sync.write(out) };
 }
 
+/**
+ * `restored`, for a part whose place on the screen is known to a pixel only: also compared one pixel higher and
+ * lower than `shift`, and the best of the three counts. The page's start is found by its marks each time, and a dialog
+ * 14.5 pixels up was compared 13 up, 0.92% of it; 14 or 15 up it is the same (27.0-phone-2, CI run 53017330283).
+ */
+export function restoredNear(before: Buffer, after: Buffer, shift: { x: number; y: number }, options: Omit<Parameters<typeof restored>[2] & object, 'shift'>): Restored {
+	let best = restored(before, after, { ...options, shift });
+	for (const by of [-1, 1]) {
+		if (best.same) break;
+		const next = restored(before, after, { ...options, shift: { x: shift.x, y: shift.y + by } });
+		if (next.share < best.share) best = next;
+	}
+	return best;
+}
+
 /** The share of pixels one move of a part may leave unexplained: what it uncovers at its rounded edge. */
 const UNCOVERED = 0.0005;
 

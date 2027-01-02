@@ -23,6 +23,7 @@
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
 	import { headCrowds, sheetHeights, sheetStand, type Detent } from '../sheetHeights.ts';
+	import { takeScroll } from '../sheetScroll.ts';
 	import { MapState, setMapView, type Insets } from '../view.svelte.ts';
 	import BuildingDetail from './BuildingDetail.svelte';
 	import Directory from './Directory.svelte';
@@ -152,6 +153,15 @@
 	/* Too little of the list would show under the head: raised, the sheet scrolls both. */
 	const whole = $derived(compact.current && stand === 'full' && headCrowds(sheetRoom, leastList));
 	const shown = $derived(drag ?? heights[detent]);
+	const raised = $derived(compact.current && stand === 'full');
+
+	function scrolled() {
+		if (!root) return;
+		void takeScroll(root, compact.current && !raised, () => {
+			detent = 'full';
+			return tick();
+		});
+	}
 
 	/* A raised sheet leaves no map to recentre, nor does a lowered one on a very low screen. */
 	const cornerAway = $derived(
@@ -369,11 +379,12 @@
 {/snippet}
 
 <div
-	class={['view', { compact: compact.current, collapsed, split }]}
+	class={['view', { compact: compact.current, raised, collapsed, split }]}
 	data-map-view
 	bind:this={root}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
+	onscroll={scrolled}
 	style:--sheet-shown={`${shown}px`}
 >
 	<span class="probe top" bind:offsetHeight={topInset}></span>
@@ -451,6 +462,7 @@
 		{dimmed}
 		framed={view.framed}
 		{insets}
+		underSheet={compact.current && stand === 'full'}
 		onselect={select}
 		onhover={hover}
 		onbackground={background}
@@ -508,8 +520,14 @@
 		position: relative;
 		flex: 1;
 		min-block-size: 0;
+		/* Still scrolled by the browser itself, to a row under the window's foot: `takeScroll`. */
 		overflow: hidden;
 		container: map / inline-size;
+	}
+
+	/* The raised sheet has no such row, but Chrome kept some of that scroll: it stood 50px too high. */
+	.view.raised {
+		overflow: clip;
 	}
 
 	/* Without container units: the window less the rail. From the sidebar's width on it is 368 px anyway. */

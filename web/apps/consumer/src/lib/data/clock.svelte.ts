@@ -1,14 +1,13 @@
+import { on } from 'svelte/events';
 import { createSubscriber } from 'svelte/reactivity';
 
 const MINUTE = 60_000;
 
 /** Calls `wake` each time the page is shown again: timers sleep in a hidden tab. */
 function onVisible(wake: () => void): () => void {
-	const listener = () => {
+	return on(document, 'visibilitychange', () => {
 		if (document.visibilityState === 'visible') wake();
-	};
-	document.addEventListener('visibilitychange', listener);
-	return () => document.removeEventListener('visibilitychange', listener);
+	});
 }
 
 function midnight(now = new Date()): Date {

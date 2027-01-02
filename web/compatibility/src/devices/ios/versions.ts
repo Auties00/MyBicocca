@@ -6,10 +6,8 @@ import type { WindowMode } from '../device.ts';
 
 export type IosTarget = TargetOf<'ios'>;
 
-/** Pins, kept together here. Appium and its XCUITest driver. */
+/** Pins, kept together here (Appium's and its driver's: appium/, src/setup/appium.ts). */
 export const PINS = {
-	appium: '4.1.0',
-	xcuitest: '13.11.1',
 	/** Firefox for iOS, built from this tag on the runner (firefox.sh). */
 	firefox: 'firefox-v162.1.1',
 	/** The Xcode that tag builds with (its README's badge). */
@@ -120,6 +118,15 @@ export function contentSize(factor: number): ContentSize {
 	}
 	return best;
 }
+
+/**
+ * Whether a keyboard leaves its mark on the browser until it ends: an iPhone's Safari on 26.0. Once one was opened
+ * and closed, Safari takes 24 px less of its window for visible, 68 with its bar at the top, and draws what is fixed
+ * too high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779). On the iPad with 26.0, and on 26.5
+ * and 27.2, it was never seen.
+ */
+export const keepsKeyboardMark = (target: Pick<IosTarget, 'browser' | 'family' | 'version'>) =>
+	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
 
 export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
 	return target.family === 'tablet' || target.device.startsWith('iPad');
@@ -357,6 +364,14 @@ export function windowFits(
 			return !whole && window.width > 0 && window.height > 0;
 	}
 }
+
+/**
+ * How many of Safari's first starts after a boot may give no answer, 120 s each, before the Mac is given up. On iOS 27
+ * one: five jobs asked ten times and none was answered, while the others needed 9 to 21 s, settings and all. Before
+ * it three: on 18.6 and 26.0 the same took 67 to 170 s and once 220, so that up to 6 of 22 jobs were opened by a later
+ * try (CI run 53017330283, by their times).
+ */
+export const silentStarts = (version: string) => (parseVersion(version).major >= 27 ? 1 : 3);
 
 /**
  * How long Safari stays open the first time after a boot, in ms. On iOS 17.5 a new simulator's Safari

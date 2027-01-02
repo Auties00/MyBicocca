@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedByEscape, escapeReaches, focusBack, heard, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
+import { alike, closedByEscape, escapeReaches, focusBack, heard, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
 
 // A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
 // stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
@@ -304,4 +304,50 @@ test('the focus after a closing is read once the page has drawn, so that a late 
 	const still = closed(99, true);
 	assert.equal((await focusBack(still.drawn, still.settled, (text) => notes.push(text))).active, null);
 	assert.deepEqual(notes, ['The page drew no frame after the layer closed']);
+});
+
+/** Readings one after another, each taking `each` ms on a clock of its own. */
+function readings(values: string[], each: number) {
+	let time = 0;
+	let at = 0;
+	const looked = () => at;
+	const run = alike(
+		async () => {
+			time += each;
+			return values[Math.min(at++, values.length - 1)]!;
+		},
+		(value) => value,
+		'it to settle',
+		{ poll: 0 },
+		() => time
+	);
+	return { run, looked };
+}
+
+test('on a phone that takes longer over one reading than the whole wait, a second is still made', async () => {
+	const { run, looked } = readings(['a', 'b', 'b'], 6000);
+	assert.equal(await run, 'b');
+	assert.equal(looked(), 3);
+});
+
+test('what never stands still fails, after the wait and four looks', async () => {
+	const slow = readings(Array.from({ length: 99 }, (_, i) => String(i)), 6000);
+	await assert.rejects(slow.run, /waiting for it to settle: 4 looks, no two in a row alike/);
+	const quick = readings(Array.from({ length: 99 }, (_, i) => String(i)), 1000);
+	await assert.rejects(quick.run, /6 looks/);
+});
+
+test("an Escape the browser takes for Back is said: the layer closes, and the page has no key", async () => {
+	const escape = (keys: number, closes: boolean) => {
+		let pressed = 0;
+		return escapeReaches(
+			true,
+			{ press: async () => void pressed++, seen: async () => (pressed ? keys : 0), open: async () => !(pressed && closes), note: () => {} },
+			{ wait: 0, poll: 0 }
+		);
+	};
+	assert.equal(await escape(0, true), true);
+	// The page's own closing, and an Escape that only empties the box.
+	assert.equal(await escape(1, true), false);
+	assert.equal(await escape(1, false), false);
 });

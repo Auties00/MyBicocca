@@ -168,6 +168,13 @@ it('opens beside its button again', () => {
 	expect(style('inline-size')).toBe('232px');
 });
 
+it('opens at the first press of a page just loaded', () => {
+	const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+	press();
+	now.mockRestore();
+	expect(menu().classList.contains(':popover-open')).toBe(true);
+});
+
 it('is left alone where the app places it itself', async () => {
 	await unmount(shown);
 	anchors = false;

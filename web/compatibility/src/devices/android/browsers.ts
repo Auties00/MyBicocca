@@ -11,6 +11,7 @@ import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS, madeUpCamera } from '..
 import type { TargetOf } from '../../config/schema.ts';
 import { imageChromeBelow } from '../../config/android.ts';
 import type { Device } from '../device.ts';
+import { softwarePaint } from './drawing.ts';
 
 export type AndroidTarget = TargetOf<'android'>;
 
@@ -81,6 +82,15 @@ export const TEST_APP = {
 	customTabs: 'it.mybicocca.compat/.CustomTabsActivity'
 } as const;
 
+/**
+ * What is stopped, in this order, for a start of its own: the app that opened the Custom Tab before the browser.
+ * With the browser gone first, that app's window came to the front, was made anew and opened its old address
+ * again (4 of 4 times with the app alive, run 53093572911; 0 of 8 in this order, 53093636226). Probably the cause
+ * of "No tab of Chrome shows .../login" (android-29-phone-customtabs-1, CI run 53017330283), not seen again since.
+ */
+export const toStop = (target: Pick<AndroidTarget, 'browser'>, pkg: string): string[] =>
+	target.browser === 'customtabs' ? [TEST_APP.package, pkg] : [pkg];
+
 /** The pinned Android System WebView, which the test app's WebView draws with. */
 export const WEBVIEW_PACKAGE = 'com.google.android.webview';
 
@@ -122,7 +132,7 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
  * And for Chrome, what its users have on: the address bar at the bottom (`AndroidBottomToolbar`).
  * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`).
  */
-export function chromiumFlags(app: AppName | 'webview', camera = false): string[] {
+export function chromiumFlags(app: AppName | 'webview', camera = false, inSoftware = false): string[] {
 	const flags = [
 		'--disable-fre',
 		'--no-first-run',
@@ -140,6 +150,8 @@ export function chromiumFlags(app: AppName | 'webview', camera = false): string[
 	// says (CI run 50856409011): the name is found on the device (device.ts), and chromedriver attaches
 	// to it in a session of its own, since Appium lists only `<name>_devtools_remote`.
 	if (app === 'opera') flags.push('--enable-remote-debugging');
+	// Pages painted in software, where the emulator's GPU loses their letters (drawing.ts).
+	if (inSoftware) flags.push('--disable-gpu-rasterization');
 	// A made-up camera, granted without asking, where the target has one (config/camera.ts).
 	if (camera) flags.push(...CHROMIUM_CAMERA_SWITCHES);
 	return flags;
@@ -158,8 +170,10 @@ export function commandLine(flags: string[]): string {
  * Firefox prefs, read from the GeckoView config file (the probe) or sent as `moz:firefoxOptions.prefs`
  * (geckodriver, which writes the same file). Offers turned off: saving and generating passwords,
  * address and card autofill, Relay, translations. The emulator's GPU stand-in stops painting sooner or
- * later and takes the screen with it, so Firefox draws in software; its video decoder needs the host's
- * GPU, so lessons decode in software as on a phone without one.
+ * later and takes the screen with it, so Firefox draws in software, but for the rows of drawing.ts; its
+ * video decoder needs the host's GPU, so lessons decode in software as on a phone without one. Tried again on the tablets of Android 12
+ * and 12L, where software leaves parts of a page blank: the screen stopped answering after 13 minutes and
+ * after 90 seconds (run 53019795675). The emulator's own drawing is drawing.ts.
  */
 export const FIREFOX_PREFS: Record<string, string | number | boolean> = {
 	'gfx.webrender.software': true,
@@ -177,9 +191,9 @@ export const FIREFOX_PREFS: Record<string, string | number | boolean> = {
 	'browser.translations.panelShown': true
 };
 
-/** The Firefox prefs, with the made-up camera where the target has one (config/camera.ts). */
-export function firefoxPrefs(camera: boolean): Record<string, string | number | boolean> {
-	return { ...FIREFOX_PREFS, ...(camera && FIREFOX_CAMERA_PREFS) };
+/** The Firefox prefs, with the made-up camera where the target has one (config/camera.ts), and `onGpu` as drawing.ts says. */
+export function firefoxPrefs(camera: boolean, onGpu = false): Record<string, string | number | boolean> {
+	return { ...FIREFOX_PREFS, 'gfx.webrender.software': !onGpu, ...(camera && FIREFOX_CAMERA_PREFS) };
 }
 
 /** The GeckoView config file Firefox reads as the debug app. */
@@ -211,5 +225,5 @@ export async function unreadFlags(device: Device, target: AndroidTarget): Promis
 	if (!app?.flagsFile) return [];
 	if (!device.inspect) throw Error(`${app.label} is not driven through chromedriver here: its chrome://version cannot be read`);
 	const version = await device.inspect('chrome://version');
-	return chromiumFlags(app.name, madeUpCamera(target)).filter((flag) => !version.includes(flag.split('=')[0]));
+	return chromiumFlags(app.name, madeUpCamera(target), softwarePaint(target)).filter((flag) => !version.includes(flag.split('=')[0]));
 }

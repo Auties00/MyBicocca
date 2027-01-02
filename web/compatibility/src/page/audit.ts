@@ -11,6 +11,7 @@ import {
 	CONTROLS,
 	couldNotRead,
 	describe,
+	drawn,
 	frames,
 	notRead,
 	overflow,
@@ -33,11 +34,16 @@ import { asksDesktop } from './features.ts';
 import { ADRIFT, BARE_TOO, DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
 import { brokenTitle, brokenWords } from './words.ts';
 
-/** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
+/**
+ * The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. So it
+ * does where the visible part is wider than the window: Firefox 115 on an Android tablet turned upright goes on
+ * saying 1109x631 of a window of 693x1047 (31-tablet-firefox-1 and -2, CI run 52878852159), while the screen
+ * shows the whole window.
+ */
 function view() {
 	const vv = window.visualViewport;
 	const offset = visibleOffset(vv, { x: scrollX, y: scrollY });
-	return vv && vv.width > innerWidth - 2
+	return vv && vv.width > innerWidth - 2 && vv.width < innerWidth + 40
 		? { left: offset.left, top: offset.top, width: vv.width, height: vv.height }
 		: { left: 0, top: 0, width: innerWidth, height: innerHeight };
 }
@@ -78,7 +84,9 @@ function widerThanShown(): string[] {
 	// the scale may still differ a little from it (the app accepts that after a field is left).
 	const laid = document.documentElement.clientWidth;
 	const shown = (vv.width * vv.scale) / asked;
-	if (laid - shown <= 2) return [];
+	// All of it on the screen now is no pan away either: a tablet's desktop site at text 300 %, 980 / 3 px wide, is
+	// fitted by Firefox at 0.612, a little under the 0.625 the app asks for (android-30-tablet-firefox-1, CI run 53017330283).
+	if (laid - Math.max(shown, vv.width) <= 2) return [];
 	const numbers = `${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
 	if (desktopSite(laid))
 		return [`${DESKTOP_SITE_ZOOMED}${Math.round(laid - shown)} px a pan away, ${numbers}`, ...outsideShown(vv)];
@@ -101,12 +109,13 @@ export function desktopSite(laid: number): boolean {
  * by the system's text size, and a screen pixel is a whole number of sixtieths of a CSS px with the zoom and
  * without. So a phone's page is 1143 px wide with the text at 85 % (980 x 35/30, a pixel ratio of 60/35), 871
  * at 115 % (980 x 16/18), an unfolded foldable's 1150 at 85 % (980 x 27/23; CI run 52878852159). The zoom
- * is taken from 0.8 to 2.5: Android's text sizes go from 85 to 200 %, and the suite sets up to 230 %.
+ * is taken from 0.8 to 3: Android's text sizes go from 85 to 200 %, and the suite sets up to 300 %;
+ * `zoomed` is rounded, so 3 times it may miss that by half a sixtieth (440 dpi: 22 against 7).
  */
 function desktopWidth(laid: number): boolean {
 	const zoomed = Math.round(60 / devicePixelRatio);
 	const plain = Math.round((DESKTOP_WIDTH * zoomed) / laid);
-	return plain >= 0.8 * zoomed && plain <= 2.5 * zoomed && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
+	return plain >= 0.8 * zoomed && plain <= 3 * (zoomed + 0.5) && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
 }
 
 /**
@@ -243,9 +252,12 @@ function scrollBox(box: Element, by: number): number {
  * `under` takes what covers it once nothing that stays put does: the button may hide a card stacked over it.
  */
 function scrolledClear(target: Element, square: number[][], under: (Element | null)[] = []): boolean {
+	const boxes = scrollableAround(target);
 	const stays = (hit: Element | null) => {
 		for (let a = hit; a; a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return !a.contains(target);
-		return false;
+		// Outside the box the control scrolls in, it stays put as that box scrolls: the calendar's header over the
+		// week, once a card's middle was scrolled as far up as it (Android 9, a page of 196 px, run 53050759109).
+		return !!hit && !!boxes[0] && !boxes[0].contains(hit);
 	};
 	if (!square.some(([x, y]) => stays(document.elementFromPoint(x, y)))) return false;
 	const home = scrollY;
@@ -256,7 +268,6 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 	const v = view();
 	const tops: number[] = [];
 	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
-	const boxes = scrollableAround(target);
 	const homes = boxes.map((box) => box.scrollTop);
 	const byBoxes = (top: number) => {
 		let by = target.getBoundingClientRect().top + above - top;
@@ -632,8 +643,7 @@ function lastOf(texts: Element[]): Element | undefined {
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
  * it stood in, whose last rows then stayed under the window with nothing left to scroll.
  * No other fixed bar may lie over the page's last words either (the steps of a form). What such a bar
- * holds has only the window to stay in: Firefox on Android scrolls as far as with its own bars shown, so
- * without them the page ends above the window's foot, and the bar stands under its end.
+ * holds is judged by itself (`barUnderWindow`).
  */
 function* endOutOfReach(): Generator<string> {
 	const html = document.documentElement;
@@ -641,17 +651,8 @@ function* endOutOfReach(): Generator<string> {
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
 	const main = document.querySelector('main');
 	if (!main) return;
-	const texts = [...main.querySelectorAll('*')].filter(
-		(e) =>
-			shown(e) &&
-			!/fixed|sticky/.test(styleOf(e).position) &&
-			// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
-			!e.closest('[data-no-pull]') &&
-			ownText(e) &&
-			!e.closest('dialog,[popover],.maplibregl-map')
-	);
-	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
-	const last = lastOf(texts.filter((e) => !inBar(e)));
+	const texts = textsOf(main).filter((e) => !inBar(e, main));
+	const last = lastOf(endedBy(texts, main));
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
@@ -665,17 +666,77 @@ function* endOutOfReach(): Generator<string> {
 	if (why) yield `The end of the page ${why}: ${describe(last!)}`;
 	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
 	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
-	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
-	// Firefox on Android may tell the window's height from before its bar went, while it draws the page and what is
-	// fixed to the new one (605 of 643, CI run 51976516744): the part of the page on the screen says it.
-	const foot = Math.max(innerHeight, visualViewport ? visualViewport.offsetTop + visualViewport.height : 0);
+	yield* endsBefore(texts, main, Math.min(innerHeight, main.getBoundingClientRect().bottom));
+}
+
+/**
+ * Those the page's end is looked for in. Over the map it is the end of the sheet's list, whatever comes after the
+ * sheet: where no map can be drawn a note does, and Chrome's audit took that for the end. But not of a sheet that
+ * is not raised and cuts its last text off: raising it leads to that one, and the row it happens to cut at is no
+ * end either. The map's list was "under the tab bar" on a tablet on its side, where the bars let go and the page
+ * scrolls with the sheet lowered (CI run 53015081134). `turning` and `pages` raise it and look again.
+ */
+function endedBy(texts: Element[], main: Element): Element[] {
+	const handle = [...main.querySelectorAll('.sheet button.handle[aria-expanded]')].find(shown);
+	// In the lowest windows it has one place only, and no handle.
+	const sheet = handle?.closest('.sheet') ?? main.querySelector('.sheet.still');
+	const held = texts.filter((e) => sheet?.contains(e));
+	const end = lastOf(held);
+	if (!end) return texts;
+	if (handle?.getAttribute('aria-expanded') !== 'false') return held;
+	const r = end.getBoundingClientRect();
+	return uncut(r, end.parentElement!, main).height > r.height - 1 ? held : texts.filter((e) => !held.includes(e));
+}
+
+/** The texts of the page's end, those of its bars among them. */
+const textsOf = (main: Element) =>
+	[...main.querySelectorAll('*')].filter(
+		(e) =>
+			shown(e) &&
+			!/fixed|sticky/.test(styleOf(e).position) &&
+			// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
+			!e.closest('[data-no-pull]') &&
+			ownText(e) &&
+			!e.closest('dialog,[popover],.maplibregl-map')
+	);
+
+/** Whether a text stands in a fixed bar of the page. */
+const inBar = (e: Element, main: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
+
+/** The text that goes furthest past `end`. */
+function* endsBefore(texts: Element[], main: Element, end: number): Generator<string> {
 	let lowest: Element | undefined;
 	let most = 1;
 	for (const e of texts) {
-		const past = shownEnd(e, main) - (inBar(e) ? foot : end);
+		const past = shownEnd(e, main) - end;
 		if (past > most) [lowest, most] = [e, past];
 	}
 	if (lowest) yield `The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`;
+}
+
+/**
+ * What a fixed bar of the page holds has only the window to stay in: Firefox on Android scrolls as far as with
+ * its own bars shown, so without them the page ends above the window's foot, and the bar stands under its end.
+ *
+ * Firefox's desktop site on a tablet lets a script scroll further than a finger comes, with its toolbar folded
+ * away: the part on the screen then starts above the window (-104 px, a finger stops at 0), and what is fixed
+ * is drawn that much too low, off the screen (Firefox 162 on Android 9, CI run 53011802451). The page is put
+ * back to where a finger leaves it before the bar is judged; a part that starts above the window still there
+ * counts as it is told.
+ */
+async function barUnderWindow(): Promise<string[]> {
+	const main = document.querySelector('main');
+	if (!main) return [];
+	const above = window.visualViewport?.offsetTop ?? 0;
+	if (above < -1) {
+		scrollWindow({ top: Math.max(0, scrollY + above) });
+		await frames(2);
+		await pause(150);
+	}
+	// Firefox on Android may tell the window's height from before its bar went, while it draws the page and what is
+	// fixed to the new one (605 of 643, CI run 51976516744): the part of the page on the screen says it.
+	const foot = Math.max(innerHeight, visualViewport ? visualViewport.offsetTop + visualViewport.height : 0);
+	return collect('the bars at the end of the page', () => endsBefore(textsOf(main).filter((e) => inBar(e, main)), main, foot));
 }
 
 /**
@@ -885,15 +946,19 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 			}
 		}
 		// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
-		// once the page has caught up covers it.
+		// once the page has caught up covers it. Told by its frames, not by a clock: a page that has drawn none
+		// has not heard of the jump either, and what is found then says so. Waited for once: with many controls
+		// a page that draws nothing would use up the scenario's time.
+		let dead = false;
 		for (const [e, target] of later) {
 			try {
 				const block = sticks(target) ? 'nearest' : 'center';
 				look(e, target, false, block);
-				await frames(2);
+				const drew = await drawn(dead ? 1000 : undefined);
+				dead ||= !drew;
 				await pause(150);
 				const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
-				if (found) problems.push(found);
+				if (found) problems.push(drew ? found : found + ' (the page drew no frame meanwhile)');
 				if (stillClear) {
 					await frames(2);
 					await pause(150);
@@ -916,6 +981,7 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 		if (root === document.body) {
 			problems.push(
 				...collect('the end of the page', endOutOfReach),
+				...(await barUnderWindow()),
 				...collect('the tab bar', tabNames),
 				...collect('what is fixed', () => adrift(bareBox)),
 				...(await headingsCovered()),

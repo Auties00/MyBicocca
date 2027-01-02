@@ -131,11 +131,9 @@
 		padding-block: 4px;
 	}
 
-	@media (pointer: fine) {
-		.row {
-			min-block-size: 64px;
-			padding-block: 8px;
-		}
+	:global(:where(html[data-pointer='fine'])) .row {
+		min-block-size: 64px;
+		padding-block: 8px;
 	}
 
 	.all {

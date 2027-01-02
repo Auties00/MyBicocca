@@ -22,6 +22,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { byFinger } from '#lib/ui/pointer.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { tapsBeside } from '#lib/ui/tapBeside.ts';
@@ -37,6 +38,7 @@
 		thumbnailUrl,
 		UnsupportedPlayback
 	} from '../../video/stream.svelte.ts';
+	import { windowSettled } from '../../video/windowSettled.ts';
 
 	interface Props {
 		courseId: number;
@@ -104,7 +106,7 @@
 
 	const unavailable = $derived(failure?.kind === 'not_found');
 	const loadedTo = $derived(buffered.find((range) => range.start <= currentTime + 1)?.end ?? 0);
-	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+	const touch = byFinger();
 	const pip = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
 	const fullscreenOffered = typeof document !== 'undefined' && offersFullscreen(document);
 
@@ -314,10 +316,13 @@
 			return;
 		}
 		await stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
-		const orientation = screen.orientation as ScreenOrientation & {
-			lock?: (orientation: 'landscape') => Promise<void>;
-		};
-		if (touch) await orientation.lock?.('landscape').catch(() => undefined);
+		const orientation = screen.orientation as
+			(ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> }) | undefined;
+		if (!touch || !orientation?.lock) return;
+		/* Turned while its window still grows to the full screen, Chrome on Android 10 at times left the whole
+		   picture 280 px too low, under the finger that presses it, until full screen was left. */
+		await windowSettled(window);
+		if (document.fullscreenElement) await orientation.lock('landscape').catch(() => undefined);
 	}
 
 	async function togglePip() {

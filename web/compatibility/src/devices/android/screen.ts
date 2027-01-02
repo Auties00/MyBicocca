@@ -4,7 +4,8 @@
 import type { Screen } from '../../config/schema.ts';
 import { describeScreen as inWords } from '../../config/screenWords.ts';
 import type { Site } from '../../site/contract.ts';
-import type { Settings } from '../device.ts';
+import { DeviceFault, type Settings } from '../device.ts';
+import { firstLine, messageOf } from '../../errors.ts';
 import type { Emulator } from './adb.ts';
 import type { AndroidTarget } from './browsers.ts';
 import { applyDeviceSettings, THREE_BUTTONS_ONLY_API } from './provision.ts';
@@ -212,12 +213,36 @@ export function screenOn(screen: Screen, api: number): Screen {
 	return api === THREE_BUTTONS_ONLY_API && screen.navigation !== 'threebutton' ? { ...screen, navigation: 'threebutton' } : screen;
 }
 
+/** How many ports a build of the site is tried on. */
+const PORTS = 5;
+
+/**
+ * The site at the same address on the device as here. Its ports are free on this machine, but Android hands out
+ * the same range to its own apps: one of them had the demo's (android-34-tablet-firefox-2, CI run 53017330283), and
+ * 440 scenarios were not run. The build then moves to another port. Nothing of the app is open yet, so a device
+ * that is still not reached is the machine's fault (`DeviceFault`).
+ */
+export async function reachSite(e: Pick<Emulator, 'reverse'>, site: Pick<Site, 'prod' | 'demo' | 'move'>): Promise<void> {
+	for (const build of ['prod', 'demo'] as const)
+		for (let n = 1; ; n++)
+			try {
+				await e.reverse(site[build]);
+				break;
+			} catch (error) {
+				const said = firstLine(error);
+				if (!/Address already in use/i.test(messageOf(error))) throw new DeviceFault(`The device does not reach the site's port ${site[build]}: ${said}`, { cause: error });
+				if (n === PORTS) throw new DeviceFault(`The device had each of ${PORTS} ports for the site in use, last ${site[build]}: ${said}`, { cause: error });
+				console.warn(`The device has port ${site[build]} in use: the site's ${build} build moves to another`);
+				await site.move(build);
+			}
+}
+
 /** Applies what the emulator itself holds for a screen configuration (again after a reboot). */
 export async function prepare(setup: Prepared): Promise<void> {
 	const e = setup.emulator;
 	await e.ready();
 	await applyDeviceSettings(e, setup.target);
-	await e.reverse([setup.site.prod, setup.site.demo]);
+	await reachSite(e, setup.site);
 	const api = await e.api();
 	const screen = screenOn(setup.screen, api);
 	const commands = screenCommands(screen, setup.physical, overlays(await e.sh(['cmd', 'overlay', 'list'])), api);

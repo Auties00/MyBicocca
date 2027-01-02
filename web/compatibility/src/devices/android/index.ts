@@ -4,4 +4,4 @@ export { provision } from './provision.ts';
 export { boot } from './emulator.ts';
 export { driving, unreadFlags } from './browsers.ts';
 export { launch } from './launch.ts';
-export { CHROMIUM_POLICIES } from './policies.ts';
+export { CHROMIUM_POLICIES, policiesNotApplied } from './policies.ts';

@@ -34,6 +34,8 @@ interface Browser {
 	/** Whether the engine reads the shorthand at all. */
 	shorthand?: boolean;
 	screen?: [number, number];
+	/** The width of the browser's own window, where it says one. */
+	outer?: number;
 	/** The size the root starts from. */
 	initial?: number;
 	/** How much larger the browser draws the text than its computed size says. */
@@ -166,6 +168,9 @@ function open(browser: Browser) {
 		CSS: {
 			supports: (name: string) =>
 				name === 'overflow-anchor' ? !!state.anchors : name.includes('callout') && 'body' in browser
+		},
+		get outerWidth() {
+			return state.outer;
 		},
 		innerWidth: size.width,
 		innerHeight: size.height,
@@ -504,6 +509,24 @@ describe('the place read in an open page', () => {
 });
 
 describe('a page fitted to a screen under 320 pixels', () => {
+	it('is fitted to a free window on it, which Firefox tells by outerWidth alone', () => {
+		// As measured: Firefox 144 on a closed Pixel Fold, the text at 200 %, the window 140 wide.
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [216, 418], outer: 206 });
+		expect(page.viewport.content).toContain('width=320, initial-scale=0.675');
+		page.state.outer = 134;
+		page.send('resize');
+		expect(page.viewport.content).toContain('width=320, initial-scale=0.418');
+		expect(page.root).toBe('200%');
+		page.state.outer = 206;
+		page.send('resize');
+		expect(page.viewport.content).toContain('width=320, initial-scale=0.675');
+	});
+
+	it('is left as it is in a free window on a wider screen', () => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [411, 800], outer: 260 });
+		expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+	});
+
 	it('gives the text back what the fit takes from it', () => {
 		const page = open({ userAgent: FIREFOX_ANDROID, screen: [180, 400] });
 		expect(page.viewport.content).toContain('width=320, initial-scale=0.562');

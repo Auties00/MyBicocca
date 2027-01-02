@@ -527,11 +527,9 @@
 		outline-offset: -2px;
 	}
 
-	@media (pointer: coarse) {
-		.tool {
-			inline-size: 40px;
-			block-size: 40px;
-		}
+	:global(:where(html[data-pointer='coarse'])) .tool {
+		inline-size: 40px;
+		block-size: 40px;
 	}
 
 	.divider {
@@ -605,10 +603,8 @@
 		}
 	}
 
-	@media (pointer: fine) {
-		.editor {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) .editor {
+		font-size: 0.9375rem;
 	}
 
 	.editor.blank::before {

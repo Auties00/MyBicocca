@@ -12,15 +12,16 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
+import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
 import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
-import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
+import { keyboardGone } from '../keyboardGone.ts';
 import { afreshIfStuck, heightComesBack, keysAreHeard } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
@@ -118,17 +119,6 @@ function partAt([left, top, right, bottom]: number[], visual: Viewport['visual']
 const ROUND = 32;
 
 /**
- * Puts the keyboard away once its field has lost the focus. It goes by itself then, a moment later: hidden
- * by hand while it was still going, Android's Back came after it had gone and closed the dialog (Firefox
- * 152 on an Android 16 tablet, CI run 51780356296). Only one that stays is put away.
- */
-async function keyboardGone(d: Device) {
-	if (!d.keyboard) return;
-	for (const end = Date.now() + 5000; await d.keyboard.shown(); await delay(250))
-		if (Date.now() > end) return d.keyboard.hide();
-}
-
-/**
  * Android's one-time hint over a page shown full screen, answered as a person does where it stands (its
  * "Ok"): while it stands, Back goes to it, not to the page. Said in the report; nothing where none came,
  * as on every later full screen of the same install.
@@ -185,7 +175,7 @@ area(() => {
 		await turn(d, 'portrait');
 		await openPin(d, c.site);
 		await d.call('blur', []);
-		await keyboardGone(d);
+		if (d.keyboard) await keyboardGone(d.keyboard);
 		await delay(500);
 		const [before, placed, seenBefore, box] = await still(d);
 		// Safari on an iPhone with iOS 26.5 may draw the page behind the dialog a screen pixel aside (below).
@@ -239,7 +229,8 @@ area(() => {
 		const within = other ? part : undefined;
 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
 		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
-		const same = restored(picture, pictureAfter, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
+		const how = { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, anyHeight: bar !== undefined };
+		const same = onTheScreen && shift ? restoredNear(picture, pictureAfter, shift, how) : restored(picture, pictureAfter, { ...how, shift });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
@@ -316,6 +307,19 @@ area(() => {
 					}
 					await settled(d);
 					await audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`).catch((e: unknown) => problems.push(messageOf(e)));
+					// The map's list ends in its sheet, which is lowered: in a low window the page scrolls too, and the
+					// end of both is to come clear of the tab bar. Raised in two steps, and lowered again for the next turn.
+					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.push('map: the sheet over the map was up before it was opened');
+					else if (route === 'map' && to === 'landscape' && (await d.call('openSheet', []))) {
+						await delay(700);
+						await d.call('openSheet', []);
+						await sheetUp(d)
+							.then(() => audit(d, 'map, turned to the side, with the sheet raised'))
+							.catch((e: unknown) => problems.push(messageOf(e)));
+						await d.call('lowerSheet', []);
+						await delay(700);
+						if (!(await d.call('exists', ['.sheet.peek']))) problems.push('map: the sheet over the map is not lowered again');
+					}
 				}
 				t.diagnostic(`${route}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
 			}

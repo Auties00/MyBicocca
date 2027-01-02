@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./CalendarList.svelte', import.meta.url), 'utf8');
 
+/** The page's mark for its main pointer, which the browser's own answer gives it (app.html). */
+const MARKED = /^:global\(:where\(html\[data-pointer='(\w+)'\]\)\) /;
+
 /** What the last rule for `selector` in use says of `property`, for a device that answers `device` to media queries. */
 function said(selector: string, property: string, device: readonly string[]) {
 	const css = source.slice(source.indexOf('<style>') + 7).replaceAll(/\/\*[^]*?\*\//g, '');
@@ -21,7 +24,12 @@ function said(selector: string, property: string, device: readonly string[]) {
 					);
 			continue;
 		}
-		if (!holds || !head.split(',').some((one) => one.trim() === selector)) continue;
+		const meant = head.split(',').some((one) => {
+			const pointer = MARKED.exec(one.trim())?.[1];
+			if (pointer && !device.includes(`(pointer: ${pointer})`)) return false;
+			return one.trim().replace(MARKED, '') === selector;
+		});
+		if (!holds || !meant) continue;
 		value = new RegExp(`(?:^|\\s)${property}: ([^;]+);`).exec(body)?.[1] ?? value;
 	}
 	return value;

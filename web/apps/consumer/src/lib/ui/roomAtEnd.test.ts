@@ -3,11 +3,15 @@ import { roomAtEnd } from './roomAtEnd.ts';
 
 // Node lays nothing out: the bar's height is the test's, and it runs the observers by hand.
 const looks: (() => void)[] = [];
+/** The marks it is told of. */
+const heard: string[] = [];
 class Observer {
 	constructor(run: () => void) {
 		looks.push(run);
 	}
-	observe() {}
+	observe(_?: unknown, { attributeFilter = [] }: MutationObserverInit = {}) {
+		heard.push(...attributeFilter);
+	}
 	disconnect() {}
 }
 /** Tells the size it starts from too, as a browser's does. */
@@ -44,6 +48,16 @@ describe('roomAtEnd', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		looks.length = 0;
+		heard.length = 0;
+	});
+
+	it('hears of where the bar is put, which underThumb writes in its style', () => {
+		// At the page's end its `bottom` is 0, over the tab bar 84 px.
+		const { change } = bar(57);
+		expect(heard).toContain('style');
+		barStyle.bottom = '84px';
+		change();
+		expect(style.scrollPaddingBlockEnd).toBe('149px');
 	});
 
 	it('keeps the height of the bar free, follows it, and gives it back', () => {

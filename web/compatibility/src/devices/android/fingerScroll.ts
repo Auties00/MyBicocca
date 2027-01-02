@@ -20,6 +20,9 @@ export class Moved extends Error {}
 /** Part of the control's marks showed, and it stood still: something lies over the rest of it. */
 export class Covered extends Error {}
 
+/** The driver places the control outside the part of the page the screen shows. */
+export class OutsideView extends Error {}
+
 /** What a finger's scroll did: whether the page grew by it, and the swipes and heights for the log. */
 export interface Scrolled {
 	grew: boolean;

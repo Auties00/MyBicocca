@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { DRAG_CLICK_MS } from '#lib/ui/dragClick.ts';
 	import { filterStrip } from '#lib/ui/stickyStrip.ts';
 	import { sheetPlaces, type Detent } from '../sheetHeights.ts';
 	import { setSheetHead } from './sheetHead.ts';
@@ -42,6 +43,8 @@
 	let velocity = 0;
 	let pointer: number | undefined;
 	let moved = false;
+	/* When the drag ended. */
+	let ended = 0;
 
 	onMount(() => {
 		// The first layout measures both the viewport and the peek header.
@@ -65,6 +68,8 @@
 
 	/* The drag is followed on the window, so it goes on when the finger leaves the sheet. */
 	function pointerdown(event: PointerEvent) {
+		/* A tap on the list of the sheet just raised is no part of the drag before it. */
+		if (pointer === undefined) moved = false;
 		if (!grabs(event)) return;
 		pointer = event.pointerId;
 		start = lastY = event.clientY;
@@ -114,6 +119,7 @@
 	function pointerup(event: PointerEvent) {
 		if (event.pointerId !== pointer) return;
 		release();
+		ended = event.timeStamp;
 		if (!moved || !dragging) return;
 		const height = visible;
 		dragging = false;
@@ -133,11 +139,11 @@
 
 	/* A drag must not also activate the row it started on. */
 	function click(event: MouseEvent) {
-		if (moved) {
-			event.preventDefault();
-			event.stopPropagation();
-			moved = false;
-		}
+		const own = moved && event.timeStamp - ended < DRAG_CLICK_MS;
+		moved = false;
+		if (!own) return;
+		event.preventDefault();
+		event.stopPropagation();
 	}
 
 	/*
@@ -216,6 +222,15 @@
 		--level-end: calc(var(--shell-inset-bottom) + 24px);
 	}
 
+	/*
+	 * The filters' row moves sideways only: with the chips' room for a finger it is some px higher than it shows, and a
+	 * finger drawn up from it scrolled the row by those, not the sheet. Where the head scrolls with the list it is a
+	 * part of that.
+	 */
+	.sheet:not(.whole):not(.still) :global([data-level-head] .chips) {
+		touch-action: pan-x;
+	}
+
 	.measured:not(.dragging) {
 		transition: transform var(--dur-sheet) var(--ease-sheet);
 	}
@@ -265,6 +280,11 @@
 	.content {
 		flex: 1;
 		min-block-size: 0;
+	}
+
+	/* A row brought into sight (the keyboard, a screen reader, a search in the page) comes clear of the tab bar. */
+	.sheet :global([data-level-body]) {
+		scroll-padding-block-end: calc(var(--shell-inset-bottom) + 8px);
 	}
 
 	/* As MapPanel does on wide screens: the level scrolls, its head with the list. */

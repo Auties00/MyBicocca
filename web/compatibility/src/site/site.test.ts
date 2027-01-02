@@ -750,6 +750,20 @@ describe('serve', () => {
 		assert.notEqual(site.prod, site.demo);
 	});
 
+	it('moves a build to another port, its addresses with it, and leaves the other', async () => {
+		const other = await serveWith({}, { builds, bundle });
+		try {
+			const { prod, demo } = other;
+			await other.move('demo');
+			assert.notEqual(other.demo, demo);
+			assert.equal(other.prod, prod);
+			assert.equal(other.url('demo', 'c'), `http://127.0.0.1:${other.demo}/c`);
+			assert.equal((await fetch(other.url('demo', ''))).status, 200);
+		} finally {
+			await other.close();
+		}
+	});
+
 	it('closes at once with a page connected and requests waiting', async () => {
 		const other = await serveWith({ probe: true }, { builds, bundle });
 		const port = other.demo;

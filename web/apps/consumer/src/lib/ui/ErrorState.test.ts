@@ -2,12 +2,18 @@ import { globSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-it('says at once that a page of a quiz failed: the attempt itself loads it, not a query', () => {
+it('says at once what nothing reads again: a page of a quiz, an attempt, the start of a questionnaire', () => {
 	const attempt = readFileSync(
 		new URL('../features/quiz/components/AttemptPage.svelte', import.meta.url),
 		'utf8'
 	);
 	expect(attempt).toMatch(/asked\s+message=\{quizErrorMessage\(pageFailure\.current\)\}/);
+	expect(attempt).toMatch(/asked\s+message=\{quizErrorMessage\(attempt\.loadError\)\}/);
+	const compile = readFileSync(
+		new URL('../features/questionnaires/components/CompilePage.svelte', import.meta.url),
+		'utf8'
+	);
+	expect(compile).toMatch(/asked\s+message=\{errorMessage\(step\.error\)\}/);
 });
 
 it('leaves no empty box where it has nothing to say yet', () => {

@@ -354,3 +354,19 @@ it('takes no finger’s drag over what has nothing to scroll, which Firefox woul
 	tell('content', false);
 	expect(still()).toEqual([true, true]);
 });
+
+it('goes on scrolling title and form together after the keyboard in Firefox before 125 only', async () => {
+	const after = async (...knows: string[]) => {
+		vi.stubGlobal('CSS', { supports: (property: string) => knows.includes(property) });
+		await unmount(shown);
+		show();
+		const before = dialog().hasAttribute('data-head-scrolls');
+		sees({ scale: 1, height: 179 });
+		expect(dialog().hasAttribute('data-head-scrolls')).toBe(true);
+		sees({ height: 575 });
+		return [before, dialog().hasAttribute('data-head-scrolls')];
+	};
+	expect(await after('-moz-appearance')).toEqual([false, true]);
+	expect(await after('-moz-appearance', 'content-visibility')).toEqual([false, false]);
+	expect(await after('content-visibility')).toEqual([false, false]);
+});

@@ -185,11 +185,12 @@ export async function settings(ui: Native, page: string, option: string | readon
 	await turnTo(ui, 'com.apple.Preferences');
 	try {
 		await delay(1600);
-		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR))) await throughSearch(ui, page);
-		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+		const small = await smallWindow(ui);
+		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
+		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
 		if (!(await chosen(ui, named(names)))) {
 			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
-			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`);
+			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
 			if (!(await chosen(ui, named(names)))) console.log(`Nor after the second press`);
 		}
 	} finally {
@@ -267,14 +268,32 @@ export async function fromBelow(ui: Native, predicate: string, page: ReadonlySet
 }
 
 /** Presses an element of a list, scrolling the list until it shows. */
-async function scrollTo(ui: Native, predicate: string, what: string, x?: number) {
-	if (!(await scrolledTo(ui, predicate, x))) throw new DeviceFault(`${what} is not on the screen`);
+async function scrollTo(ui: Native, predicate: string, what: string, x?: number, within?: Rect) {
+	if (!(await scrolledTo(ui, predicate, x, within))) throw new DeviceFault(`${what} is not on the screen`);
 }
 
-/** Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never does. */
-async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<boolean> {
+/**
+ * Settings' window where it is lower than the screen: on an iPad it keeps the size it was last given. Flicked by the
+ * screen's height there, its list went past the row between two looks, for 7 scenarios and two restarts (iPadOS 27.0,
+ * CI run 53017330283).
+ */
+async function smallWindow(ui: Native): Promise<Rect | undefined> {
+	const { height } = await ui.window();
+	for (const id of await displayed(ui, 'type == "XCUIElementTypeWindow"')) {
+		const r = await rectOf(ui, id).catch(gone);
+		if (r && r.height > 200 && r.height < height * 0.9) return r;
+	}
+	return undefined;
+}
+
+/**
+ * Presses an element of a list, scrolling the list at `x` (the screen's middle) until it shows; false when it never
+ * does. `within`: the window the list is in, where it is not the screen's height; scrolled by less than it shows.
+ */
+async function scrolledTo(ui: Native, predicate: string, x?: number, within?: Rect): Promise<boolean> {
 	const { width, height } = await ui.window();
-	const at = x ?? width / 2;
+	const at = within ? within.x + Math.min(x ?? within.width / 2, within.width / 2) : (x ?? width / 2);
+	const [from, to, ms] = within ? [within.y + within.height * 0.75, within.y + within.height * 0.45, 900] : [height * 0.75, height * 0.3, 500];
 	for (let tries = 0; tries < 10; tries++) {
 		const [id] = await displayed(ui, predicate);
 		if (id) {
@@ -293,7 +312,7 @@ async function scrolledTo(ui: Native, predicate: string, x?: number): Promise<bo
 			await delay(900);
 			return true;
 		}
-		await flick(ui, { x: at, y: height * 0.75 }, { x: at, y: height * 0.3 }, 500);
+		await flick(ui, { x: at, y: from }, { x: at, y: to }, ms);
 		await delay(500);
 	}
 	return false;
@@ -441,9 +460,15 @@ export async function closePageMenu(ui: Native) {
 			const [row] = await displayed(ui, state === 'menu' ? SITE_ITEM : ZOOM_IN_OUT);
 			if (!row) break;
 			const r = await rectOf(ui, row);
-			const screen = await ui.window();
-			// Near the foot, on the side with more room beside the menu.
-			await ui.browser.execute('mobile: tap', { x: r.x + r.width / 2 < screen.width / 2 ? screen.width - 40 : 40, y: Math.round(screen.height * 0.9) });
+			// On the page, on the side with more room beside the menu. By the screen's size the touch met Settings, which
+			// stood beside an iPad's smaller window and came to the front (iPadOS 27.0 and 27.2, CI run 53017330283).
+			const [web] = await find(ui, '-ios class chain', '**/XCUIElementTypeWebView');
+			const page = (web && (await rectOf(ui, web).catch(gone))) || { x: 0, y: 0, ...(await ui.window()) };
+			const middle = { x: page.x + page.width / 2, y: page.y + page.height / 2 };
+			// Near the page's foot; above a menu that comes up from there, a sheet on an iPhone with iOS 18.6: touched at
+			// the foot, the sheet took the touch and stayed.
+			const y = r.y > middle.y ? (page.y + Math.min(r.y, page.y + page.height)) / 2 : page.y + page.height * 0.9;
+			await ui.browser.execute('mobile: tap', { x: Math.round(r.x + r.width / 2 < middle.x ? page.x + page.width - 40 : page.x + 40), y: Math.round(y) });
 		} else {
 			const [bar] = await displayed(ui, ZOOM_LARGER);
 			if (!bar) break;
@@ -646,9 +671,10 @@ const WHOLE_SITE = 'RequestDesktopSitePreferenceSwitchCell';
 /**
  * An item of the open page menu, scrolled into sight if it stands below the menu's fold: on a turned
  * iPhone SE Safari 17.5 shows 283 points of a menu 592 high, the site item in its hidden part (rented Mac,
- * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by.
+ * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by. `short`: flicked over the
+ * middle half of the list alone.
  */
-async function menuItem(ui: Native, label: string, or = ''): Promise<string | undefined> {
+async function menuItem(ui: Native, label: string, or = '', short = false): Promise<string | undefined> {
 	const wanted = `(label == ${quote(label)} ${or}) AND name != ${quote(WHOLE_SITE)}`;
 	let list: { top: number; end: number } | undefined;
 	for (let flicks = 0; ; flicks++) {
@@ -670,7 +696,11 @@ async function menuItem(ui: Native, label: string, or = ''): Promise<string | un
 			return undefined;
 		}
 		const below = r.y + r.height / 2 > list.end;
-		await flick(ui, { x, y: below ? list.end : list.top }, { x, y: below ? list.top : list.end }, 400);
+		// An iPad's menu, whose whole height a flick went over, closed each time (4 of 4, iPadOS 27.0); over half of it none did.
+		const screen = await ui.window();
+		const inset = short || Math.min(screen.width, screen.height) >= 700 ? (list.end - list.top) / 4 : 0;
+		const [upper, lower] = [list.top + inset, list.end - inset];
+		await flick(ui, { x, y: below ? lower : upper }, { x, y: below ? upper : lower }, 400);
 		await delay(700);
 	}
 }
@@ -725,13 +755,21 @@ export async function desktopSite(ui: Native, desktop: boolean) {
 	await openPageMenu(ui);
 	const wanted = desktop ? 'Request Desktop Website' : 'Request Mobile Website';
 	const other = desktop ? 'Request Mobile Website' : 'Request Desktop Website';
-	const item = await menuItem(ui, wanted);
+	let item = await menuItem(ui, wanted);
+	let already = !item && (await menuItem(ui, other)) !== undefined;
+	// The flick to an item below the fold now and then closes an iPad's menu instead of scrolling it (iPadOS 27.0
+	// and 27.2, CI runs 52878852159 and 53017330283): opened once more, and flicked over less of it.
+	if (!item && !already && !(await menuOpen(ui))) {
+		console.log("Safari's page menu closed as it was scrolled: opened once more");
+		await openPageMenu(ui);
+		item = await menuItem(ui, wanted, '', true);
+		already = !item && (await menuItem(ui, other, '', true)) !== undefined;
+	}
 	if (item) {
 		await ui.browser.elementClick(item);
 		await delay(1500);
 		return;
 	}
-	const already = (await menuItem(ui, other)) !== undefined;
 	const shows = already ? '' : await contents(ui);
 	if (!already && (await siteBehindMore(ui, wanted, other))) return;
 	await closePageMenu(ui);
@@ -1002,6 +1040,9 @@ export async function windowCards(ui: Native): Promise<string[]> {
 	return find(ui, '-ios predicate string', `name BEGINSWITH ${quote(`card:${ui.bundle}:`)}`);
 }
 
+/** An iPad's share sheet: a popover, and the region beside it that closes it. */
+const SHARE_SHEET = 'type == "XCUIElementTypePopover" OR name == "PopoverDismissRegion"';
+
 /**
  * Adds the page to the Home Screen as a web app (Share, Add to Home Screen, a name, Add), and opens it
  * from its icon, found by that name.
@@ -1015,9 +1056,25 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	const more = `label == "View More"`;
 	// The sheet slides in too: looked for before anything is swiped, or the swipe meets the page and closes it.
 	// Neither shows where the entry is further down an open list: that is swiped to, below.
-	await appear(ui, `${item} OR ${more}`, 'The share sheet shows neither', 5000).catch((error: unknown) => {
-		if (!(error instanceof DeviceFault)) throw error;
-	});
+	const entries = () =>
+		appear(ui, `${item} OR ${more}`, 'The share sheet shows neither', 5000).then(
+			() => true,
+			(error: unknown) => {
+				if (!(error instanceof DeviceFault)) throw error;
+				return false;
+			}
+		);
+	// The press opened nothing in 8 to 12 s on an iPad and an iPhone with iOS 26.0, and ten swipes then moved the page
+	// (CI run 53017330283). Told by the button itself: no finger reaches it under a sheet. Pressed once more, and said.
+	const free = async () => {
+		const [button] = await displayed(ui, share);
+		return button !== undefined && !(await displayed(ui, SHARE_SHEET)).length && String(await ui.browser.getElementAttribute(button, 'hittable')) === 'true';
+	};
+	if (!(await entries()) && (await free())) {
+		console.log("Safari's Share button opened no share sheet: pressed once more");
+		await press(ui, share, "Safari's Share button");
+		await entries();
+	}
 	if (!(await displayed(ui, item)).length && (await displayed(ui, more)).length) await press(ui, more, '"View More" in the share sheet');
 	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
 	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);

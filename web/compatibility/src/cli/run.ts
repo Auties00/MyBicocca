@@ -22,7 +22,7 @@
 //
 // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
 // MYBICOCCA_CACHE, MYBICOCCA_ONLY (a regular expression over scenario names), MYBICOCCA_HEADLESS, and
-// the device modules' own (MYBICOCCA_DRIVERS, MYBICOCCA_FIREFOX_APP, ANDROID_HOME, APPIUM_HOME...).
+// the device modules' own (MYBICOCCA_DRIVERS, MYBICOCCA_FIREFOX_APP, ANDROID_HOME...).
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -163,8 +163,9 @@ async function main(): Promise<number> {
 			failure = undefined;
 			break;
 		} catch (error) {
-			// Tried twice, and the next wave has another machine for the target.
-			const stopped = error instanceof SimulatorStill && attempt === 2 ? new SetupStopped(error.message) : error;
+			// A Mac that stood still gave no answer at the second try either, in none of eight jobs (CI runs 52878852159
+			// and 53017330283): the next wave has another machine for the target.
+			const stopped = error instanceof SimulatorStill ? new SetupStopped(error.message) : error;
 			failure = firstLine(stopped);
 			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
 			if (stopped instanceof SetupStopped) {

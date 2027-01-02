@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import { MOODLE_AUTH_CHANNEL, type MoodleAuthChannelMessage } from '#lib/api/auth/moodleAuth.ts';
 import { routeSignInMessage, type SignInMessageAction } from './moodleSignInProtocol.ts';
 
@@ -249,12 +250,12 @@ export function onReturnToTab(back: (restored: boolean) => void): () => void {
 		if (event.persisted) back(true);
 		else shown();
 	};
-	window.addEventListener('focus', shown);
-	window.addEventListener('pageshow', pageShown);
-	document.addEventListener('visibilitychange', shown);
+	const offs = [
+		on(window, 'focus', shown),
+		on(window, 'pageshow', pageShown),
+		on(document, 'visibilitychange', shown)
+	];
 	return () => {
-		window.removeEventListener('focus', shown);
-		window.removeEventListener('pageshow', pageShown);
-		document.removeEventListener('visibilitychange', shown);
+		for (const off of offs) off();
 	};
 }

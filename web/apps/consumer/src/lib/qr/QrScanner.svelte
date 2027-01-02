@@ -251,13 +251,16 @@
 </dialog>
 
 <style>
-	/* Phones: the whole screen is the viewfinder, as on Android. */
+	/*
+	 * Phones: the whole screen is the viewfinder, as on Android. Of a page Firefox leaves wider than the screen
+	 * (an unfolded foldable, a field typed in) what is in sight: its close button was out of reach on the left.
+	 */
 	.scanner {
 		position: fixed;
-		inset: var(--vv-top) 0 var(--vv-bottom);
+		inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
 		display: flex;
 		flex-direction: column;
-		inline-size: 100vw;
+		inline-size: calc(100vw - var(--vv-left) - var(--vv-right));
 		max-inline-size: none;
 		block-size: var(--vv-height, 100dvh);
 		max-block-size: none;

@@ -38,10 +38,13 @@ test("a press's failure says the bar over the page with a layer open, once, and 
 	for (const wait of ['busy', 'disabled', 'missing']) assert.equal((withBarOver(Error(`main button: ${wait}`), sign) as Error).message, `main button: ${wait}`, 'the steps wait on by its end');
 });
 
+const ended0 = ['look', 'tall', 'scroll', 'look', 'blank', 'look'];
+
 test('between two scenarios a bar over the page is ended on a tall page, the blank one opened again; one that lies right is left', async () => {
-	const between = async (...over: (number | undefined)[]) => {
+	const at = async (foot: boolean, ...over: (number | undefined)[]) => {
 		const did: string[] = [];
 		const said = await barBetweenPages({
+			foot,
 			over: async () => (did.push('look'), over.shift()),
 			tall: async () => void did.push('tall'),
 			scroll: async () => void did.push('scroll'),
@@ -49,9 +52,13 @@ test('between two scenarios a bar over the page is ended on a tall page, the bla
 		});
 		return { said, did };
 	};
+	const between = (...over: (number | undefined)[]) => at(false, ...over);
+	const foot = await at(true, 112, undefined, undefined);
+	assert.deepEqual(foot.did, ended0);
+	assert.match(foot.said!, /bar was left folded \(112 px\) at the foot between two scenarios \(Firefox up to 132, animations off\); on a tall page a finger's scroll ended it$/);
 	assert.deepEqual(await between(undefined), { said: undefined, did: ['look'] });
 	const ended = await between(112, undefined, undefined);
-	assert.deepEqual(ended.did, ['look', 'tall', 'scroll', 'look', 'blank', 'look']);
+	assert.deepEqual(ended.did, ended0);
 	assert.match(ended.said!, /lay 112 px over the page between two scenarios .*; on a tall page a finger's scroll ended it$/);
 	assert.match((await between(112, 112, undefined, undefined)).said!, /; on a tall page 2 scrolls of a finger ended it$/);
 	assert.match((await between(112, 112, 112, 112, 112)).said!, /4 scrolls of a finger left it so \(112 px\)$/);

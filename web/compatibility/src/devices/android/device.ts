@@ -20,7 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
-import { IMAGE_CHROME, androidTextMax } from '../../config/android.ts';
+import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -42,9 +42,9 @@ import {
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
-import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
+import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
 	appiumCapabilities,
 	appiumListsSocket,
@@ -62,16 +62,19 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
-import { drawsOrStartsAgain, FILL, windowDraws } from './windowDraws.ts';
-import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { DRAWS_WITHIN_MS, drawsOrStartsAgain, FILL, FILLS, losesFreeWindow, windowDraws } from './windowDraws.ts';
+import { contextBack } from './contextBack.ts';
+import { firefoxOnGpu } from './drawing.ts';
+import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
+import { addressOf, afterRebuild, Claims, classify, contextGone, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
-import { Covered, fingerScroll, Moved, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
+import { Covered, fingerScroll, Moved, OutsideView, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
@@ -111,6 +114,14 @@ const MOVE_END = 123;
 const GUEST_SETTLED = 8;
 /** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
 const SWIPED = [0.7, 0.35] as const;
+/**
+ * How long that finger takes; the second and third of one scroll take twice and three times as long
+ * (`#fingerScroll`): on a slow emulator the page went 115 px under one and the toolbar stayed out, three times
+ * running (Firefox 162 on Android 9, CI run 53017330283).
+ */
+const SWIPE_MS = 450;
+/** The most, in CSS px, Firefox takes a page back at its end for its toolbar: 41 to 75 in 176 of them (runs 53044480963 to 53051495981). */
+const TOOLBAR_MOST = 80;
 /** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
 const DRAWN_BACK = [0.4, 0.6] as const;
 const DEL = 67;
@@ -209,6 +220,8 @@ export class AndroidDevice implements Device {
 	#keyboardGone = 0;
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
+	/** Whether the press under way has put the keyboard away for its control (`#prove`): once only. */
+	#keyboardAway = false;
 	#redraws = 0;
 	/** Whether the press under way has already moved a zoomed page to show its control (`#panTo`). */
 	#panned = false;
@@ -233,6 +246,8 @@ export class AndroidDevice implements Device {
 	#turned: boolean;
 	/** Whether a search for marks ended on a screen that showed one picture all along (`#prove`): looked into at the next reset. */
 	#stoodStill = false;
+	/** The window showed no colour after a new start either, which was said: not looked at again until the next boot, or until the screen shows a page's marks. */
+	#standsStill = false;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
@@ -413,9 +428,20 @@ export class AndroidDevice implements Device {
 				if (!session) throw new DeviceDied('The Appium session is gone');
 				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
 				if (!this.#inWeb) {
-					await session.switchAppiumContext(this.#webContext).catch((error: unknown) => {
+					const context = this.#webContext;
+					const away = await contextBack({
+						change: () => session.switchAppiumContext(context),
+						gone: contextGone,
+						running: () => this.#running(),
+						sleep: (ms) => this.#sleep(ms)
+					}).catch((error: unknown) => {
 						throw this.#lost(error, true);
 					});
+					if (away !== undefined) {
+						const line = `Appium listed no page for ${this.info.browser}, which was running, for ${away} ms`;
+						console.log(`::notice title=Page not listed::${this.info.system}: ${line}`);
+						this.#actionNotes.push(line);
+					}
 					// A switch that finishes after the session was replaced says nothing about the new one.
 					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
 					this.#inWeb = true;
@@ -559,11 +585,11 @@ export class AndroidDevice implements Device {
 		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
-		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) {
-			await this.#turn(screen.turned);
-			const stood = await this.#drawsAgain('after the turn that follows its start');
-			if (stood) this.#startNotes.push(stood);
-		}
+		this.#standsStill = false;
+		const turns = (await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait');
+		if (turns) await this.#turn(screen.turned);
+		const stood = await this.#drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
+		if (stood) this.#startNotes.push(stood);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
@@ -647,7 +673,8 @@ export class AndroidDevice implements Device {
 						serial: this.#setup.emulator.serial,
 						package: this.#pkg(),
 						major,
-						camera: madeUpCamera(this.#setup.target)
+						camera: madeUpCamera(this.#setup.target),
+						onGpu: firefoxOnGpu(this.#setup.target)
 					}) as WebdriverIO.Capabilities,
 					connectionRetryCount: 0,
 					connectionRetryTimeout: 300_000,
@@ -1253,10 +1280,20 @@ export class AndroidDevice implements Device {
 	// ----- Pages ----------------------------------------------------------------------------------
 
 	async open(url: string): Promise<void> {
+		const between = new URL(url).pathname === '/__ci/blank';
+		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
+		const folded = between && (await this.#barFoldedAtFoot());
 		await this.#goTo(url);
-		if (new URL(url).pathname !== '/__ci/blank' || !this.#barCanLie()) return;
+		if (!between || !(folded || this.#barCanLie())) return;
+		let first = folded;
 		const said = await barBetweenPages({
-			over: () => this.#barOver(),
+			foot: folded,
+			over: async () => {
+				if (!folded) return this.#barOver();
+				const over = first || (await this.#barFoldedAtFoot()) ? await this.#barHeight() : undefined;
+				first = false;
+				return over;
+			},
 			tall: () => this.#goTo(new URL('/__ci/plain', url).href),
 			scroll: () => this.#barMoved(),
 			blank: () => this.#goTo(url)
@@ -1275,6 +1312,10 @@ export class AndroidDevice implements Device {
 		}
 		const page = this.#channel();
 		if (page instanceof WebDriverChannel) {
+			// A person who types another address takes the focus out of the page's field first. Without that Opera 105
+			// gave the next pages no key for minutes, though they had the focus (android-30-phone-opera-2, CI run
+			// 53017330283: 15 scenarios; run 53057527966: 2 jobs of 2 without this, 0 of 2 with it).
+			if (this.#app?.name === 'opera') await page.call('blur', [], { timeout: 3000 }).catch(() => {});
 			await this.#web((b) => b.url(url)).catch((error) => {
 				throw classify(error, `Opening ${url}`);
 			});
@@ -1418,7 +1459,7 @@ export class AndroidDevice implements Device {
 				const message = firstLine(error);
 				if (/unknown (command|method)|not (yet )?implemented|unsupported|not a known command/i.test(message))
 					throw Error(`${what}: mobile: viewportElementRect is missing from this Appium driver (${message}): install uiautomator2 10.8 or later`);
-				throw Error(`${what}: mobile: viewportElementRect failed (${message}): the control is outside the page's view`, { cause: error });
+				throw new OutsideView(`${what}: mobile: viewportElementRect failed (${message}): the control is outside the page's view`, { cause: error });
 			}
 		}
 		const view = pageView(await this.#tree(), this.#pkg());
@@ -1469,7 +1510,7 @@ export class AndroidDevice implements Device {
 	}
 
 	/** Seeks the control, paints its markers, finds them, erases them: where to press. */
-	async #prove(what: { css: string; text?: string }, retried = false, lifted = false): Promise<Point> {
+	async #prove(what: { css: string; text?: string }, retried = false, lifted = false, resized = false): Promise<Point> {
 		const name = describeControl(what);
 		if (this.#app?.engine === 'gecko') {
 			const two = await this.call('onePlace', []);
@@ -1477,6 +1518,7 @@ export class AndroidDevice implements Device {
 				const line = `${name}: Firefox drew the page at ${two.pageTop} px and told it of ${two.scrollY} px; put together, as a touch does`;
 				console.log(`::notice title=Page at two places::${this.info.browser}: ${line}`);
 				this.#actionNotes.push(line);
+				await this.call('onePlaceStill', []);
 			}
 		}
 		const look = async () => {
@@ -1496,10 +1538,38 @@ export class AndroidDevice implements Device {
 			if (still) why += `, still so after ${ms} ms`;
 		}
 		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
+		// Scrolled to the page's end by the look, and corrected by Firefox: judged where it then stands.
+		if (this.#app?.engine === 'gecko') {
+			const went = await this.call('onePlaceStill', []);
+			if (went) {
+				const line = went.still
+					? `${name}: the page went from ${went.from} to ${went.to} px after the scroll to it, in ${went.ms} ms`
+					: `${name}: Firefox still had the page at two places after the scroll to it, told of ${went.to} px`;
+				// Up by a toolbar at most is Firefox's own; anything else may be the app's, and is told in the report.
+				const back = went.from - went.to;
+				if (went.still && back >= 0 && back <= TOOLBAR_MOST) console.log(line);
+				else {
+					console.log(`::warning title=Page moved at its end::${this.info.browser}: ${line}`);
+					this.#actionNotes.push(line);
+				}
+			}
+		}
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
-		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
-		const near = await this.#predict(name, before.rect, before.viewport);
+		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted, resized);
+		let near: { at: Point; radius: number };
+		try {
+			near = await this.#predict(name, before.rect, before.viewport);
+		} catch (error) {
+			// Sought in view, and out of it a moment later: a sheet still below the screen as it opens, a page
+			// drawn late after its scroll (Custom Tabs on Android 10 and 17, CI run 52878852159). Sought once more
+			// where it holds still, as below, and said; one that stays outside fails.
+			if (retried || !(error instanceof OutsideView) || !(await this.#stillAgain())) throw error;
+			const line = `${name}: outside the page's view at the first look; looked for again once it held still`;
+			console.log(line);
+			this.#actionNotes.push(line);
+			return this.#prove(what, true, lifted, resized);
+		}
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
 		let frozen: number | undefined;
@@ -1579,7 +1649,8 @@ export class AndroidDevice implements Device {
 			// a page can lay itself out again after the keyboard, later than its window grows (the app lock's
 			// PIN dialog, its "Avanti" 84 px lower, Firefox on Android 10, probe run 52002289858). Said with
 			// the times, after the keyboard went: when the control last moved, and when it stood still.
-			if (!retried && (await this.#e.keyboardShown())) {
+			if (!retried && !this.#keyboardAway && (await this.#e.keyboardShown())) {
+				this.#keyboardAway = true;
 				await this.#hideKeyboard();
 				const start = Date.now();
 				const settled = await stillAfterKeyboard(() => this.call('target', []), (ms) => this.#sleep(ms));
@@ -1590,12 +1661,16 @@ export class AndroidDevice implements Device {
 					(settled.still ? `still ${after(settled.ms)}` : `not still ${after(settled.ms)}`);
 				console.log(line);
 				this.#actionNotes.push(line);
-				return this.#prove(what, true, lifted);
+				// The looks after this one stay open to it, as they are to a press that had no keyboard to put away: a
+				// dialog lays itself out for the whole window late on a slow emulator. The sign-in's password stood still
+				// for 1 s, was proven 31 px too high, and had no second look left (Firefox through ANGLE on the tablets of
+				// Android 12 and 12L, CI runs 53037942519 and 53080337889).
+				return this.#prove(what, false, lifted, resized);
 			}
 			// A pan away by now: Firefox moves a zoomed page to what `seek` scrolled to up to 2 s later, here to
 			// another button, with this one's marks already up (an unfolded foldable, CI run 52932965744).
 			const since = await this.call('target', []);
-			if (since && (await this.#panTo(name, since))) return this.#prove(what, retried, lifted);
+			if (since && (await this.#panTo(name, since))) return this.#prove(what, retried, lifted, resized);
 			// At the foot of an edge-to-edge page, under Android's gesture handle: a person scrolls it up where
 			// the page or a box around it has room, and looks again. Where nothing can scroll it still fails.
 			// A look of its own (`lifted`): the second looks below stay open after it, Firefox's question at the
@@ -1605,12 +1680,12 @@ export class AndroidDevice implements Device {
 				if (by > 0) {
 					console.log(`${name}: partly covered at the screen's foot; lifted ${Math.round(by)} px and looked at again`);
 					await this.#sleep(400);
-					return this.#prove(what, retried, true);
+					return this.#prove(what, retried, true, resized);
 				}
 			}
 			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more, once
 			// it holds still (`#stillAgain`).
-			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			// A question of the browser's over the page (Firefox asking whether the site may keep its data,
 			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
 			// silent.
@@ -1618,7 +1693,7 @@ export class AndroidDevice implements Device {
 				const answered = await this.#answer();
 				if (answered.length) {
 					console.log(`::warning title=Browser question::${this.info.browser} asked over the page before a press: ${answered.join('; ')}`);
-					return this.#prove(what, true, lifted);
+					return this.#prove(what, true, lifted, resized);
 				}
 			}
 			// Gone from where it was sought: a list took the place of its shorter placeholder and pushed the
@@ -1626,7 +1701,7 @@ export class AndroidDevice implements Device {
 			// API 37.0, CI run 51781608218). Sought once more where it holds still; one still in its place
 			// is hidden.
 			const now = await this.call('target', []);
-			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
@@ -1636,6 +1711,8 @@ export class AndroidDevice implements Device {
 			throw 'covered' in markers ? new Covered(how) : Error(how);
 		}
 		const found = markers.found;
+		// A screen that has shown the page's marks draws.
+		this.#standsStill = false;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
 		const where = { at: found, radius: near.radius + 48 };
 		const off = await marksOff({
@@ -1650,17 +1727,26 @@ export class AndroidDevice implements Device {
 		// The page view itself can move on the screen with the control's box unchanged (Firefox's toolbar
 		// sliding away or back after a scroll): the visual viewport says so.
 		if (after && viewMoved(before.viewport, after.viewport)) {
-			if (!retried && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			throw new Moved(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
 		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
 			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
-			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			const message = `${name}: the control moved before the press`;
 			if (!after) throw Error(`${message}: it is gone`);
 			const how = `${message} (${standing(before)} to ${standing(after)})`;
 			throw wentWithPage(before, after) ? new Moved(how) : Error(how);
+		}
+		// Back where it stood, and maybe elsewhere as the screen showed the marks. A second look of its own (`resized`),
+		// as the keyboard can come by itself after any other one; never pressed where it may have been.
+		if (resizedMeanwhile(before, after)) {
+			const line = `${name}: the window changed its size while the marks were looked for, and was back`;
+			if (resized || !(await this.#stillAgain())) throw Error(`${line}; ${resized ? 'so it did at the second look' : 'it did not hold still after that'}`);
+			console.log(`${line}; looked for again`);
+			this.#actionNotes.push(`${line}; looked for again`);
+			return this.#prove(what, retried, lifted, true);
 		}
 		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
 		// pressed, next to them (a floating bar can let marks drawn above it show while it takes the tap).
@@ -1686,6 +1772,7 @@ export class AndroidDevice implements Device {
 
 	/** Where to press; in Firefox at a page's end, once more after a finger's scroll (fingerScroll.ts). */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
+		this.#keyboardAway = false;
 		this.#redrawn = false;
 		await this.#previewAway();
 		this.#panned = false;
@@ -1704,7 +1791,15 @@ export class AndroidDevice implements Device {
 		});
 	}
 
+	/** How much of the page's view on the screen the page shows itself in (Firefox's toolbar at the foot lies over the rest); undefined with no view there. */
+	async #shownPart(): Promise<number | undefined> {
+		const view = pageView(await this.#tree(), this.#pkg());
+		const { devicePixelRatio, visual } = await this.call('viewport', [], { again: true });
+		return view ? Math.min(1, (visual.height * devicePixelRatio * visual.scale) / (view.bottom - view.top)) : undefined;
+	}
+
 	#fingerScroll(): Promise<Scrolled> {
+		let swipes = 0;
 		return fingerScroll({
 			height: async () => {
 				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
@@ -1720,7 +1815,8 @@ export class AndroidDevice implements Device {
 			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
 			swipe: async () => {
 				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
-				return this.#foldBars([from, from - SWIPED[0] + SWIPED[1]]);
+				const part = (await this.#shownPart()) ?? 1;
+				return this.#foldBars([from * part, (from - SWIPED[0] + SWIPED[1]) * part], SWIPE_MS * ++swipes);
 			},
 			back: async () => {
 				const { scrollY, visual } = await this.call('viewport', [], { again: true });
@@ -1758,8 +1854,20 @@ export class AndroidDevice implements Device {
 	}
 
 	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
-	#barCanLie(): boolean {
-		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === 'top' && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
+	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
+		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
+	}
+
+	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
+	async #barFoldedAtFoot(): Promise<boolean> {
+		if (!this.#barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
+		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
+	}
+
+	/** The address bar's height on the screen, for what is said of it. */
+	async #barHeight(): Promise<number> {
+		const bar = addressBar(await this.#tree(), this.#pkg())?.bounds;
+		return bar ? bar.bottom - bar.top : 0;
 	}
 
 	async #barLies(): Promise<number | undefined> {
@@ -1843,12 +1951,27 @@ export class AndroidDevice implements Device {
 		await this.#sleep(200);
 	}
 
+	/** Whether the field stands with a password's in one form, or in one dialog. */
+	#signInField(css: string): Promise<boolean> {
+		return this.#web((b) => b.execute<boolean, [string]>((field) => !!document.querySelector(field)?.closest('form, dialog')?.querySelector('input[type="password"]'), css));
+	}
+
 	async fill(what: { css: string }, text: string): Promise<void> {
 		await this.press(what);
-		const end = Date.now() + 20_000;
-		while (!(await this.#e.keyboardShown())) {
-			if (Date.now() > end) throw Error(`${describeControl(what)}: no keyboard came up for the field`);
-			await this.#sleep(250);
+		const again = await keyboardComes(
+			{
+				shown: () => this.#e.keyboardShown(),
+				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api)) && (await this.#signInField(what.css)),
+				tapAgain: () => this.press(what),
+				sleep: (ms) => this.#sleep(ms),
+				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
+			},
+			20_000
+		);
+		if (again) {
+			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
+			console.log(line);
+			this.#actionNotes.push(line);
 		}
 		// The keyboard's own animation, after which letters reach the field.
 		await this.#sleep(400);
@@ -1891,7 +2014,10 @@ export class AndroidDevice implements Device {
 	async screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {
 		if (of === 'screen') return this.#e.screenshot();
 		const page = this.#channel();
-		if (page instanceof WebDriverChannel) return Buffer.from(await this.#web((b) => b.takeScreenshot()), 'base64');
+		// The WebView lays the page out anew while its driver takes the picture, by halves: names 8 px above their
+		// place, ticks beside their circle, on a screen that showed all of it right (Android 12L, WebView 158, the
+		// colours' cards, run 53015408308). So there the screen's own picture is taken, as a person sees it.
+		if (page instanceof WebDriverChannel && this.#setup.target.browser !== 'webview') return Buffer.from(await this.#web((b) => b.takeScreenshot()), 'base64');
 		const view = pageView(await this.#tree(), this.#pkg());
 		if (!view) throw Error('No page view on screen to take the viewport from');
 		return cropOff(await this.#e.screenshot(), view);
@@ -1928,6 +2054,11 @@ export class AndroidDevice implements Device {
 			if (!new RegExp(`Night mode: ${wanted ? 'yes' : 'no'}\\b`).test(night))
 				throw new DeviceFault(`Android did not take ${settings.colorScheme} mode: "${night}" on API ${this.#setup.target.api}`);
 			console.log(`Android took ${settings.colorScheme} mode on API ${this.#setup.target.api}: "${night}"`);
+			// Before the mode counts as set: after a tap that failed the next scenario sets it again.
+			if (noSystemDark(this.#setup.target)) {
+				await chromeTheme(this.#ui, wanted);
+				console.log(`Chrome's own theme set ${settings.colorScheme}: on Android 9 it leaves the system's out of the page`);
+			}
 			s.colorScheme = settings.colorScheme;
 			this.#schemeRead = true;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
@@ -1963,6 +2094,8 @@ export class AndroidDevice implements Device {
 			s.timeZone = settings.timeZone;
 		}
 		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
+			// Unknown until it is done: after a tap that failed the next scenario sets it again.
+			s.textScale = NaN;
 			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
 			await this.#followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
@@ -1972,8 +2105,12 @@ export class AndroidDevice implements Device {
 		// page can be asked (driving 'native'), the state kept: nothing there switches it.
 		if (settings.desktopSite !== undefined) {
 			const now = this.#setup.driving === 'native' ? s.desktopSite : await this.call('asksDesktop', [], { again: true });
-			if (now !== settings.desktopSite) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
+			const asked = now !== settings.desktopSite;
+			if (asked) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
 			s.desktopSite = settings.desktopSite;
+			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
+			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
+			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#actionNotes.push(answer);
 		}
 	};
 
@@ -1985,12 +2122,20 @@ export class AndroidDevice implements Device {
 	 * - Opera's own buttons and sheets follow it, its pages do not (suite/areas/text.ts `OPERA_KEEPS`).
 	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
 	 *   accessibility settings and turned on if off.
+	 * - Chrome 138 leaves it out of a page that sets `text-size-adjust`, and does not know the page's
+	 *   `text-scale` yet: its readers enlarge the page with Chrome's own zoom, and so does this.
 	 */
 	async #textSize(scale: number): Promise<void> {
 		// A size the image refuses is not asked for: the scenario that needs it is skipped, saying why.
 		const max = androidTextMax(this.#setup.target);
 		if (max !== undefined && scale > max + 1e-9)
 			throw new Unsupported(`Android ${this.#setup.target.api === '30' ? '11' : this.#setup.target.api}'s Play Store image takes text up to ${Math.round(max * 100)}%, not ${Math.round(scale * 100)}%`);
+		if (chrome138(this.#setup.target)) {
+			const zoom = chromeZoomFor(scale / this.#setup.screen.text);
+			await chromeZoom(this.#ui, zoom);
+			console.log(`Chrome's own zoom at ${zoom}%: this one leaves the system's text size out of the page`);
+			return;
+		}
 		await this.#e.setting('system', 'font_scale', scale);
 		await this.#sleep(1000);
 		const app = this.#app?.name;
@@ -2060,20 +2205,38 @@ export class AndroidDevice implements Device {
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
 	}
 
+	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
+	#windowDraws(): Promise<boolean> {
+		return windowDraws({
+			fill: (colour) => this.call('fillWindow', [colour]),
+			shot: () => this.#e.screenshot(),
+			// The view read at each look: a dialog of Android's over the page hides it for a while.
+			filled: async (png) => {
+				const view = await this.#pageView();
+				return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
+			},
+			pause: () => this.#sleep(500),
+			now: () => Date.now()
+		});
+	}
+
 	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
 	async #drawsAgain(when: string): Promise<string | undefined> {
-		if (this.#setup.driving === 'native') return undefined;
-		const draws = () =>
-			windowDraws({
-				fill: (colour) => this.call('fillWindow', [colour]),
-				shot: () => this.#e.screenshot(),
-				filled: (png) => filledOff(png, FILL),
-				pause: () => this.#sleep(500),
-				now: () => Date.now()
-			});
-		const line = await drawsOrStartsAgain(when, draws, () => this.reopen(this.#blank()), () => this.#keepScreen('stood-still').catch(() => ''));
-		if (line) console.log(`::warning title=Window stood still::${this.info.browser} on ${this.info.system}: ${line}`);
-		return line;
+		if (this.#setup.driving === 'native' || this.#standsStill) return undefined;
+		const stood = await drawsOrStartsAgain(when, {
+			draws: () => this.#windowDraws(),
+			answer: () =>
+				this.#answer().catch((error: unknown) => {
+					if (isDead(error)) throw error;
+					return [];
+				}),
+			startAgain: () => this.reopen(this.#blank()),
+			keep: () => this.#keepScreen('stood-still').catch(() => '')
+		});
+		if (!stood) return undefined;
+		this.#standsStill = !stood.draws;
+		console.log(`::warning title=Window not drawn::${this.info.browser} on ${this.info.system}: ${stood.said}`);
+		return stood.said;
 	}
 
 	lease(): Device & { abandon(): void } {
@@ -2149,6 +2312,9 @@ export class AndroidDevice implements Device {
 			await mkdir(this.#setup.results, { recursive: true });
 			await writeFile(join(this.#setup.results, `${label}-${n}-crash.log`), crashes);
 			await writeFile(join(this.#setup.results, `${label}-${n}-processes.log`), processes);
+			// The driver's own last words: chromedriver's log goes to Appium's.
+			const appium = await readFile(APPIUM_LOG, 'utf8').catch((error: unknown) => `Appium's log unread: ${messageOf(error)}`);
+			await writeFile(join(this.#setup.results, `${label}-${n}-appium.log`), appium.split('\n').slice(-400).join('\n'));
 		} else
 			console.log(
 				`::warning title=Logs lost::No results folder for ${label}-${n}-crash.log and processes.log: pass \`results\` to launch (or set MYBICOCCA_RESULTS)\n${crashes.slice(-4000)}\n${processes.slice(-4000)}`
@@ -2172,7 +2338,7 @@ export class AndroidDevice implements Device {
 		let rebooted = false;
 		if ((await e.alive()) && (await e.pidof('com.android.systemui')) !== '') {
 			try {
-				await e.sh(['am', 'force-stop', this.#pkg()]);
+				for (const pkg of toStop(this.#setup.target, this.#pkg())) await e.sh(['am', 'force-stop', pkg]);
 				await this.#start(this.#blank());
 				if (!(await this.#drawing())) throw Error('the screen stays black');
 			} catch (error) {
@@ -2231,8 +2397,7 @@ export class AndroidDevice implements Device {
 	async reopen(url: string): Promise<void> {
 		await this.#film.pause();
 		await this.#teardown();
-		await this.#e.sh(['am', 'force-stop', this.#pkg()]);
-		if (this.#setup.target.browser === 'customtabs') await this.#e.sh(['am', 'force-stop', TEST_APP.package]);
+		for (const pkg of toStop(this.#setup.target, this.#pkg())) await this.#e.sh(['am', 'force-stop', pkg]);
 		await this.#start(url);
 		await this.#film.resume();
 	}
@@ -2428,7 +2593,7 @@ export class AndroidDevice implements Device {
 	}
 
 	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
-	async #foldBars([from, to]: readonly [number, number] = SWIPED): Promise<boolean> {
+	async #foldBars([from, to]: readonly [number, number] = SWIPED, ms = SWIPE_MS): Promise<boolean> {
 		const { view, kept } = await this.#pageViewOrKept(true);
 		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
@@ -2441,7 +2606,7 @@ export class AndroidDevice implements Device {
 			return Math.max(innerHeight, visual.height);
 		};
 		const was = kept ? await shown() : 0;
-		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
+		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, ms);
 		await this.#sleep(900);
 		if (kept) return (await shown()) > was + 4;
 		const after = await this.#measureBars();
@@ -2610,7 +2775,15 @@ export class AndroidDevice implements Device {
 			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
 			await this.#sleep(1000);
 			task = await this.#task();
-			if (!/freeform/.test(task.mode)) {
+			const lost = /freeform/.test(task.mode) && !(await this.#windowDraws());
+			if (lost) {
+				const kept = await this.#keepScreen('free-window').catch(() => '');
+				if (!losesFreeWindow(this.#setup.target)) throw Error(`The browser, moved open into a free window, drew nothing of its page there for ${DRAWS_WITHIN_MS / 1000} s${kept}`);
+				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${kept}`;
+				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
+				this.#actionNotes.push(line);
+			}
+			if (lost || !/freeform/.test(task.mode)) {
 				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
 				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
 				this.#free = true;

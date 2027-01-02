@@ -229,14 +229,22 @@ export function overflow(doc: Document = document) {
 
 /**
  * Scrolls an element into view at once. `instant` is newer than some of the browsers run: where the
- * browser refuses it, the scroll is asked for without a behaviour.
+ * browser refuses it, the scroll is asked for without a behaviour. The box round the map and its lowered
+ * sheet stays where it is for what it shows already: it hides what is under the window and no finger scrolls
+ * it, but the browser did, to put a button of the map or the sheet's handle in the middle, and the app raises
+ * the sheet then.
  */
 export function reveal(e: Element, block: ScrollLogicalPosition, inline: ScrollLogicalPosition) {
+	const box = document.querySelector('.sheet')?.parentElement;
+	const [at, around] = [e, box ?? e].map((of) => of.getBoundingClientRect());
+	const shows = box && box.contains(e) && styleOf(box).overflowY === 'hidden' && at.top >= around.top - 1 && at.bottom <= around.bottom + 1;
+	const top = box?.scrollTop;
 	try {
 		e.scrollIntoView({ block, inline, behavior: 'instant' });
 	} catch {
 		e.scrollIntoView({ block, inline });
 	}
+	if (shows) box.scrollTop = top!;
 }
 
 /** Whether this is a browser of an iPhone or iPad: only theirs know the property. */

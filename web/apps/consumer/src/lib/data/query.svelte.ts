@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { on } from 'svelte/events';
 import { telemetry, type Journey } from '#lib/telemetry/index.ts';
 import { onQuerySettle } from '#lib/telemetry/install.ts';
 import { pressOver, steadily } from '#lib/ui/steady.svelte.ts';
@@ -58,7 +59,7 @@ export const cache = new QueryCache({
 });
 
 if (typeof document !== 'undefined') {
-	document.addEventListener('visibilitychange', () => {
+	on(document, 'visibilitychange', () => {
 		if (document.visibilityState === 'visible') cache.revalidate();
 	});
 	whenBack(() => cache.revalidate());

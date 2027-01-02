@@ -20,11 +20,11 @@ import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
-import { steadily } from '../../setup/steadily.ts';
+import { APPIUM_HOME, installAppium } from '../../setup/appium.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { answered, beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
+import { answered, beforeBrowser, firstStart, run, simctl, until, xcrun } from './shell.ts';
 import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
@@ -46,6 +46,7 @@ import {
 	defaultsEqual,
 	defaultsArgs,
 	firstLife,
+	silentStarts,
 	isTablet,
 	runtimeId,
 	runtimeSource,
@@ -110,7 +111,6 @@ function host<T>(token: Token | undefined, what: string, command: () => Promise<
 	return command();
 }
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const appiumHome = () => process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 
 /** The site's options for every iOS target: no WebGL, so the map shows its fallback (config/ios.ts IOS_DRAWS_MAP). */
 export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
@@ -127,20 +127,22 @@ export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
 export const provision = (target: IosTarget): Promise<Provisioned> => beforeBrowser(() => provisionOnce(target));
 
 async function provisionOnce(target: IosTarget): Promise<Provisioned> {
-	console.log(await run('xcodebuild', ['-version']));
+	const xcode = await run('xcodebuild', ['-version']);
+	console.log(xcode);
 	// The Mac's own search index takes one of its 3 cores for the first minutes, just as the simulator boots.
 	if (process.env.CI === 'true') await run('sudo', ['mdutil', '-a', '-i', 'off']).catch((error: unknown) => console.log(`The search index stays on: ${messageOf(error)}`));
-	await installAppium();
-	await ensureRuntime(target.version);
+	await installAppium('ios');
+	const runtime = await ensureRuntime(target.version, xcode);
 	const wda = await buildWda();
 	const app = await browserApp(target);
 	const udid = await createSimulator(target);
-	await boot(udid, target);
+	// Before the first boot, or not at all: a runtime whose folder is not known fails here.
+	const switched = heavy(target.version) ? switchOff(udid, runtime.runtimeRoot) : undefined;
+	await boot(udid, target, { switched });
 	if (app) await simctl(udid).installApp(app);
 	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, target, APPS[target.browser]);
-	const version = await runtimeVersion(target.version);
 	await configure(udid, target);
-	return { udid, version, wda };
+	return { udid, version: runtime.version, wda };
 }
 
 /** Crash reports of the test apps, named after their executables (apps/build.sh). */
@@ -230,17 +232,6 @@ export function crashSummary(text: string): string {
 	}
 }
 
-/** Appium and the XCUITest driver at their pins. */
-async function installAppium() {
-	const version = (await run('appium', ['--version']).catch(() => '')).trim();
-	if (version !== PINS.appium) await steadily('npm', ['install', '-g', `appium@${PINS.appium}`]);
-	const listed = await run('appium', ['driver', 'list', '--installed', '--json']).catch(() => '{}');
-	const installed = (JSON.parse(listed || '{}') as Record<string, { version?: string }>).xcuitest?.version;
-	if (installed === PINS.xcuitest) return;
-	if (installed) await run('appium', ['driver', 'uninstall', 'xcuitest'], { timeout: 5 * 60000 });
-	await steadily('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`]);
-}
-
 interface Runtime {
 	identifier: string;
 	version: string;
@@ -254,27 +245,25 @@ async function runtimes(): Promise<Runtime[]> {
 
 async function available(version: string) {
 	const id = runtimeId(version);
-	return (await runtimes()).some((r) => r.identifier === id && r.isAvailable);
+	return (await runtimes()).find((r) => r.identifier === id && r.isAvailable);
 }
 
-async function runtimeVersion(version: string) {
-	const id = runtimeId(version);
-	return (await runtimes()).find((r) => r.identifier === id)?.version ?? version;
-}
-
-async function ensureRuntime(version: string) {
-	if (await available(version)) return;
+/** The runtime, installed where the Mac lacks it. */
+async function ensureRuntime(version: string, xcode: string): Promise<Runtime> {
+	let runtime = await available(version);
+	if (runtime) return runtime;
 	const source = runtimeSource(version);
 	if (source.kind === 'xcodebuild') await run('xcodebuild', source.args, { timeout: 60 * 60000, stream: true });
-	else await installPackage(version, source.url, source.size);
-	await until(`the iOS ${version} runtime`, 120000, () => available(version), 2000);
+	else await installPackage(version, source.url, source.size, xcode);
+	await until(`the iOS ${version} runtime`, 120000, async () => Boolean((runtime = await available(version))), 2000);
+	return runtime!;
 }
 
 /** Apple's older runtimes are packages whose payload is the runtime bundle itself. */
-async function installPackage(version: string, url: string, size: number) {
-	const xcode = Number(/Xcode (\d+)/.exec(await run('xcodebuild', ['-version']))?.[1]);
-	if (!(xcode <= PACKAGE_MAX_XCODE))
-		throw Error(`Apple's index says the iOS ${version} package runs with Xcode up to ${PACKAGE_MAX_XCODE}, and this runner has Xcode ${xcode}`);
+async function installPackage(version: string, url: string, size: number, xcode: string) {
+	const major = Number(/Xcode (\d+)/.exec(xcode)?.[1]);
+	if (!(major <= PACKAGE_MAX_XCODE))
+		throw Error(`Apple's index says the iOS ${version} package runs with Xcode up to ${PACKAGE_MAX_XCODE}, and this runner has Xcode ${major}`);
 	const dir = join(temp(), `ios-${version}`);
 	const dmg = `${dir}.dmg`;
 	const mount = `${dir}-mount`;
@@ -309,10 +298,10 @@ async function installPackage(version: string, url: string, size: number) {
 async function buildWda(): Promise<string> {
 	const wda = join(temp(), 'wda');
 	if (existsSync(join(wda, 'Build/Products/Debug-iphonesimulator/WebDriverAgentRunner-Runner.app'))) return wda;
-	const driver = join(appiumHome(), 'node_modules/appium-xcuitest-driver');
+	const driver = join(APPIUM_HOME, 'node_modules/appium-xcuitest-driver');
 	const project = [
 		join(driver, 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj'),
-		join(appiumHome(), 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj')
+		join(APPIUM_HOME, 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj')
 	].find((path) => existsSync(path));
 	if (!project) throw Error(`WebDriverAgent.xcodeproj is not where the XCUITest driver keeps it (${driver})`);
 	await run(
@@ -370,15 +359,19 @@ async function createSimulator(target: IosTarget): Promise<string> {
  * the first boot, 10 at a restart. The first boot of a runtime just downloaded builds its caches for
  * minutes: an iPad's on iOS 26.0 was not done after 10 twice, and provisioning's second try deleted the
  * simulator and began again from nothing (ios-26.0-tablet-1-part2, CI run 51976516744). How long the
- * boot took is said.
+ * boot took is said, and at the first one what was `switched` off before it.
  */
-export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000) {
+async function boot(
+	udid: string,
+	target: IosTarget,
+	{ token, switched = 'What no page test needs stays switched off', settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000 }: { token?: Token; switched?: string; settleMs?: number; beforeMs?: number; bootMs?: number }
+) {
 	const s = sim(udid, token);
 	const relieved = heavy(target.version);
 	// No other simulator left and the machine settled before the boot.
 	const lines = relieved
 		? [
-				switchOff(udid, (await runtimes()).find((r) => r.identifier === runtimeId(target.version))!.runtimeRoot),
+				switched,
 				await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs)
 			]
 		: [];
@@ -398,7 +391,7 @@ export async function boot(udid: string, target: IosTarget, token?: Token, settl
 			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
 		}
 	}
-	await s.launchApp(SAFARI, 10);
+	await firstStart(() => s.launchApp(SAFARI, 1), silentStarts(target.version));
 	await delay(firstLife(target.version));
 	await s.terminateApp(SAFARI).catch(() => {});
 }
@@ -414,7 +407,7 @@ export async function reboot(udid: string, target: IosTarget, token?: Token) {
 	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 10 of them:
 	// 3 before the boot (the 1-minute load falls by e a minute at best: from 170 to 6 takes 3.3) and 1 after,
 	// not 5 and 8 as at the first boot.
-	await boot(udid, target, token, 60_000, 3 * 60_000, 10 * 60_000);
+	await boot(udid, target, { token, settleMs: 60_000, beforeMs: 3 * 60_000, bootMs: 10 * 60_000 });
 	await configure(udid, target, token);
 }
 

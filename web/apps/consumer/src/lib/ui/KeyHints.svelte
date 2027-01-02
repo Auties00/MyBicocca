@@ -56,9 +56,7 @@
 		block-size: 18px;
 	}
 
-	@media (pointer: coarse) {
-		.keys {
-			display: none;
-		}
+	:global(:where(html[data-pointer='coarse'])) .keys {
+		display: none;
 	}
 </style>

@@ -98,13 +98,11 @@
 		block-size: var(--h);
 	}
 
-	@media (pointer: fine) {
-		.switch {
-			--w: 44px;
-			--h: 26px;
-			--knob: 20px;
-			--knob-off: 14px;
-		}
+	:global(:where(html[data-pointer='fine'])) .switch {
+		--w: 44px;
+		--h: 26px;
+		--knob: 20px;
+		--knob-off: 14px;
 	}
 
 	.input {

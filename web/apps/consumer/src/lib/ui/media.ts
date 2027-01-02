@@ -43,10 +43,16 @@ phoneTurned.waitFor(() => compact.settled && expanded.settled && large.settled);
 
 /**
  * Whether the browser can put a list and its detail side by side: container queries split them
- * (ListDetail), which Chrome before 105 and Safari before 16 don't know. Without them the panes stay
- * one at a time at any width, so what goes on to a detail beside its list asks this with the width.
+ * (ListDetail), which Chrome before 105 and Safari before 16 don't know, and Chrome and Edge 118 and 119
+ * freeze for good on several pages as they split or join (the versions with `content-box` here and
+ * without `mask-mode`). There the panes stay one at a time at any width, so what goes on to a detail beside
+ * its list asks this with the width.
  */
-export const panesSplit = typeof CSS !== 'undefined' && CSS.supports('container-type: inline-size');
+export const panesSplit =
+	typeof CSS !== 'undefined' &&
+	CSS.supports(
+		'(container-type: inline-size) and ((mask-mode: alpha) or (not (transform-box: content-box)))'
+	);
 
 export const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)', false);
 

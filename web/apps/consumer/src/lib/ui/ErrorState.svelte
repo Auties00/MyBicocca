@@ -1,10 +1,11 @@
 <script module lang="ts">
 	/**
-	 * How long a notice above data that is there leaves a storage without an answer (data/idb.ts) before it
-	 * asks to close tabs and the browser. The page reads again by itself once it answers
-	 * (data/storageReload.ts), and a busy device only takes long: an iPad's simulator at the end of its
-	 * strength answered 11.5 s after the read was given up on, the calendar whole meanwhile (iOS 18.6, CI
-	 * run 52878852159, 31 December 2026).
+	 * How long a storage without an answer (data/idb.ts) is left before the page asks to close tabs and the
+	 * browser: above data that is there nothing is said, in place of it that it is still being read. The
+	 * page reads again by itself once it answers (data/storageReload.ts), and a busy device only takes
+	 * long: an iPad's simulator at the end of its strength answered 11.5 s after the read was given up on,
+	 * the calendar whole meanwhile, and 3 s after it, the library's account (iOS 18.6, CI runs 52878852159
+	 * and 53017330283, 31 December 2026).
 	 */
 	export const MAY_ANSWER_MS = 15_000;
 	/** Given once more where the device slept over the wait: the answer may be here, behind the timer. */
@@ -21,6 +22,7 @@
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './Button.svelte';
+	import Spinner from './Spinner.svelte';
 	import { pressOver } from './steady.svelte.ts';
 
 	interface Props {
@@ -36,12 +38,12 @@
 		/**
 		 * page: nothing to show, the error replaces the content.
 		 * stale: data from a previous load stays visible; this is a slim notice above it. Offline,
-		 * where the shell's band already says so and a retry can't work, it only dates the data. That
-		 * the storage gives no answer is said only once it lasts (`MAY_ANSWER_MS`).
+		 * where the shell's band already says so and a retry can't work, it only dates the data.
+		 * Either says that the storage gives no answer only once it lasts (`MAY_ANSWER_MS`).
 		 */
 		variant?: 'page' | 'stale';
 		/**
-		 * stale: what failed answers a press, and nothing asks for it again by itself, as a query does:
+		 * Nothing asks for what failed again by itself, as a query does, or there is a way on to offer:
 		 * whatever it is, it is said at once.
 		 */
 		asked?: boolean;
@@ -69,9 +71,7 @@
 	const two = $derived(!!onretry && !!action);
 
 	/* Only what is said waits, here: the error itself is known at once to whoever decides by it. */
-	const mayAnswer = $derived(
-		variant === 'stale' && !asked && message === m.common_error_storage_not_answering()
-	);
+	const mayAnswer = $derived(!asked && message.includes(m.common_error_storage_not_answering()));
 	let waited = $state(false);
 	$effect(() => {
 		if (!mayAnswer) return;
@@ -126,6 +126,11 @@
 			{/if}
 		</div>
 	{/if}
+{:else if mayAnswer && !waited}
+	<div class={['reading', { whole: size === 'page' }]} role="status" data-still-reading>
+		<Spinner size={24} />
+		<p class="message">{m.common_error_storage_slow()}</p>
+	</div>
 {:else}
 	<div class={['error', { whole: size === 'page' }]} role="alert">
 		<span class="glyph"><IconCloudWarning aria-hidden="true" /></span>
@@ -146,12 +151,18 @@
 {/if}
 
 <style>
-	.error {
+	.error,
+	.reading {
 		display: grid;
 		justify-items: center;
 		gap: 6px;
 		padding: var(--sp-8) var(--sp-4);
 		text-align: center;
+	}
+
+	.reading {
+		gap: var(--sp-3);
+		color: var(--text-muted);
 	}
 
 	.glyph {

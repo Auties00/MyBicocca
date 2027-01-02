@@ -20,6 +20,8 @@ import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
 
+/** Waits until the sheet over the map stands at the top: only there does its list scroll, to an end of its own. */
+export const sheetUp = (d: Device) => until(() => d.call('sheetRaised', []), (up) => up, 'the sheet over the map to be raised', 10_000);
 
 /** Errors no poll may wait through. */
 export function fatal(error: unknown) {
@@ -532,7 +534,11 @@ interface VisitOptions {
 	timeout?: number;
 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
 	redirect?: boolean;
-	/** The page's lesson player need not have settled: the caller waits for its controls itself. */
+	/**
+	 * The page's lesson player need not have settled, and its failure notice is no error of the visit: the caller must
+	 * then wait for the player's own controls, or for that notice, or a player that fails goes unseen. On a slow
+	 * machine the notice is there before this looks (17.5-phone-1, CI run 53017330283).
+	 */
 	player?: false;
 }
 
@@ -557,16 +563,18 @@ export async function notTurnedAway(d: Device, route: string) {
  */
 export async function visit(d: Device, site: Site, route: string, options: VisitOptions = {}) {
 	const build = options.build ?? 'demo';
-	await d.open(site.url(build, '__ci/blank'));
+	const blank = site.url(build, '__ci/blank');
+	await (d.openUnmarked ? d.openUnmarked(blank) : d.open(blank));
 	await d.call('forget', []);
 	await d.open(site.url(build, route));
 	await shown(d, route, options.timeout, options.player);
-	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : undefined;
+	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : options.player === false ? PLAYER_FAILED : undefined;
 	if (!options.redirect) await arrived(d, site, route, { build });
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
 	else await notTurnedAway(d, route);
-	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+	// A field that takes the focus raises a phone's keyboard, or a tablet's shortcut bar alone; the page's own
+	// layout is what is checked.
+	if (d.keyboard && ((await d.keyboard.shown()) || (await d.keyboard.minimized?.()))) await d.keyboard.hide();
 }
 
 /**
@@ -731,6 +739,9 @@ export async function noAlerts(d: Device, where: string, except?: string) {
 	if (errors.length) throw Error(`${where} shows an error: ${errors.join(' | ')}`);
 }
 
+/** The handle of a sheet that a finger on it would raise: the map's (`data-grip`), and the month's where it is one. */
+const LOWERED_SHEET = '[data-grip] .handle[aria-expanded="false"], html:not([data-bars-unpinned]) [data-sheet-header] .handle[aria-expanded="false"]';
+
 /**
  * Fails with every problem the layout audit finds in the page, the top layer or `scope`, once the
  * browser's folding bars are folded. A layout answers a change over several frames: only what is still
@@ -742,13 +753,23 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
 	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412). Not under an open menu:
 	// the swipe scrolls the list the menu was opened from, and the menu leaves the window with its button
-	// (iPad 26.5, a calendar's menu, 26 Dec 2026).
-	if (d.bars && (await d.call('layer', [], { again: true })) !== 'popover') await d.bars.fold(false);
+	// (iPad 26.5, a calendar's menu, 26 Dec 2026). Nor over the map's or the month's lowered sheet: the finger
+	// landed on it and raised it, as a student's does, and the looks at it opened were left out or came too late
+	// (Firefox on Android 11 to 15, CI run 53105291489). What a finger moves there is the sheet, no page: no bar
+	// folded by it. But in a window too low for the app's bars the month's stands in the page, which the finger scrolls.
+	if (d.bars) {
+		const over = await d.call('layer', [], { again: true });
+		const onSheet = over === null && (await d.call('exists', [LOWERED_SHEET], { again: true }));
+		if (over !== 'popover' && !onSheet) await d.bars.fold(false);
+	}
 	let lines: string[] = [];
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {
-		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: 60_000 });
+		// Its own reading of every control: 21 s on an iPhone and 63 s on an iPad for the deadlines of the huge
+		// account, and 200 s on one with iPadOS 27.2, on Macs that took 15 to 60 s for a flick (CI run 53017330283).
+		// Elsewhere a page that takes a minute stands still.
+		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: d.info.platform === 'ios' ? 240_000 : 60_000 });
 		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
 		if (!problems.length || Date.now() > end) break;
 		await delay(400);

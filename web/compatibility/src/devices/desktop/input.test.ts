@@ -209,6 +209,17 @@ describe('a control that the screen does not show', () => {
 		assert.equal(said.mock.callCount(), 1);
 	});
 
+	it('is looked for again when the screen does not show it yet, which is said', async (t) => {
+		const said = t.mock.method(console, 'log', () => {});
+		const w = covered();
+		const [late, { screenshot }] = [w.screenshot, window().w];
+		let looks = 0;
+		w.screenshot = async () => (++looks > 2 ? screenshot() : late());
+		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
+		assert.equal(looks, 3);
+		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Drawn late::button was not on the screen at the first look, and was \d+ ms later/);
+	});
+
 	it('is refused, with the window of another program that lies over the browser', async () => {
 		const w = covered();
 		w.overIt = async () => ['Setup "Choose privacy settings" (B, 2560×1600 at 0,0)'];

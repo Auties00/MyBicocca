@@ -85,10 +85,8 @@
 		transition: box-shadow var(--dur-fast) var(--ease-out);
 	}
 
-	@media (pointer: fine) {
-		select {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) select {
+		font-size: 0.9375rem;
 	}
 
 	@media (hover: hover) {

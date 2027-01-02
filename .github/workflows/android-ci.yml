@@ -186,6 +186,16 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # First of all: it empties the folder the APKs are downloaded to.
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+            web/apps/consumer/static
+
       - name: Download universal demo release APK
         uses: actions/download-artifact@v4
         with:
@@ -202,6 +212,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Install wrangler
+        run: bash .github/actions/pr-page/wrangler.sh
 
       - name: Upload APKs to Cloudflare R2
         id: upload
@@ -242,7 +255,7 @@ jobs:
             local apk_sha256
             apk_sha256=$(sha256sum "$apk_path" | awk '{print $1}')
 
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${object_key}" \
+            .github/actions/pr-page/node_modules/.bin/wrangler r2 object put "${R2_BUCKET}/${object_key}" \
               --file "$apk_path" \
               --remote \
               --content-type "application/vnd.android.package-archive" \
@@ -269,14 +282,6 @@ jobs:
           curl -fsSI --retry 3 --retry-delay 2 "$DEMO_URL"
           curl -fsSI --retry 3 --retry-delay 2 "$DEV_URL"
 
-      - name: Check out the pull request page's action
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            .github/actions/pr-page
-            web/compatibility/src/publish/page
-            web/apps/consumer/static
       - name: Put the APKs on the pull request's page
         uses: ./.github/actions/pr-page
         with:

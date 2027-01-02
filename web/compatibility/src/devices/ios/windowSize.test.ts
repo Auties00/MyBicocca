@@ -19,9 +19,10 @@ const SCREEN = { width: 820, height: 1180 };
  * screen's (measured: 820 wide, 26 Dec 2026), for one that stands at the top. `byHand`: moved by hand, such a
  * window keeps its top and goes one point a point. `short`: the points one as narrow as it gets stops short of
  * its corner, at the screen's top too, where one as wide as the screen stops short of none (26 Dec 2026). A
- * window moved over the screen's lower edge has no corner to drag.
+ * window moved over the screen's lower edge has no corner to drag. `centred`: a window of any width keeps its middle
+ * until it is moved by hand, its top no higher than the screen's (iPadOS 27.2).
  */
-function ipad(least: Size, limits: Limits = {}, card: Card = { x: 0, y: 32, width: 615, height: 885 }, { exact = false, magnet = 0, dock = Infinity, also = Infinity, reach = 20, apart = 0, further = 0, middle = 532.5, short = 7, byHand = false } = {}) {
+function ipad(least: Size, limits: Limits = {}, card: Card = { x: 0, y: 32, width: 615, height: 885 }, { exact = false, magnet = 0, dock = Infinity, also = Infinity, reach = 20, apart = 0, further = 0, middle = 532.5, short = 7, byHand = false, centred = false } = {}) {
 	const drags: [number, number][] = [];
 	const moves: [number, number][] = [];
 	const hold = (foot: number) => [dock, also].find((place) => Math.abs(foot - place) <= reach);
@@ -51,6 +52,14 @@ function ipad(least: Size, limits: Limits = {}, card: Card = { x: 0, y: 32, widt
 				foot = Math.max(middle + least.height / 2, Math.min(SCREEN.height, foot));
 				const y = Math.max(0, 2 * middle - foot);
 				card = { ...card, y, height: foot - y };
+				return card;
+			}
+			if (centred && !byHand && dy) {
+				if (card.y) middle = card.y + card.height / 2;
+				let foot = card.y + card.height + dy - Math.sign(dy) * 7;
+				foot = Math.max(middle + least.height / 2, Math.min(SCREEN.height, hold(foot) ?? foot));
+				const y = Math.max(0, Math.round(2 * middle - foot));
+				card = { ...card, y, height: Math.round(foot) - y };
 				return card;
 			}
 			const twice = !exact && !byHand && ([least.width, SCREEN.width].includes(card.width) || at('width', dx));
@@ -86,6 +95,18 @@ function ipad(least: Size, limits: Limits = {}, card: Card = { x: 0, y: 32, widt
 test('a size the system allows is given exactly', async () => {
 	const { corner } = ipad({ width: 375, height: 486 });
 	for (const asked of [{ width: 600, height: 500 }, { width: 700, height: 900 }, { width: 400, height: 420 }]) assert.deepEqual(await sizeWindow(corner, asked), asked);
+});
+
+test('a window that keeps its middle whatever its width is moved by hand once, and then given exactly', async (t) => {
+	t.mock.method(console, 'log', () => {});
+	// Measured: 701 wide, 486 high at 106, its foot held at 697 (iPadOS 27.2).
+	const { corner, drags, moves } = ipad({ width: 340, height: 486 }, {}, { x: 240 - 180, y: 106, width: 701, height: 486 }, { centred: true, also: 697, reach: 13 });
+	for (const height of [420, 450, 500, 550, 600]) {
+		const before = drags.length;
+		assert.deepEqual(await sizeWindow(corner, { width: 701, height }), { width: 701, height });
+		assert.ok(drags.length - before <= 12, `${height}: ${drags.length - before} drags`);
+	}
+	assert.ok(moves.length >= 1);
 });
 
 test('narrower than the system goes: asked for, then tested at what it gives, the height as asked', async (t) => {

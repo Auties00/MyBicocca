@@ -1,4 +1,5 @@
 import { on } from 'svelte/events';
+import { DRAG_CLICK_MS } from '#lib/ui/dragClick.ts';
 import { barsUnpinned } from '#lib/ui/shellBars.ts';
 import { pinched } from '#lib/ui/viewport.ts';
 
@@ -24,6 +25,7 @@ export interface Sheet {
 export function agendaDrag(element: HTMLElement, sheet: Sheet): () => void {
 	let start: { y: number; progress: number; id: number } | null = null;
 	let moved = false;
+	let ended = 0;
 	let lastY = 0;
 	let lastT = 0;
 	let velocity = 0;
@@ -56,6 +58,7 @@ export function agendaDrag(element: HTMLElement, sheet: Sheet): () => void {
 	const up = (event: PointerEvent) => {
 		if (!start || event.pointerId !== start.id) return;
 		start = null;
+		ended = event.timeStamp;
 		if (!moved) return;
 		sheet.dragging(false);
 		if (velocity < -FLING) sheet.settle(1);
@@ -64,11 +67,11 @@ export function agendaDrag(element: HTMLElement, sheet: Sheet): () => void {
 	};
 	/* A drag is not a tap: the row under the finger must not open. */
 	const click = (event: MouseEvent) => {
-		if (moved) {
-			event.stopPropagation();
-			event.preventDefault();
-			moved = false;
-		}
+		const own = moved && event.timeStamp - ended < DRAG_CLICK_MS;
+		moved = false;
+		if (!own) return;
+		event.stopPropagation();
+		event.preventDefault();
 	};
 	const offs = [
 		on(element, 'pointerdown', down),

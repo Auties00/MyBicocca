@@ -60,7 +60,7 @@ export const unfitOff = async (png: Buffer, screen: { width: number; height: num
 /** Whether the screen draws anything; the screenshot is consumed. */
 export const drawingOff = (png: Buffer) => ask<boolean>({ op: 'drawing' }, png);
 /** Whether one colour fills the page on the screen; the screenshot is consumed. */
-export const filledOff = (png: Buffer, colour: string) => ask<boolean>({ op: 'filled', colour }, png);
+export const filledOff = (png: Buffer, colour: string, least?: number) => ask<boolean>({ op: 'filled', colour, least }, png);
 
 /** Ends the worker (the device's close, tests). */
 export async function stopMarkers() {

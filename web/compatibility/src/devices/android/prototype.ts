@@ -18,6 +18,7 @@ import { makeBuilds } from '../../site/sampleBuilds.ts';
 import type { Device } from '../device.ts';
 import { Emulator } from './adb.ts';
 import { appOf, chromiumFlags, driving, type AndroidTarget } from './browsers.ts';
+import { softwarePaint } from './drawing.ts';
 import { launch } from './launch.ts';
 import { provision } from './provision.ts';
 import { firstLine } from '../../errors.ts';
@@ -122,7 +123,7 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
 	if (device.inspect && app?.flagsFile && app.name !== 'opera')
 		await step(steps, 'flags read (chrome://version)', async () => {
 			const text = await device.inspect!('chrome://version');
-			const missing = chromiumFlags(app.name).filter((f) => !text.includes(f.split('=')[0]));
+			const missing = chromiumFlags(app.name, false, softwarePaint(target)).filter((f) => !text.includes(f.split('=')[0]));
 			if (missing.length) throw Error(`not read: ${missing.join(' ')}`);
 		});
 }

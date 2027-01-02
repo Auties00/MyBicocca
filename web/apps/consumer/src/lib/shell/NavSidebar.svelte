@@ -177,6 +177,16 @@
 		box-shadow: inset -1px 0 0 var(--navigation-pane-divider);
 	}
 
+	/*
+	 * Nor lower in Firefox: on an Android tablet turned upright with its bar folded away, 100dvh stays 66 to 93px
+	 * less than the screen shows until the bar comes back (Firefox 162, Android 9 and 10, CI run 53067823098).
+	 * Not on a computer: `--fixed-height` comes a frame after the window changed, and a window drawn lower would
+	 * have a scrollbar for that frame.
+	 */
+	:global(html[data-firefox-android]) .side {
+		block-size: var(--fixed-height, 100dvh);
+	}
+
 	.sidebar {
 		inline-size: calc(var(--sidebar-w) + var(--safe-left));
 	}

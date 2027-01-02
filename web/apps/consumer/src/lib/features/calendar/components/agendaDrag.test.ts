@@ -82,6 +82,18 @@ describe('agendaDrag', () => {
 		expect(tap()).toBe(true);
 	});
 
+	it.each(['pointerup', 'pointercancel'])(
+		'takes no click of a keyboard for the end of a drag that had none (%s)',
+		(end) => {
+			finger('pointerdown', 300);
+			finger('pointermove', 100);
+			finger(end, 100);
+			const click = new Event('click', { cancelable: true });
+			Object.defineProperty(click, 'timeStamp', { value: click.timeStamp + 2000 });
+			expect(element.dispatchEvent(click)).toBe(true);
+		}
+	);
+
 	it('keeps the row under a drag shut', () => {
 		finger('pointerdown', 300);
 		finger('pointermove', 100);

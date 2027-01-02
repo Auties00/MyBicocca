@@ -16,7 +16,7 @@ import { boxes, fits, named, resize, type Box } from '../boxes.ts';
 import { drawnPicture, viewportLook } from '../drawn.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
 import { lessonDay, signedIn, signIn } from '../signedIn.ts';
-import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
+import { arrived, audit, fatal, sheetUp, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
 
@@ -120,6 +120,12 @@ area((c) => {
 			const problems: string[] = [];
 			for (const box of sizes) {
 				if (box) await resize(d, box);
+				// The map's sheet slides to its place in the new size. On its way its handle is still under the window: the
+				// audit scrolled to it, and the app raised the sheet (at 678 of 400 px, CI run 53061585957).
+				if (route.split(/[/?]/)[0] === 'map') {
+					const rest = await d.call('still', []);
+					if (rest !== true) t.diagnostic(`${route} at ${named(box)}: ${rest}`);
+				}
 				if (profile) await profileShown(d, c.site, route);
 				// Once, in the first window: the narrowest, with no list beside the page that could stand for it.
 				if (box === sizes[0]) await filled(d, route).catch((e: unknown) => problems.push(messageOf(e)));
@@ -135,9 +141,22 @@ area((c) => {
 				if (await d.call('openSheet', [])) {
 					await delay(700);
 					await audit(d, `${where} with the sheet open`, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
-					await d.call('closeSheet', []);
+					// The map's opens half way first, and only raised does its list scroll, to an end of its own. Then
+					// down to its lowest place: closed by its handle it stays half way up, and opens at once to the top.
+					if (route.split(/[/?]/)[0] === 'map') {
+						await d.call('openSheet', []);
+						await sheetUp(d)
+							.then(() => audit(d, `${where} with the sheet raised`, undefined, shift))
+							.catch((e: unknown) => problems.push(messageOf(e)));
+						await d.call('lowerSheet', []);
+						await until(() => d.call('exists', ['.sheet.peek']), (low) => low, 'the sheet over the map to be lowered again').catch((e: unknown) =>
+							problems.push(messageOf(e))
+						);
+					} else await d.call('closeSheet', []);
 					await delay(400);
-				}
+				} else if (/^map(\?|$)/.test(route) && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]'])))
+					// A building's or a room's opens half way, which in a low window is the top: looked at above as it stands.
+					problems.push(`${where}: the sheet over the map was up before it was opened`);
 			}
 			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows: the
 			// emulators draw in software, and every iOS simulator runs with it off (WebGL brings down its

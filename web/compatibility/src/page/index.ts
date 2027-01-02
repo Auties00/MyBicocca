@@ -30,7 +30,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -48,6 +48,7 @@ import {
 	dialogPlaces,
 	documentId,
 	exists,
+	saying,
 	fakeKeyboard,
 	focused,
 	focusOn,
@@ -57,10 +58,12 @@ import {
 	iconSize,
 	layer,
 	lineWidths,
+	lowerSheet,
 	lowest,
 	fullScreen,
 	media,
 	openSheet,
+	sheetRaised,
 	pending,
 	reachable,
 	rootSize,
@@ -96,6 +99,7 @@ export const api = {
 	aimed,
 	liftFromBottom,
 	onePlace,
+	onePlaceStill,
 	inReach,
 	panFrom,
 	url,
@@ -126,6 +130,7 @@ export const api = {
 	pageGrip,
 	pending,
 	exists,
+	saying,
 	fullScreen,
 	toastOver,
 	holdToast,
@@ -154,9 +159,11 @@ export const api = {
 	// Layers.
 	layer,
 	depth,
+	lowerSheet,
 	lowest,
 	closer,
 	openSheet,
+	sheetRaised,
 	closeSheet,
 	dialogPlaces,
 	standing,

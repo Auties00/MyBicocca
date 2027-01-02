@@ -3,11 +3,12 @@
 // first proves the setting changed the page (text grew, or the page got a narrower or wider window),
 // then audits the pages at it.
 import type { Device, Settings } from '../../devices/device.ts';
+import type { Target } from '../../config/schema.ts';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
-import { mayShift, SafariShift, withoutShift } from '../safariShift.ts';
+import { mayShift, SafariShift } from '../safariShift.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
@@ -17,7 +18,7 @@ import { join } from 'node:path';
 import { named, PHONE, type Box } from '../boxes.ts';
 import { layerNamed, openLayer, openPin } from '../layers.ts';
 import { Env } from '../../config/env.ts';
-import { androidTextMax } from '../../config/android.ts';
+import { androidTextMax, chrome138 } from '../../config/android.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
 /** Where text sits tightest, for text spacing besides ROUTES: a table (fees), a course, CoffeecApp's sign-in. */
@@ -66,6 +67,10 @@ async function drawnSize(d: Device, css: string) {
  */
 const OPERA_KEEPS = "Opera on Android does not follow the system's text size: nothing of the page changed with it";
 const operaOnAndroid = (d: Device) => d.info.platform === 'android' && d.info.browser === 'opera';
+
+/** Said in the report where Chrome's page zoom stands in for the text size, so that nobody reads it as large text. */
+const BY_ZOOM = "The page zoom of Chrome 138, not the system's text size: this Chrome leaves that out of the page, and its zoom is what a reader has there";
+const byZoom = (c: { target: Target }) => c.target.kind === 'android' && chrome138(c.target);
 
 /**
  * Text measured before and after a setting, on one page: it must grow by `least` times at least. On
@@ -184,6 +189,7 @@ area(() => {
 		const d = c.device;
 		const desktop = d.info.platform === 'desktop';
 		const problems: string[] = [];
+		if (byZoom(c)) t.diagnostic(BY_ZOOM);
 		// Where the image takes no more than its largest size (Android 11's with the Play Store: 1.3), the
 		// steps go up to that size, and the growth asked is the one that size gives.
 		const max = c.target.kind === 'android' ? androidTextMax(c.target) : undefined;
@@ -248,6 +254,7 @@ area(() => {
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			let base = c.screen?.text ?? 1;
 			let textScale = base * factor;
+			if (byZoom(c)) t.diagnostic(BY_ZOOM);
 			// Where the image takes no more than its largest size (Android 11's with the Play Store: 1.3), that
 			// size is asked for, from 100% where the screen already stands at it, and the growth asked is the
 			// one it gives.
@@ -275,8 +282,6 @@ area(() => {
 		scenario(`page zoom ${zoom}%`, async (_t, c) => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
-			// At these two the missing strip hid the account's button and moved what is fixed (rented Mac, 27 Dec 2026).
-			if (zoom === 50 || zoom === 300) await withoutShift(c.target, d, c.site);
 			await visit(d, c.site, 'services');
 			const before = (await d.call('viewport', [], { again: true })).innerWidth;
 			await apply(d, { zoom });

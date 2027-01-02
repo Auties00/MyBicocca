@@ -96,6 +96,8 @@
 		align-items: center;
 		gap: var(--sp-4);
 		overflow-x: auto;
+		/* The chips' room for a finger, 2 to 6px below them: a finger drawn up scrolled the row by that, and nothing else. */
+		overflow-y: hidden;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
 		mask-image: linear-gradient(

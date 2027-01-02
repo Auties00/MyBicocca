@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { MENU_LABEL, closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
+import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -20,6 +20,7 @@ import {
 	javaPattern,
 	lists,
 	named,
+	noticeOver,
 	notResponding,
 	offerSheet,
 	ownDialog,
@@ -41,7 +42,8 @@ import {
 	resumedPackage,
 	bringForward,
 	repeatedDialog,
-	edgesShown
+	edgesShown,
+	type UiNode
 } from './ui.ts';
 
 // Appium's page source: elements named after their class, a WebView with the app's own buttons in it.
@@ -102,7 +104,11 @@ test("Chrome's content view is the page's view when Chrome lists no WebView, les
   <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[0,74][720,1184]">${inner}</android.widget.FrameLayout>
 </android.widget.FrameLayout></hierarchy>`;
 	assert.deepEqual(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), { left: 0, top: 74, right: 720, bottom: 1184 });
-	assert.equal(pageView(parseHierarchy(bare('<android.view.View package="com.android.chrome" class="android.view.View" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), null);
+	// Android 10 lists that surface as a plain view of the whole size (CI run 52878852159); a smaller one is something else.
+	const plain = (bounds: string) => pageView(parseHierarchy(bare(`<android.view.View package="com.android.chrome" class="android.view.View" bounds="${bounds}"/>`)), 'com.android.chrome');
+	assert.deepEqual(plain('[0,74][720,1184]'), { left: 0, top: 74, right: 720, bottom: 1184 });
+	assert.equal(plain('[0,74][720,300]'), null);
+	assert.equal(pageView(parseHierarchy(bare('')), 'com.android.chrome'), null);
 	assert.equal(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][0,74]"/>')), 'com.android.chrome'), null);
 	// A WebView, when listed, is still the page's view (Chrome 138 on API 28).
 	assert.deepEqual(pageView(parseHierarchy(CHROME), 'com.android.chrome'), { left: 0, top: 280, right: 1080, bottom: 2200 });
@@ -541,6 +547,8 @@ test('the system\'s "isn\'t responding" dialog: another app closed; the browser,
 	const italian = (app: string) =>
 		ANR(app).replace(`${app} isn't responding`, `L'app ${app} non risponde`).replace('"Close app"', '"Chiudi app"').replace('"Wait"', '"Attendi"');
 	assert.equal(notResponding(parseHierarchy(italian('UI sistema')), ['firefox'])?.node.text, 'Attendi');
+	// The Pixel Launcher's name on Android 15 (CI run 53030168855).
+	assert.equal(notResponding(parseHierarchy(italian('Avvio app Pixel')), ['firefox'])?.node.text, 'Attendi');
 	assert.equal(notResponding(parseHierarchy(italian('Gmail')), ['firefox'])?.node.text, 'Chiudi app');
 });
 
@@ -590,6 +598,31 @@ test("Firefox's toolbar under its menu popup covers none of the menu's items; th
 	assert.equal(coveredBy(two, { left: 100, top: 100, right: 500, bottom: 200 }, 'p'), undefined);
 	// A box the dump does not list is judged against every window, as before: the toolbar covers it.
 	assert.equal(coveredBy(nodes, { left: 131, top: 200, right: 169, bottom: 470 }, firefox)?.id, toolbar?.id);
+});
+
+test("a browser's bar that does not show yet is waited for, and its place is not taken for another", async () => {
+	const watch = async (looks: ('top' | 'bottom' | undefined)[]) => {
+		let now = 0;
+		let i = 0;
+		return barOnceShown(async () => looks[Math.min(i++, looks.length - 1)], async (ms) => void (now += ms), () => now);
+	};
+	assert.deepEqual(await watch(['bottom']), { at: 'bottom', ms: 0 });
+	assert.deepEqual(await watch([undefined, undefined, 'top']), { at: 'top', ms: 1000 });
+	assert.deepEqual(await watch([undefined]), { at: undefined, ms: 15_000 });
+});
+
+// Kept by the start of android-28-phone-chrome-3, text at twice its size, CI run 52878852159: the tap on the menu
+// button landed on the notification, and the browser counted as not started.
+test('a button of the browser under a notification of Android\'s is not reachable until that is gone', () => {
+	const nodes = parseHierarchy(captured('android-28-notice-over-toolbar.xml'));
+	const chrome = 'com.android.chrome';
+	const button = nodes.find((n) => n.id === `${chrome}:id/menu_button`)!;
+	assert.deepEqual(noticeOver(nodes, button.bounds)?.bounds, { left: 14, top: 108, right: 1426, bottom: 634 });
+	assert.deepEqual(reachable(nodes, javaPattern(MENU_LABEL), chrome), []);
+	// What the notification leaves free is reachable, and so is the button with only the status bar above it.
+	assert.equal(noticeOver(nodes, { left: 0, top: 700, right: 1440, bottom: 900 }), undefined);
+	const gone = nodes.map((n) => (n.id.endsWith(':id/notification_stack_scroller') ? { ...n, id: '' } : n));
+	assert.equal(reachable(gone, javaPattern(MENU_LABEL), chrome)[0]?.id, button.id);
 });
 
 test('the system\'s "keeps stopping" dialog: another app\'s closed, the browser\'s own left as its failure', () => {
@@ -754,6 +787,8 @@ test('a system dialog that keeps coming back ends the start, named', () => {
 	assert.equal(repeatedDialog([wait, 'firefox\'s welcome: "Next"', wait]), null);
 	// The third time: the start's failure, with the dialog's words.
 	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
+	const attendi = 'android: "Attendi" to "L\'app Avvio app Pixel non risponde"';
+	assert.equal(repeatedDialog([attendi, attendi, attendi]), "L'app Avvio app Pixel non risponde");
 	// Different dialogs are counted apart.
 	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
 });
@@ -827,4 +862,66 @@ test("UiAutomator's own search looks in the browser's windows alone", () => {
 	]);
 	// Quotes and backslashes of the pattern stay Java's own.
 	assert.deepEqual(ownSelectors('a "b" \\d', 'p')[0], 'new UiSelector().packageName("p").textMatches("a \\"b\\" \\\\d")');
+});
+
+/** Chrome's own screens, one shown at a time: a tap on a name goes to the screen it leads to, Back up again. */
+function chromeScreens(screens: Record<string, Record<string, string>>) {
+	const at = ['page'];
+	const taps: string[] = [];
+	const node = (text: string, i: number): UiNode => ({
+		cls: text === '(page)' ? 'android.webkit.WebView' : 'android.widget.TextView',
+		text: text === '(page)' ? '' : text,
+		desc: '',
+		id: '',
+		pkg: 'com.android.chrome',
+		bounds: text === '(page)' ? { left: 0, top: 400, right: 720, bottom: 1200 } : { left: 0, top: 40 * i, right: 300, bottom: 40 * i + 30 },
+		clickable: text !== '(page)',
+		checkable: false,
+		checked: false,
+		scrollable: false,
+		inPage: false
+	});
+	const tree = () => Object.keys(screens[at.at(-1)!]).map(node);
+	const ui = {
+		browser: 'chrome',
+		pkg: 'com.android.chrome',
+		native: async () => undefined,
+		tree: async () => tree(),
+		sleep: async () => {},
+		keep: async () => '',
+		turned: () => false,
+		upright: async () => assert.fail('the screen is upright'),
+		e: {
+			tap: async (_x: number, y: number) => {
+				const name = Object.keys(screens[at.at(-1)!])[Math.floor(y / 40)];
+				taps.push(name);
+				const to = screens[at.at(-1)!][name];
+				if (to) at.push(to);
+			},
+			keyevent: async () => void at.pop()
+		}
+	} as unknown as BrowserUi;
+	return { ui, taps, now: () => at.at(-1) };
+}
+
+test("Chrome's own theme is set in its settings, and the page is in front again", async () => {
+	const screens = {
+		page: { 'More options': 'menu', '(page)': '' },
+		menu: { 'New tab': '', Settings: 'settings' },
+		settings: { Settings: '', Theme: 'theme' },
+		theme: { Theme: '', 'System default': '', Light: '', Dark: '' }
+	};
+	const dark = chromeScreens(screens);
+	await chromeTheme(dark.ui, true);
+	assert.deepEqual(dark.taps, ['More options', 'Settings', 'Theme', 'Dark']);
+	assert.equal(dark.now(), 'page');
+	const light = chromeScreens(screens);
+	await chromeTheme(light.ui, false);
+	assert.equal(light.taps.at(-1), 'Light');
+	const without = chromeScreens({ ...screens, settings: { Settings: '' } });
+	await assert.rejects(chromeTheme(without.ui, true), /shows no .*theme.* in its settings/);
+});
+
+test("Chrome's own zoom: the step nearest to the size asked", () => {
+	assert.deepEqual([0.77, 1, 1.15, 1.3, 1.5, 2, 4].map(chromeZoomFor), [75, 100, 110, 133, 150, 200, 300]);
 });

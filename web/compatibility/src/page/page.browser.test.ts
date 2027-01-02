@@ -638,6 +638,11 @@ for (const browserName of browsers)
 			assert.equal(await call('seek', user), 'found', 'and by default, the page having none');
 			const found = await call('target');
 			assert.ok(found);
+			await browser.execute(() => {
+				dispatchEvent(new Event('resize'));
+				document.body.dispatchEvent(new Event('resize', { bubbles: true }));
+			});
+			assert.equal((await call('target'))?.resizes, found.resizes + 1, 'a change of the window\u2019s size is counted');
 			// The frame's box, border (5) and padding (7), then the field's own place in the frame.
 			const expected = await browser.execute(() => {
 				const frame = document.getElementById('mirror') as HTMLIFrameElement;
@@ -1396,7 +1401,17 @@ for (const browserName of browsers)
 				await fake(1, 1, short, { ...site, laid: laid + 12, ratio });
 				assert.equal((await wider()).length, 1, `${laid + 12} px`);
 			}
-			await fake(1, 1, 134, { ratio: 1 });
+			// A tablet's at text 300 %: all of it on the screen at a scale a little under the one asked, nothing to say; zoomed
+			// to a field, the note. The same numbers of another browser with part of it out of sight: the fault.
+			await fake(0.612, 0.625, 7, { ...site, laid: 327, ratio: 6 });
+			assert.deepEqual((await call('audit')).filter((p) => /laid out|^The desktop site/.test(p)), []);
+			await fake(0.625, 0.625, 60, { ...site, laid: 327, ratio: 6 });
+			assert.deepEqual(await wider(), [], 'the desktop site at text 300 %, zoomed');
+			await fake(0.625, 0.625, 60, { ...site, laid: 312, ratio: 60 / 7 });
+			assert.deepEqual(await wider(), [], 'the same on a screen of 440 dpi');
+			await fake(0.625, 0.625, 60, { laid: 327, ratio: 6, touch: 5, agent: 'Mozilla/5.0 (Android 11; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' });
+			assert.match((await wider()).join(' | '), /^The page is laid out 60 px wider than the screen shows: 327 px/);
+			await fake(1, 1, 134, { ratio: 1, agent: firefoxDesktop });
 			// The same numbers anywhere else are still the fault: no touch screen, a phone's agent, another width.
 			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }, { ...site, laid: 1143 }, { ...site, laid: 1960 }])
 				assert.match((await (await fake(1, 1, 134, as), wider())).join(' | '), /^The page is laid out \d+ px wider than the screen shows/, JSON.stringify(as));
@@ -1505,6 +1520,24 @@ for (const browserName of browsers)
 			const height = await browser.execute(() => innerHeight);
 			assert.deepEqual(await covered(height), [], 'scrolled above the button');
 			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
+		});
+
+		test('the audit reaches a stepped card by its strip in a box under a header, a button floating over its middle', async () => {
+			// The calendar's week in a page zoomed to 200 %, cards narrower than a finger: the later one lies `step` px down over the first one.
+			const covered = async (step: number) => {
+				await open('clean');
+				await browser.execute((step: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div style="position:relative;z-index:1;height:80px;background:#fff">Header</div>
+						<div style="height:calc(100vh - 80px);overflow-y:auto"><div style="position:relative;height:300vh">
+						<button style="position:absolute;left:40px;top:calc(50vh - 140px);width:12px;min-width:0;height:120px;padding:0;overflow:hidden">First card</button>
+						<button style="position:absolute;left:40px;top:calc(50vh - 140px + ${step}px);width:12px;min-width:0;height:120px;padding:0;overflow:hidden">Later card</button></div></div>
+						<button style="position:fixed;left:0;top:calc(50vh - 20px);width:300px;height:100px">Over it</button>`;
+				}, step);
+				return (await call('audit')).filter((p) => p.startsWith('Covered: button "First card"'));
+			};
+			assert.deepEqual(await covered(40), [], 'its upper strip is free above the button');
+			assert.equal((await covered(8)).length, 1, 'too low a strip for a finger');
 		});
 
 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
@@ -1721,6 +1754,87 @@ for (const browserName of browsers)
 			await browser.execute(() => document.querySelector('dialog')?.remove());
 		});
 
+		test('a sheet that is not raised keeps its list from being the end of the page, one that is does not', async () => {
+			await open('ends');
+			// The map on a tablet on its side: its bars let go, so the page scrolls, the bar at its end.
+			await browser.execute(() => {
+				const list = document.querySelector<HTMLElement>('.list')!;
+				list.style.overflow = 'hidden';
+				const sheet = document.createElement('div');
+				sheet.className = 'sheet';
+				sheet.style.height = '100%';
+				list.style.height = 'calc(100% - 50px)';
+				sheet.innerHTML = '<button class="handle" aria-expanded="false" style="width:60px;height:44px" aria-label="Raise"></button>';
+				list.replaceWith(sheet);
+				sheet.append(list);
+				sheet.insertAdjacentHTML('afterend', '<p style="position:absolute;top:0;margin:0">No map can be drawn here</p>');
+				document.querySelector('main')!.style.paddingBottom = '0';
+			});
+			const under = async () => (await call('audit')).filter((p) => p.startsWith('The end of the page'));
+			const raised = (is: boolean) => browser.execute((is) => document.querySelector('.handle')!.setAttribute('aria-expanded', String(is)), is);
+			assert.deepEqual(await under(), [], 'the last row waits for the sheet to be raised');
+			// The row the sheet happens to end at, whole and under the bar: the map half raised in Firefox.
+			await browser.execute(() => document.querySelectorAll<HTMLElement>('.list li').forEach((li) => (li.style.height = '20px')));
+			await browser.execute(() => {
+				document.querySelector<HTMLElement>('.sheet')!.style.position = 'relative';
+				document.querySelector<HTMLElement>('.list')!.style.cssText = 'overflow:hidden;position:absolute;inset:auto 0 0;height:100px';
+			});
+			assert.deepEqual(await under(), [], 'nor is the row the sheet is cut at the end');
+			await browser.execute(() => {
+				for (const li of document.querySelectorAll<HTMLElement>('.list li')) li.style.height = '';
+				document.querySelector<HTMLElement>('.list')!.style.cssText = 'overflow:hidden;height:calc(100% - 50px)';
+			});
+			assert.equal(await call('sheetRaised'), false, 'not raised');
+			await raised(true);
+			await browser.execute(() => (document.querySelector<HTMLElement>('.sheet')!.style.transform = 'translateY(40px)'));
+			assert.equal(await call('sheetRaised'), false, 'on its way up');
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.style.overflow = 'hidden';
+				main.scrollTop = 40;
+			});
+			assert.equal(await call('sheetRaised'), false, 'on its way up, the box round it scrolled');
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.scrollTop = 0;
+				main.style.overflow = '';
+			});
+			await browser.execute(() => (document.querySelector<HTMLElement>('.sheet')!.style.transform = ''));
+			assert.equal(await call('sheetRaised'), true);
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'raised, and nothing scrolls to it');
+			// One that shows all it has, under the bar, is said.
+			await raised(false);
+			await browser.execute(() => {
+				document.querySelector<HTMLElement>('.list')!.style.overflow = 'visible';
+				document.querySelector<HTMLElement>('.list')!.style.height = 'auto';
+			});
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'in sight under the bar');
+		});
+
+		test('the audit looks at the buttons of the map without scrolling the box round its lowered sheet', async () => {
+			await open('ends');
+			await browser.execute(() => {
+				document.querySelector('main')!.innerHTML =
+					'<div class="view" style="position:relative;overflow:hidden;height:300px"><button class="zoom" style="position:absolute;top:220px;width:60px;height:44px">Zoom</button>' +
+					'<div class="sheet" style="position:absolute;top:270px;width:100%;height:300px"><button class="handle" aria-expanded="false" style="width:60px;height:30px" aria-label="Raise"></button>' +
+					'<a href="#row" class="row" style="position:absolute;top:200px">Row</a></div></div>';
+				const box = document.querySelector<HTMLElement>('.view')!;
+				box.addEventListener('scroll', () => (box.dataset.scrolled = 'yes'));
+			});
+			const scrolled = () => browser.execute(async () => {
+				await new Promise((done) => setTimeout(done, 300));
+				const box = document.querySelector<HTMLElement>('.view')!;
+				return [box.scrollTop > 0, box.dataset.scrolled ?? 'no'];
+			});
+			await call('audit');
+			await call('center', '.zoom');
+			const [at] = await scrolled();
+			assert.equal(at, false, 'the box is where it was');
+			// A row of the sheet itself is still brought into sight as the browser does it: the app then raises the sheet.
+			await call('center', '.row');
+			assert.deepEqual(await scrolled(), [true, 'yes']);
+		});
+
 		test('on iOS the audit never asks for a place past the ends of the page, and still sees its end', async () => {
 			await open('ends');
 			// What it asks the browser for, and the browser taken for one of iOS where `ios` says so.
@@ -1882,6 +1996,31 @@ for (const browserName of browsers)
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
 			assert.equal((await ends()).length, 1, 'under the window, whose height is told late');
 			await browser.execute(() => void (window as unknown as { ownHeight(): void }).ownHeight());
+			// Firefox's desktop site on a tablet: a script scrolls further than a finger comes, and the part on the screen
+			// then starts above the window, what is fixed drawn as much too low. Judged where a finger leaves the page.
+			const desktopSite = (stays: boolean) =>
+				browser.execute((stays: boolean) => {
+					const main = document.querySelector<HTMLElement>('main')!;
+					main.style.height = innerHeight + 104 + 'px';
+					document.querySelector<HTMLElement>('.steps')!.style.bottom = '10px';
+					const real = innerHeight;
+					const above = () => (stays ? -104 : Math.min(0, document.documentElement.scrollHeight - real - 104 - scrollY));
+					Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => real - 66 });
+					Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => real });
+					Object.defineProperty(visualViewport!, 'offsetTop', { configurable: true, get: above });
+				}, stays);
+			await desktopSite(false);
+			assert.deepEqual(await ends(), [], 'where a finger leaves the page');
+			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
+			assert.equal((await ends()).length, 1, 'under the screen, where a finger leaves the page');
+			await desktopSite(true);
+			assert.equal((await ends()).length, 1, 'too low wherever the page stands');
+			await browser.execute(() => {
+				const main = document.querySelector<HTMLElement>('main')!;
+				main.style.height = '40px';
+				Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => document.documentElement.clientHeight });
+				for (const name of ['height', 'offsetTop']) delete (visualViewport as unknown as Record<string, unknown>)[name];
+			});
 			// The same words in the page itself are past its end.
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.cssText = 'margin-top: 60px'));
 			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'not fixed');
@@ -2934,6 +3073,34 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('onePlaceStill waits until Firefox has corrected a scroll to the page\'s end, and nowhere else', async () => {
+			await open('sticky');
+			// The end as a script reaches it, and the browser's own correction a moment later.
+			const scrolled = (back: number, top?: number) =>
+				browser.execute(
+					(back: number, top?: number) => {
+						scrollTo(0, top ?? document.documentElement.scrollHeight);
+						const from = Math.round(scrollY);
+						setTimeout(() => scrollTo(0, from - back), 200);
+						return from;
+					},
+					back,
+					top
+				);
+			const from = await scrolled(57);
+			const went = await call('onePlaceStill');
+			if (browserName !== 'firefox') assert.equal(went, null);
+			else {
+				assert.deepEqual([went?.from, went?.to, went?.still], [from, from - 57, true]);
+				assert.ok(went!.ms > 0 && went!.ms < 2000, `${went!.ms} ms`);
+			}
+			await browser.pause(300);
+			await scrolled(0);
+			assert.equal(await call('onePlaceStill'), null, 'the end, and it stays');
+			await scrolled(0, 20);
+			assert.equal(await call('onePlaceStill'), null, 'not at the end');
+		});
+
 		test('keysSeen counts the keys the page has had, whoever stops them', async () => {
 			await open('controls');
 			const before = await call('keysSeen');
@@ -3795,6 +3962,8 @@ for (const browserName of browsers)
 			await browser.waitUntil(async () => (await call('depth')) === 1);
 			assert.equal(await call('lowest'), '[data-ci-lowest]');
 			assert.equal(await call('exists', '#close[data-ci-lowest]'), true, 'the button nearest the bottom');
+			assert.ok(await call('saying', '[data-ci-lowest]'));
+			assert.equal(await call('saying', '#none'), null);
 			assert.equal(await call('closer'), '[data-ci-closer]');
 			assert.equal(await call('exists', '#close[data-ci-closer]'), true);
 			const places = await call('dialogPlaces');
@@ -3951,6 +4120,15 @@ for (const browserName of browsers)
 			await browser.execute(() => (document.querySelector('#cut')!.parentElement!.scrollTop = 20));
 			await call('closer');
 			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'the first half away: the other');
+			// In a sheet that can go back, Cancel leads to the page before and closes nothing.
+			await browser.execute(() => {
+				const back = Object.assign(document.createElement('button'), { textContent: 'x' });
+				back.setAttribute('aria-label', 'Indietro');
+				document.querySelector('#plain')!.before(back);
+			});
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'the close button, scrolled to as it is pressed');
+			await browser.execute(() => document.querySelector('[aria-label=Indietro]')!.remove());
 		});
 
 		test('closer: on a page the browser zoomed, the one in the part that shows', async () => {

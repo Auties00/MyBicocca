@@ -117,6 +117,15 @@ export const pinched = (): boolean => document.documentElement.hasAttribute(PINC
 export const movesDown = (): boolean =>
 	pinchScale() > 1 || (pinched() && (window.visualViewport?.offsetTop ?? 0) > 1);
 
+/**
+ * Whether Firefox still gives the part it showed before a turn, or before the keyboard came: none is wider
+ * than the window, nor higher by more than a bar that is folding away.
+ */
+const saysOldPart = (vv: VisualViewport): boolean =>
+	isGecko() &&
+	(vv.width > window.innerWidth + LEAST_ASIDE_PX ||
+		vv.height > window.innerHeight + KEYBOARD_OCCLUSION_THRESHOLD_PX);
+
 /** The part of the page on screen, by the names `visualViewport` has for it. */
 export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
 
@@ -127,11 +136,24 @@ export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop
  * window's height at any page zoom (18.6 agrees), which a pinch makes smaller by itself; a field being
  * filled in has a keyboard, which only `visualViewport` knows of. A list to choose from has none, and
  * keeps the focus once chosen from.
+ *
+ * Nor is it believed where it is larger than the window: Firefox 115 on an Android tablet, turned
+ * upright with its bar folded away, goes on saying what it said on its side (1109x631 of a window of
+ * 693x1047) until its bar comes back, as it does when a dialog opens. The height missing below counted as
+ * a keyboard's. A keyboard makes the window itself smaller there (693x755), on its side too (1109x303, the
+ * part still 631 high), where it was not noticed.
  */
 export function visiblePart(): VisiblePart {
 	const vv = window.visualViewport;
 	const { innerHeight: height, scrollY } = window;
 	if (!vv) return { height, offsetTop: 0, pageTop: scrollY };
+	// What is fixed keeps the height it has with the bar out then: 998 of the window's 1047.
+	if (saysOldPart(vv))
+		return {
+			height: Math.min(height, document.documentElement.clientHeight),
+			offsetTop: 0,
+			pageTop: scrollY
+		};
 	const active = document.activeElement;
 	const typing = isTypingTarget(active) && active?.localName !== 'select';
 	if (typing || pageZoom() <= PINCH_ZOOM_SCALE) return vv;
@@ -146,7 +168,7 @@ export function visiblePart(): VisiblePart {
  */
 function movedUp(): number {
 	const vv = window.visualViewport;
-	if (!vv || pinchScale() > 1 || visiblePart() === vv) return 0;
+	if (!vv || saysOldPart(vv) || pinchScale() > 1 || visiblePart() === vv) return 0;
 	return Math.max(0, Math.min(vv.offsetTop, window.innerHeight - vv.height));
 }
 
@@ -245,6 +267,13 @@ function ensureProbe(): HTMLDivElement | null {
 	}
 	return probeEl;
 }
+
+/**
+ * How high the window is for what is fixed in it. `innerHeight` may say less: 481 for 494 px in Firefox 128
+ * on a phone with its bar folded away (Android 13, run 52935843655).
+ */
+export const windowHeight = (): number =>
+	ensureProbe()?.getBoundingClientRect().height || window.innerHeight;
 
 /** Only Firefox names no vendor. */
 const isGecko = (): boolean => navigator.vendor === '';

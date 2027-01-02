@@ -871,14 +871,16 @@ describe('the layout audit', () => {
 		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${wrong}` });
 	});
 
-	it('folds the bars of a page and of a sheet, not under an open menu, whose list the swipe would scroll', async () => {
-		const folds = async (top: 'dialog' | 'popover' | null) => {
+	it('folds the bars of a page and of a dialog, not under an open menu, whose list the swipe would scroll, nor over a lowered sheet, which it would raise', async () => {
+		const folds = async (top: 'dialog' | 'popover' | null, lowered = false) => {
 			let swipes = 0;
 			const bars = { fold: async () => !!++swipes };
-			const call = async (name: string) => (name === 'layer' ? top : []);
+			const call = async (name: string) => (name === 'layer' ? top : name === 'exists' ? lowered : []);
 			await audit({ info: { platform: 'ios' }, bars, call } as unknown as Device, 'the calendars');
 			return swipes;
 		};
 		assert.deepEqual([await folds(null), await folds('dialog'), await folds('popover')], [1, 1, 0]);
+		// A dialog over the map: the finger lands on it, not on the sheet below.
+		assert.deepEqual([await folds(null, true), await folds('dialog', true)], [0, 1]);
 	});
 });

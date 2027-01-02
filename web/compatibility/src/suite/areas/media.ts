@@ -10,6 +10,9 @@ import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { audit, runSteps, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
+/** The app's own mark for a page used by finger (app.html). */
+const BY_FINGER = 'html[data-pointer="coarse"]';
+
 const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'settings/appearance'];
 
 area((c) => {
@@ -72,12 +75,19 @@ area((c) => {
 
 	scenario('a touch screen: coarse pointer, no hover', async (_t, c) => {
 		const d = c.device;
-		if (d.info.touch) skip('A touch screen already: its pages run with a coarse pointer everywhere');
+		// Its pages run by finger everywhere, whatever the browser says: Firefox on Android tells of a mouse for some
+		// touch screens, and its students had the controls of a computer (Android 9 and 10, CI run 53079857252).
+		if (d.info.touch) {
+			await visit(d, c.site, 'services');
+			if (!(await d.call('exists', [BY_FINGER]))) throw Error(`The page is not laid out for a finger (the browser says ${(await d.call('media', ['(pointer: fine)'])) ? 'a mouse' : 'no mouse'})`);
+			return;
+		}
 		await apply(d, { pointer: 'coarse' });
 		await visit(d, c.site, 'services');
 		const coarse = await d.call('media', ['(pointer: coarse)']);
 		const hover = await d.call('media', ['(hover: hover)']);
 		if (!coarse || hover) throw Error(`The page sees pointer ${coarse ? 'coarse' : 'fine'} and ${hover ? 'hover' : 'no hover'}`);
+		if (!(await d.call('exists', [BY_FINGER]))) throw Error('The page is not laid out for a finger');
 		const problems: string[] = [];
 		for (const route of ROUTES) {
 			await visit(d, c.site, route);
@@ -93,6 +103,7 @@ area((c) => {
 		if (!d.info.touch) {
 			await visit(d, c.site, 'services');
 			if (!(await d.call('media', ['(pointer: fine) and (hover: hover)']))) throw Error('A desktop page does not see a fine pointer with hover');
+			if (!(await d.call('exists', ['html[data-pointer="fine"]']))) throw Error('The page is not laid out for a mouse');
 			return;
 		}
 		skip('A touch screen: the simulators and emulators give the page no mouse');

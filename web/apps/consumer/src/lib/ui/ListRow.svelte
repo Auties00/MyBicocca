@@ -473,11 +473,9 @@
 		block-size: 18px;
 	}
 
-	@media (pointer: fine) {
-		.inner {
-			min-block-size: 52px;
-			padding-block: 8px;
-		}
+	:global(:where(html[data-pointer='fine'])) .inner {
+		min-block-size: 52px;
+		padding-block: 8px;
 	}
 
 	/* A narrow row moves its value under the title; one without a value keeps one line. */

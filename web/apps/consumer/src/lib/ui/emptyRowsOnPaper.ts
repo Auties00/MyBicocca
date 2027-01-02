@@ -1,9 +1,10 @@
 /*
- * Chrome and Edge before 108 print sheet after sheet, or hang, for a flexible row that holds nothing and
- * has a gap between its lines: it takes a height without bound on paper, never on the screen. Such rows
- * are common (a list row without badges, a heading without actions), and which are empty depends on the
- * student's data. So for the time of printing no flexible box of one item or none has that gap, which
- * shows nowhere there. A column's neither: on paper, of another width than the window, it may be a row.
+ * Chrome before 108 and Edge 109, the last for Windows 7 and 8.1, print sheet after sheet, or hang, for a
+ * flexible row that holds nothing and has a gap between its lines: it takes a height without bound on
+ * paper, never on the screen. Such rows are common (a list row without badges, a heading without actions),
+ * and which are empty depends on the student's data. So for the time of printing no flexible box of one
+ * item or none has that gap, which shows nowhere there. A column's neither: on paper, of another width
+ * than the window, it may be a row.
  */
 
 type StyleOf = (element: Element) => CSSStyleDeclaration;
@@ -41,9 +42,9 @@ export function nearlyEmpty(
  * Takes those gaps away for as long as the page is printed, by the app's own button or the browser's
  * command, and gives them back. The page can go on changing under an open print window, which draws it
  * again with every setting changed there: boxes that come or empty meanwhile lose theirs too.
- * `broken`: Chrome 108, the first that prints them, is also the first with `dvh`.
+ * `broken`: every Chromium before 111, the first with `oklch()`.
  */
-export function installEmptyRowsOnPaper(broken = !CSS.supports('height: 1dvh')): void {
+export function installEmptyRowsOnPaper(broken = !CSS.supports('color', 'oklch(50% 0 0)')): void {
 	if (!broken) return;
 	/** The boxes without their gap, each with the one of its own `style`, if it had any. */
 	const taken = new Map<HTMLElement, string>();

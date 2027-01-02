@@ -335,23 +335,24 @@ export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sh
  * Appium would download it, cannot start a session there: chromedriver 137 to 139 check that the
  * browser is installed with `pm path --user cur <package>`, and Android 9 and 10 resolve no "current"
  * user in `pm path` (PackageManagerService looks the user -2 up, finds none, prints nothing), so every
- * session failed "com.android.chrome is not installed on device" (CI run 50828125237). chromedriver 140
- * asks Android 10 and older without `--user`. 136, the last release before the change, drives Chrome
- * 138 with `--disable-build-check` (its version check otherwise accepts its own major and the next):
- * a driver older than the browser, the direction chromedriver itself tolerates, rather than one newer
- * that may send DevTools commands Chrome 138 lacks. From Chrome for Testing; the hash is ours.
+ * session failed "com.android.chrome is not installed on device" (CI run 50828125237). chromedriver 136,
+ * 140 and 144, which find it, crash (SIGSEGV) as the sign-in's "Torna all'app" leaves the university's
+ * page: the session was gone, "socket hang up" (CI run 52878852159, device runs 53015854468 and
+ * 53018801427). 150 and 159 do not (53018801427). The pinned Appium knows 150 by its checksum, 159 not
+ * yet. It drives Chrome 138 with `--disable-build-check` (its version check otherwise accepts its own
+ * major only). From Chrome for Testing; the hash is ours.
  */
 export const CHROMEDRIVER_FOR_CHROME_138 = {
-	version: '136.0.7103.113',
-	url: 'https://storage.googleapis.com/chrome-for-testing-public/136.0.7103.113/linux64/chromedriver-linux64.zip',
-	sha256: '121e7af496671aec492ac910d192446c3038d565f8be93e1eaaef7b113f4ce8c',
-	file: 'chromedriver-136.0.7103.113-linux64.zip',
+	version: '150.0.7871.124',
+	url: 'https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.124/linux64/chromedriver-linux64.zip',
+	sha256: 'a02216d56e594eecaa3d324de65517d130171c2ca09514320519c820cf400ae0',
+	file: 'chromedriver-150.0.7871.124-linux64.zip',
 	disableBuildCheck: true,
 	/** The same release for Windows, where the suite runs on a person's machine. */
 	win64: {
-		url: 'https://storage.googleapis.com/chrome-for-testing-public/136.0.7103.113/win64/chromedriver-win64.zip',
-		sha256: 'd75e1179862c37fb7cae21f0aa38a635bf596d11d2137597f8552c04db9d62af',
-		file: 'chromedriver-136.0.7103.113-win64.zip'
+		url: 'https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.124/win64/chromedriver-win64.zip',
+		sha256: 'efaad86697e9cae04aea24b8a49db49605e276f5b308c8ad903868977dcee793',
+		file: 'chromedriver-150.0.7871.124-win64.zip'
 	}
 } as const;
 

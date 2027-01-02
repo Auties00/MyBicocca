@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, noticeOver, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -56,8 +56,8 @@ async function withMenuUpright<T>(ui: BrowserUi, attempt: () => Promise<T | unde
  * Taps the browser's control whose text (or description) matches a Java regular expression: on the
  * screen through UiAutomator's own search, else further down one of the browser's lists (scrollTo)
  * unless `scroll` is off (the toolbar's buttons: no list of the browser's is to be moved for them).
- * Never where another control covers it (ui.ts `coveredBy`): UiAutomator's click lands on the middle
- * of what it found, whatever is drawn there.
+ * Never where another control or a notification covers it (ui.ts `coveredBy`, `noticeOver`): UiAutomator's
+ * click lands on the middle of what it found, whatever is drawn there.
  */
 async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<boolean> {
 	const selectors = ownSelectors(pattern, ui.pkg);
@@ -75,7 +75,9 @@ async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<b
 				return { id, bounds: { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height } };
 			})
 			.catch(dead);
-		if (!found || coveredBy(await ui.tree(), found.bounds, ui.pkg)) continue;
+		if (!found) continue;
+		const nodes = await ui.tree();
+		if (coveredBy(nodes, found.bounds, ui.pkg) || noticeOver(nodes, found.bounds)) continue;
 		const clicked = await ui
 			.native(async (s) => {
 				await s.elementClick(found.id);
@@ -262,7 +264,8 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
  * Opens the browser's menu: its button found by its label, or else by its resource id, waited for
- * up to 10 s (a browser turned or just started lays its toolbar out again; a system "isn't
+ * up to 10 s (a browser turned or just started lays its toolbar out again; a notification that dropped down
+ * over it goes back up after some seconds; a system "isn't
  * responding" dialog over it answered first, the wait then starting again), and tapped once more
  * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
  * while the toolbar was still settling).
@@ -309,8 +312,9 @@ export async function menu(ui: BrowserUi, item: string): Promise<void> {
 }
 
 async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
-	const found = (await ui.tree()).find((n) => !n.inPage && ownedBy(n, ui.pkg) && id.test(n.id) && area(n.bounds) > 0);
-	if (!found) return false;
+	const nodes = await ui.tree();
+	const found = nodes.find((n) => !n.inPage && ownedBy(n, ui.pkg) && id.test(n.id) && area(n.bounds) > 0);
+	if (!found || noticeOver(nodes, found.bounds)) return false;
 	const at = middle(found.bounds);
 	await ui.e.tap(at.x, at.y);
 	await ui.sleep(700);
@@ -356,6 +360,48 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 		return true;
 	});
 	if (!done) throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
+}
+
+/**
+ * Chrome's own theme, Settings › Theme, as a person chooses it: on Android 9 Chrome leaves the system's dark mode
+ * out of the page (config/android.ts `noSystemDark`), and this is the way there to a dark page. Whether the page
+ * sees it is asked of the page afterwards (device.ts `apply`).
+ */
+export async function chromeTheme(ui: BrowserUi, dark: boolean): Promise<void> {
+	await menu(ui, '(?i)^(settings|impostazioni)$');
+	await step(ui, '(?i)^(theme|tema)$', 'in its settings');
+	await step(ui, dark ? '(?i)^(dark|scuro)$' : '(?i)^(light|chiaro)$', 'for its theme');
+	// The page's own view, not the bar: the settings have a toolbar of their own.
+	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
+		await ui.e.keyevent(BACK);
+		await ui.sleep(700);
+	}
+}
+
+/** The steps of Chrome's own zoom, in per cent (HostZoomMap.AVAILABLE_ZOOM_FACTORS of Chrome 138). */
+const CHROME_ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 133, 150, 175, 200, 250, 300];
+
+/** The step of Chrome's zoom nearest to how many times as large the text is wanted. */
+export const chromeZoomFor = (factor: number) =>
+	CHROME_ZOOMS.reduce((best, step) => (Math.abs(Math.log(step / 100 / factor)) < Math.abs(Math.log(best / 100 / factor)) ? step : best));
+
+/** Chrome's zoom of the site in front, set in its menu's Zoom bar a step at a time, as a person does. */
+export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> {
+	await menu(ui, '(?i)^zoom$');
+	const level = async () => {
+		const node = (await ui.tree()).find((n) => ownedBy(n, ui.pkg) && /:id\/page_zoom_current_zoom_level$/.test(n.id));
+		return node ? Number(/\d+/.exec(node.text)?.[0] ?? NaN) : NaN;
+	};
+	let now = await level();
+	for (let presses = 0; now !== percent && presses < CHROME_ZOOMS.length; presses++) {
+		if (Number.isNaN(now)) break;
+		if (!(await tapId(ui, now < percent ? /:id\/page_zoom_increase_zoom_button$/ : /:id\/page_zoom_decrease_zoom_button$/))) break;
+		now = await level();
+	}
+	const said = now === percent ? '' : await shown(ui, 'zoom');
+	await ui.e.keyevent(BACK);
+	await ui.sleep(700);
+	if (now !== percent) throw Error(`${ui.browser}'s zoom is at ${now}%, not ${percent}%${said}`);
 }
 
 /** The dark theme's switch in Android 10's display settings, by its name. */
@@ -423,6 +469,23 @@ async function barAt(ui: BrowserUi, pkg: string): Promise<'top' | 'bottom' | und
 	return barPosition(bar.bounds, (await display(ui.e)).height);
 }
 
+/** How long a browser just started may take to show its address bar, before its place is asked of its settings. */
+const BAR_SHOWS = 15_000;
+
+/**
+ * Where the bar is, waited for while the screen shows none: a browser just started has none yet. Undefined
+ * after `BAR_SHOWS`: scrolled away, or none at all.
+ */
+export async function barOnceShown(at: () => Promise<'top' | 'bottom' | undefined>, sleep: (ms: number) => Promise<void>, clock = () => Date.now()) {
+	const start = clock();
+	let now = await at();
+	while (now === undefined && clock() - start < BAR_SHOWS) {
+		await sleep(500);
+		now = await at();
+	}
+	return { at: now, ms: clock() - start };
+}
+
 /**
  * Moves the address bar or toolbar, through each browser's own setting, and checks where it ends
  * up: Chrome through its address bar's long-press menu (Chrome 135 on) or Settings › Address bar;
@@ -430,7 +493,11 @@ async function barAt(ui: BrowserUi, pkg: string): Promise<'top' | 'bottom' | und
  */
 export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | 'bottom' | 'compact'): Promise<void> {
 	if (where === 'compact') throw new Unsupported(`${ui.browser} has no compact bar`);
-	if ((await barAt(ui, app.package)) === where) return;
+	// Chrome 138 on Android 9 has its bar at the top and no setting for it: read before it showed, the bar was
+	// sought in the settings, twice, and the browser did not start (android-28-phone-chrome-3, probe run 53008234720).
+	const shows = await barOnceShown(() => barAt(ui, app.package), (ms) => ui.sleep(ms));
+	if (shows.ms > 3000) console.log(`${ui.browser}'s bar ${shows.at ? `showed at the ${shows.at}` : 'did not show'} after ${shows.ms} ms`);
+	if (shows.at === where) return;
 	const option = where === 'bottom' ? '(?i)^(bottom|show at bottom|at the bottom|in basso|bottom of screen)$' : '(?i)^(top|show at top|at the top|in alto|top of screen)$';
 	const settings = '(?i)^(settings|impostazioni)$';
 	const back = async (n: number) => {

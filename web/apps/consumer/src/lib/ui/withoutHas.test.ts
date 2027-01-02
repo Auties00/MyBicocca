@@ -33,10 +33,11 @@ const says = (component: string, selector: string, property: string) =>
 		.at(-1)?.[1]
 		.trim();
 
-it('the side navigation is never higher than the window, whatever Chrome says 100dvh is', () => {
-	expect(says('shell/NavSidebar.svelte', '.side', 'block-size')).toBe(
-		'min(100dvh, var(--fixed-height, 100dvh))'
-	);
+it('the side navigation is as high as the window, whatever Chrome and Firefox say 100dvh is', () => {
+	const height = (selector: string) => says('shell/NavSidebar.svelte', selector, 'block-size');
+	// Never higher in any; in Firefox on Android not lower either.
+	expect(height('.side')).toBe('min(100dvh, var(--fixed-height, 100dvh))');
+	expect(height('html[data-firefox-android] .side')).toBe('var(--fixed-height, 100dvh)');
 });
 
 it('a course’s side column ends in the window with a tablet browser’s bar out too', () => {
@@ -46,6 +47,20 @@ it('a course’s side column ends in the window with a tablet browser’s bar ou
 		'inset-block-start'
 	);
 	expect(start).toContain('var(--fixed-height, 100vh) - var(--side-h, 0px) - 16px');
+});
+
+it('a row of filters takes no finger drawn up or down: it goes to the page, or to the map’s sheet', () => {
+	const rows = [
+		['features/map/components/Directory.svelte', '.chips'],
+		['features/elearning/components/catalog/CatalogView.svelte', '.areas'],
+		['features/services/components/DeadlinesPage.svelte', '.filters'],
+		['features/calendar/components/CalendarChips.svelte', '.chips'],
+		['features/mensa/components/DishCourses.svelte', '.course-filter']
+	] as const;
+	for (const [component, row] of rows) expect(says(component, row, 'overflow-y')).toBe('hidden');
+	// The chips' own touch-action lets the browser pan, which would take the finger from the sheet.
+	const inSheet = '.sheet:not(.whole):not(.still) [data-level-head] .chips';
+	expect(says('features/map/components/MapSheet.svelte', inSheet, 'touch-action')).toBe('pan-x');
 });
 
 describe('in a browser without :has()', () => {
@@ -147,6 +162,13 @@ describe('in a browser without :has()', () => {
 	it('keeps a sheet without actions of its own clear of the home indicator', () => {
 		const end = says('ui/Overlay.svelte', '.footless .body', 'padding-block-end');
 		expect(end).toContain('--sheet-safe-bottom');
+	});
+
+	it('gives the browser nothing to scroll round the map’s raised sheet, which would then stand too high', () => {
+		const map = 'features/map/components/MapView.svelte';
+		expect(says(map, '.view.raised', 'overflow')).toBe('clip');
+		// Lowered, it is what a search in the page and a screen reader scroll (sheetScroll.ts).
+		expect(says(map, '.view', 'overflow')).toBe('hidden');
 	});
 
 	it('runs the map under the bars of a phone', () => {

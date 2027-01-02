@@ -321,6 +321,10 @@ class TestSite implements Site {
 		return this.#builds.demo.redeploy();
 	}
 
+	async move(build: Name) {
+		this.#ports[build] = await this.#listen(build);
+	}
+
 	close() {
 		this.#closing ??= (async () => {
 			this.probe?.close();
@@ -486,7 +490,7 @@ class TestSite implements Site {
 
 	/** Something was asked of another host: once per address, as the page and the browser both say it. */
 	#outside(address: string, page: string, by: string, agent?: string) {
-		// Chrome 91's own request for the icon of the app's page that left, from the suite's blank page: a note.
+		// An older Chromium's own request for the icon of the app's page that left, from the suite's blank page: a note.
 		const hosts = [new URL(this.url('prod', '')).host, new URL(this.url('demo', '')).host];
 		if (leftPageIcon({ address, page }, agent, hosts)) {
 			const note = `#${this.#generation} the browser asked the icon of the page that left, stopped by the blank page's policy: ${address} `;

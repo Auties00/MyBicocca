@@ -561,8 +561,8 @@
 	/* Phones: a full-screen search page. */
 	@media (width < 600px) {
 		.palette {
-			inset: var(--vv-top) 0 var(--vv-bottom);
-			inline-size: 100%;
+			inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
+			inline-size: calc(100% - var(--vv-left) - var(--vv-right));
 			max-inline-size: 100%;
 			block-size: auto;
 			max-block-size: var(--vv-height, 100dvh);
@@ -1125,7 +1125,7 @@
 	}
 
 	/* Touch: no keyboard to hint at, and the close control is an icon. */
-	@media (width < 600px), (pointer: coarse) {
+	@media (width < 600px) {
 		.hints,
 		.shortcut,
 		.esc-key {
@@ -1135,6 +1135,16 @@
 		.esc :global(.esc-icon) {
 			display: block;
 		}
+	}
+
+	:global(:where(html[data-pointer='coarse'])) .hints,
+	:global(:where(html[data-pointer='coarse'])) .shortcut,
+	:global(:where(html[data-pointer='coarse'])) .esc-key {
+		display: none;
+	}
+
+	:global(:where(html[data-pointer='coarse'])) .esc :global(.esc-icon) {
+		display: block;
 	}
 
 	/* Nothing is cut short: a row grows. */

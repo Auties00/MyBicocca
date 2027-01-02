@@ -163,10 +163,8 @@
 			background-color var(--dur-fast) var(--ease-out);
 	}
 
-	@media (pointer: fine) {
-		.chip {
-			padding-inline: 12px;
-		}
+	:global(:where(html[data-pointer='fine'])) .chip {
+		padding-inline: 12px;
 	}
 
 	@media (width >= 600px) {

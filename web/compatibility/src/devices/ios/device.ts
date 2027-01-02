@@ -42,7 +42,7 @@ import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl, wdaPort } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, wdaPort } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
 import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
@@ -87,7 +87,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+import { BLUR, DOC, FIELD_COVER, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { SheetKeys } from './sheetKeys.ts';
 import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
@@ -99,6 +99,7 @@ import {
 	answersWithin,
 	describeScreen,
 	isTablet,
+	keepsKeyboardMark,
 	parseVersion,
 	safariStarts,
 	startUntilListed,
@@ -147,6 +148,8 @@ class KeysStayed extends Error {
  * slowest answer in CI run 52878852159 took 34 s; the ones that hung took 540, 732 and 818 s, up to the scenario's end.
  */
 export const SCRIPT_LIMIT = 120_000;
+/** How long a tab the page opened is left alone after a press in it, which may close it (`press`). */
+const TAB_CLOSES_MS = 1500;
 
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
@@ -239,6 +242,8 @@ export class Core {
 	pageTimeZone?: string;
 	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
 	hostZone?: string;
+	/** Whether a keyboard was seen since the browser was started (`openUnmarked`). */
+	keyboardSeen = false;
 	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
 	keyboardEvidence = 0;
 	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
@@ -251,6 +256,12 @@ export class Core {
 	readonly firstTap: FirstTapArm;
 	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
 	lostFingers = 0;
+	/**
+	 * How often Safari was started afresh for a keyboard (`openWithoutMark`). The simulator loses a lift more often in
+	 * the scenarios after one: 11 in some 50 on iPhones with iOS 26.0, an empty tap first or not (1 Jan 2027). So each
+	 * allows one more press made again; the simulator's own log has to say so of every one all the same.
+	 */
+	afresh = 0;
 	/** How many presses were made again because Safari gave no click after the mouse's events (`lostClick`), for the whole job. */
 	lostClicks = 0;
 	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
@@ -395,6 +406,7 @@ export class IosDevice implements Device {
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
 	readonly ownErrors: Device['ownErrors'];
+	readonly openUnmarked: Device['openUnmarked'];
 	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
 	private readonly acted: string[] = [];
 	private calls = 0;
@@ -441,8 +453,12 @@ export class IosDevice implements Device {
 		this.keyboard = {
 			shown: () => this.guard('keyboard', () => this.keyboardShown()),
 			hide: () => this.guard('keyboard', () => this.hideKeyboard()),
-			raise: isTablet(core.target) ? () => this.guard('keyboard', () => this.raiseKeys()) : undefined
+			...(isTablet(core.target) && {
+				raise: () => this.guard('keyboard', () => this.raiseKeys()),
+				minimized: () => this.guard('keyboard', () => this.keyboardMinimized())
+			})
 		};
+		if (keepsKeyboardMark(core.target)) this.openUnmarked = (url) => this.guard('open unmarked', () => this.openWithoutMark(url));
 		if (core.target.family === 'phone') this.leaveVideo = () => this.guard('leave the video', () => ui.leaveVideo(this.native));
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
 		this.bars = {
@@ -501,23 +517,22 @@ export class IosDevice implements Device {
 				}
 			});
 		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
-		if (keepsConsole(core.target))
-			this.ownErrors = (errors) =>
-				this.guard('ownErrors', async () => {
-					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
-					const entries = await logs.getLogs('safariConsole');
-					const lines = ownLines(entries, major);
-					const names = takeOwn(errors, lines);
-					if (!names.every(Boolean)) {
-						await delay(1000);
-						const later = await logs.getLogs('safariConsole');
-						entries.push(...later);
-						lines.push(...ownLines(later, major));
-						// Only those still without a name: a line already taken is gone from the list.
-						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
-					}
-					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
-				});
+		this.ownErrors = (errors) =>
+			this.guard('ownErrors', async () => {
+				const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+				const entries = await logs.getLogs('safariConsole');
+				const lines = ownLines(entries, major);
+				const names = takeOwn(errors, lines);
+				if (!names.every(Boolean)) {
+					await delay(1000);
+					const later = await logs.getLogs('safariConsole');
+					entries.push(...later);
+					lines.push(...ownLines(later, major));
+					// Only those still without a name: a line already taken is gone from the list.
+					errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
+				}
+				return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
+			});
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}
 
@@ -783,14 +798,18 @@ export class IosDevice implements Device {
 
 	/** A script that has no answer in `SCRIPT_LIMIT` is not run again: the driver, which takes one command at a time, still waits for it. */
 	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
+		return this.scriptWithin(SCRIPT_LIMIT, source, rerun, ...args);
+	}
+
+	private scriptWithin<T>(limit: number, source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
 		const run = this.through ? inOpened(source) : source;
 		// The page's own functions are called by an id and their name.
 		const what = typeof args[1] === 'string' ? `"${args[1]}"` : 'a script';
 		return this.inWeb(
 			() =>
-				within(() => this.driver.execute(run, ...args) as Promise<T>, SCRIPT_LIMIT, what).catch((error: unknown) => {
+				within(() => this.driver.execute(run, ...args) as Promise<T>, limit, what).catch((error: unknown) => {
 					if (!(error instanceof Timeout)) throw error;
-					throw new DeviceDied(`The page gave no answer to ${what} in ${SCRIPT_LIMIT / 1000} s: the page, its browser or the web inspector stands still`, { cause: error });
+					throw new DeviceDied(`The page gave no answer to ${what} in ${limit / 1000} s: the page, its browser or the web inspector stands still`, { cause: error });
 				}),
 			rerun
 		);
@@ -858,11 +877,12 @@ export class IosDevice implements Device {
 				const id = `c${++this.calls}`;
 				let answer: Answer;
 				try {
-					answer = await this.script<Answer>(START, !!options.again, id, name, args);
+					// One the caller gives longer than any script has may take that long.
+					answer = await this.scriptWithin<Answer>(Math.max(SCRIPT_LIMIT, timeout), START, !!options.again, id, name, args);
 					while (answer.pending) {
 						if (Date.now() > end) throw late();
 						await delay(100);
-						answer = await this.script<Answer>(POLL, true, id);
+						answer = await this.scriptWithin<Answer>(Math.max(SCRIPT_LIMIT, timeout), POLL, true, id);
 					}
 				} catch (error) {
 					// A navigation can take the script's document away mid-command: asked again only when allowed.
@@ -938,13 +958,22 @@ return true;`,
 		try {
 			// A busy simulator refuses a picture now and then.
 			const asked = Date.now();
-			await retry(3, 1500, () => {
+			const taken = await retry(3, 1500, () => {
 				this.token.check('screenshot');
 				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
-			});
+			}).then(
+				() => undefined,
+				async (error: unknown) => {
+					// simctl alone stood still for 3 minutes on iPads with iPadOS 26.5, in three jobs of CI run 53017330283:
+					// the driver is asked for the picture then.
+					if (!/timed out/.test(messageOf(error))) throw error;
+					console.log(`simctl gave no picture of the simulator in ${Math.round((Date.now() - asked) / 1000)} s: the driver was asked for it`);
+					return Buffer.from(await this.driver.takeScreenshot(), 'base64');
+				}
+			);
 			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
 			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
-			const png = await orient(await readFile(file), core.state.orientation === 'landscape');
+			const png = await orient(taken ?? (await readFile(file)), core.state.orientation === 'landscape');
 			return { png, size: pngSize(png), scale: await this.pixelScale() };
 		} finally {
 			await rm(file, { force: true });
@@ -1265,6 +1294,11 @@ return true;`,
 				const armed = await armClick(this);
 				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
+				// A tab the page opened may close by the press (the university's sign-in window, done or given up). Asked in
+				// that very moment, Appium waited for the closed page's answer for good, and every command after it too
+				// (Firefox on iOS 26.5 and the in-app sheet on 15.5, CI run 53017330283): nothing at all is asked for a
+				// while. One that closes later than that can still meet it.
+				if (this.tab !== undefined) await delay(TAB_CLOSES_MS);
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
 				let note: string | ClickedElsewhere | null | undefined;
@@ -1299,7 +1333,7 @@ return true;`,
 						this.acted.push(line);
 						continue;
 					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
-						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
+						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST + this.core.afresh} in this job)`;
 						console.log(line);
 						this.acted.push(line);
 						continue;
@@ -1487,8 +1521,30 @@ return true;`,
 		return (await this.driverSeesKeys()) || this.pageHasKeys();
 	}
 
+	/**
+	 * Whether the iPad's keyboard is minimized to its shortcut bar over the page's foot, a field in use: 69 of 777 px
+	 * on iPadOS 18.6, where the page was then moved up in its window and what is fixed with it (CI run 52878852159).
+	 */
+	private async keyboardMinimized(): Promise<boolean> {
+		if (await this.keyboardShown()) return false;
+		const { typing, missing } = await this.script<{ typing: boolean; missing: number }>(FIELD_COVER, true);
+		return typing && missing > 4;
+	}
+
+	/** `open`, in Safari started anew where a keyboard was seen in it (`keepsKeyboardMark`). An installed app has its own. */
+	private async openWithoutMark(url: string) {
+		if (!this.core.keyboardSeen || this.app !== this.core.bundle) return this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
+		const line = 'Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves part of its window missing until it ends';
+		console.log(line);
+		this.acted.push(line);
+		await this.reopenNow(url);
+		this.core.afresh++;
+	}
+
 	private async driverSeesKeys(): Promise<boolean> {
 		const seen = await this.driver.isKeyboardShown();
+		// Here, not in `keyboardShown`: a fill waits for the keys by this alone (`keysUp`).
+		if (seen) this.core.keyboardSeen = true;
 		if (seen) this.core.sheetKeys?.driverSees();
 		return seen;
 	}
@@ -1673,7 +1729,13 @@ return true;`,
 	}
 
 	async hideKeyboard() {
-		if (!(await this.keyboardShown())) return;
+		if (!(await this.keyboardShown())) {
+			if (!isTablet(this.core.target) || !(await this.keyboardMinimized())) return;
+			await this.script(BLUR, false);
+			// Its bar slides out: what still covers the page then is for the page's own checks to tell.
+			for (const end = Date.now() + BAR_MENU; Date.now() < end && (await this.script<{ missing: number }>(FIELD_COVER, true)).missing > 4; ) await delay(200);
+			return;
+		}
 		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
 		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
 		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
@@ -1865,7 +1927,8 @@ return true;`,
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.keysAway();
 			await closeTabs(this);
-			await this.open(core.blank);
+			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
+			else await this.open(core.blank);
 			// Without it presses start from an estimate; the markers still decide.
 			await this.calibrate().catch((error: Error) => {
 				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
@@ -1941,6 +2004,7 @@ return true;`,
 			console.log(`Restart: ${took.join(', ')}`);
 			core.installed = undefined;
 			core.scale = undefined;
+			core.keyboardSeen = false;
 			await reboot(core.sim.udid, core.configured, this.token);
 			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
@@ -1975,7 +2039,7 @@ return true;`,
 	 * lift or a click after all, asked last.
 	 */
 	private async fingerLost(armed: string | null, tapped: number): Promise<boolean> {
-		if (this.core.lostFingers >= MOST_LOST) return false;
+		if (this.core.lostFingers >= MOST_LOST + this.core.afresh) return false;
 		const until = Date.now();
 		const log = await this.core.touchLog(tapped).catch((error: unknown) => {
 			console.log(`The simulator's touch log could not be read: ${messageOf(error)}`);
@@ -2027,6 +2091,7 @@ return true;`,
 			core.context = undefined;
 			core.expected = url;
 			core.mappings.clear();
+			core.keyboardSeen = false;
 		};
 		if (core.target.browser === 'safari') {
 			const starts = await startUntilListed(

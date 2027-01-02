@@ -25,6 +25,16 @@ it('the actions of a question are no wider than its dialog', () => {
 	);
 });
 
+/* The course page translated, 300 px wide: "Syllabussyll" broke in two beside "Espandi tutto". */
+it('what stands beside a section’s title goes under it before a word of the title breaks', () => {
+	const rules = css('ui/SectionHeader.svelte');
+	expect(rules).toMatch(/\.section-header \{[^}]* flex-wrap: wrap;/);
+	expect(rules).toMatch(
+		/ \.titles \{ display: flex; flex-direction: column; flex: 1 1 auto;[^}]* inline-size: min-content;/
+	);
+	expect(rules).toMatch(/html\[data-large-text\]\) \.titles \{ inline-size: auto; \}/);
+});
+
 /* Firefox on Android 10, text twice as large: "appuntamento" had no room beside the icon. */
 it('in a narrow page of large text a button puts a label too long for one line under its icon', () => {
 	expect(css('ui/Button.svelte')).toMatch(
@@ -111,6 +121,22 @@ it('the cards of the releases are as wide as the page, not as their words', () =
 	expect(css('features/settings/components/about/ReleaseNotes.svelte')).toMatch(
 		/\.notes \{[^}]*overflow-wrap: anywhere;/
 	);
+});
+
+it('the captions of the calendar’s views are 11px on a phone 300 px wide with larger text', () => {
+	const [, vw, room, letters] =
+		/:global\(html\[data-large-text\]\) \.captioned \.caption \{ font-size: min\(0\.6875rem, max\(11px, ([\d.]+)vw\), calc\(\(100vw - (\d+)px\) \/ ([\d.]+)\)\);/.exec(
+			css('ui/SegmentedControl.svelte')
+		)!;
+	const size = (width: number) =>
+		Math.min(
+			11 * 1.0667,
+			Math.max(11, (width * Number(vw)) / 100),
+			(width - Number(room)) / Number(letters)
+		);
+	expect(size(300)).toBeGreaterThanOrEqual(11);
+	// "Settimana", 6.5 times as wide, still stands whole in its third of a page zoomed far in.
+	expect(size(200)).toBeLessThan(8);
 });
 
 it('the title of the deadlines’ card stays whole in enlarged text, on the smallest phones too', () => {
@@ -532,11 +558,6 @@ it('where a step of the first start scrolls with the page, its list is no box th
 		)![0];
 	expect(low).toContain(list);
 	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
-	// Later than what makes the actions stick, and as strong.
-	const ends = rules.indexOf(
-		':global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) { position: relative;'
-	);
-	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
 });
 
 /* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */

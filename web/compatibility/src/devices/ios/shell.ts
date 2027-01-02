@@ -94,13 +94,13 @@ export const xcrun = (args: string[], options?: RunOptions) => run('xcrun', args
 /** Errors a wait or a retry never waits through: the lease was abandoned, or the browser died. */
 const final = (error: unknown) => error instanceof Abandoned || error instanceof DeviceDied;
 
-/** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. */
-export async function retry<T>(times: number, pause: number, work: () => Promise<T>): Promise<T> {
+/** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. Never what `stands`. */
+export async function retry<T>(times: number, pause: number, work: () => Promise<T>, stands: (error: unknown) => boolean = () => false): Promise<T> {
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await work();
 		} catch (error) {
-			if (attempt >= times || final(error)) throw error;
+			if (attempt >= times || final(error) || stands(error)) throw error;
 			await delay(pause);
 		}
 	}
@@ -130,9 +130,12 @@ export async function until(what: string, timeout: number, check: () => Promise<
 	}
 }
 
+/** How long a command of simctl may take: node-simctl ends it then, and `firstStart` takes that end for no answer. */
+const SIMCTL_MS = 120_000;
+
 /** node-simctl for one simulator. */
 export function simctl(udid: string | null = null) {
-	return new Simctl({ udid, execTimeout: 120000, logErrors: true });
+	return new Simctl({ udid, execTimeout: SIMCTL_MS, logErrors: true });
 }
 
 /** What node-simctl says of a command it gave up on. Not those that start an app: they wait for the app too. */
@@ -144,6 +147,25 @@ export async function answered<T>(what: string, ms: number, ask: () => Promise<T
 	return ask().catch((error: unknown) => {
 		throw Date.now() - started < ms ? error : new NoAnswer(`${what} (${messageOf(error)})`, ms);
 	});
+}
+
+/**
+ * Safari's first start after a boot. Refused, which CoreSimulator does for a moment, it is asked for again, ten times in
+ * all; without an answer only up to `silent` times (versions.ts `silentStarts`). Each start without one is said, and how
+ * long the start took in all.
+ */
+export async function firstStart(launch: () => Promise<unknown>, silent: number, ms = SIMCTL_MS, pause = 1000): Promise<void> {
+	const begun = Date.now();
+	let unanswered = 0;
+	await retry(10, pause, () =>
+		answered("Safari's first start", ms, launch).catch((error: unknown) => {
+			if (error instanceof NoAnswer) console.log(`Safari's first start gave no answer in ${ms / 1000} s (${++unanswered} of at most ${silent})`);
+			throw error;
+		}),
+		() => unanswered >= silent
+	);
+	const took = Math.round((Date.now() - begun) / 1000);
+	console.log(`Safari first started in ${took} s${unanswered ? `, after ${unanswered} without an answer` : ''}`);
 }
 
 /**

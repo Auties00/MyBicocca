@@ -476,16 +476,17 @@
 	/*
 	 * Pinned to what the screen shows: with the keyboard up, iOS scrolls the page to the focused field
 	 * while this takes the visible height, and left at the page's top it was scrolled out of sight
-	 * (iOS 15.5 turned: the sign-in gone, a caret over an empty page).
+	 * (iOS 15.5 turned: the sign-in gone, a caret over an empty page). Firefox on an unfolded foldable
+	 * leaves part of the width out of sight after typing: the university's page is laid out for the rest.
 	 */
 	.remote-browser {
 		position: fixed;
-		inset-inline: 0;
+		inset-inline: var(--vv-left) var(--vv-right);
 		inset-block-start: var(--vv-top, 0px);
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
-		inline-size: 100%;
+		inline-size: calc(100% - var(--vv-left) - var(--vv-right));
 		padding: 0 var(--safe-right) var(--sheet-safe-bottom) var(--safe-left);
 		background: #fff;
 		color-scheme: light;

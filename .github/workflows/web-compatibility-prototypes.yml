@@ -5,13 +5,6 @@ name: Web Compatibility Prototypes
 
 on:
   workflow_call:
-    inputs:
-      appium:
-        type: string
-        required: true
-      uiautomator2:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -53,8 +46,6 @@ jobs:
       - uses: ./.github/actions/android-host
         with:
           system-image: system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64
-          appium: ${{ inputs.appium }}
-          uiautomator2: ${{ inputs.uiautomator2 }}
           test-app: ${{ startsWith(matrix.name, 'webview') || startsWith(matrix.name, 'customtabs') }}
       - name: Run the prototype on its emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0

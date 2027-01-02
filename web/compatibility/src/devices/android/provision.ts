@@ -15,15 +15,16 @@
 // - the system in Italian, as our students have it (SYSTEM_LOCALE).
 import { execFile } from 'node:child_process';
 import { access, mkdtemp, readdir } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { madeUpCamera } from '../../config/camera.ts';
+import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
 import {
-	TEST_APP,
+	toStop,
 	WEBVIEW_PACKAGE,
 	appOf,
 	chromiumFlags,
@@ -37,6 +38,7 @@ import {
 } from './browsers.ts';
 import { fetchPin } from './download.ts';
 import { messageOf } from '../../errors.ts';
+import { APPIUM_HOME } from '../../setup/appium.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 import { pinsFor, type Pin } from './pins.ts';
 import { applyPolicies } from './policies.ts';
@@ -60,7 +62,12 @@ const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'global',
 	// the crash or neither did it is not known (android-28-phone-firefox-1, first wave). No run shows the hint
 	// since, as a person's first full-screen video does. The turn scenarios say so in the report (turning.ts
 	// `answerFullScreenHint`).
-	['secure', 'immersive_mode_confirmations', 'confirmed']
+	['secure', 'immersive_mode_confirmations', 'confirmed'],
+	// Android's notifications wait in the status bar, and none drops down over the browser's bar for some seconds:
+	// Android 9's Chrome asks for newer Google Play services on every start ("Aggiorna Google Play Services"), at
+	// twice the text over the whole of its bar. The tap meant for its menu landed on that, the browser did not
+	// start, and 286 scenarios were not run (android-28-phone-chrome-3, CI run 52878852159).
+	['global', 'heads_up_notifications_enabled', '0']
 ];
 
 /** Tablets and foldables can show apps in free windows; set before any window opens. */
@@ -103,12 +110,11 @@ export async function applyDeviceSettings(emulator: Emulator, target: AndroidTar
  */
 export const SYSTEM_LOCALE = { language: 'it', country: 'IT' } as const;
 
-/** Appium Settings, which UiAutomator2 installs: its APK where `appium driver install` put it. */
+/** Appium Settings, which UiAutomator2 installs: its APK in or beside the driver. */
 async function settingsApk(): Promise<string> {
-	const home = process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 	const tried = [
-		join(home, 'node_modules', 'appium-uiautomator2-driver', 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk'),
-		join(home, 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk')
+		join(APPIUM_HOME, 'node_modules', 'appium-uiautomator2-driver', 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk'),
+		join(APPIUM_HOME, 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk')
 	];
 	for (const file of tried) if (await access(file).then(() => true, () => false)) return file;
 	throw Error(`No Appium Settings APK to set the system's language with: looked at ${tried.join(', ')}`);
@@ -398,9 +404,9 @@ async function preset(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string, fil
 }
 
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
-async function writeFlags(emulator: Emulator, app: BrowserApp, camera: boolean) {
-	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera)));
-	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name, camera)));
+async function writeFlags(emulator: Emulator, app: BrowserApp, target: AndroidTarget, camera: boolean) {
+	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera, firefoxOnGpu(target))));
+	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name, camera, softwarePaint(target))));
 	else return;
 	await emulator.sh(['am', 'set-debug-app', '--persistent', app.package]);
 }
@@ -459,7 +465,7 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 		await emulator.sh(['pm', 'grant', app.package, 'android.permission.CAMERA']).catch((e: Error) =>
 			console.log(`::warning title=Popups::${app.package} was not granted the camera: ${e.message}`)
 		);
-	await writeFlags(emulator, app, camera);
+	await writeFlags(emulator, app, target, camera);
 	if (app.name === 'chrome') {
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);
@@ -470,6 +476,5 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 	}
 	// geckodriver writes the same prefs into its own config file when it starts Firefox.
 	if (app.name === 'firefox' && driving(target) === 'geckodriver') log('Firefox will be started by geckodriver');
-	await emulator.sh(['am', 'force-stop', app.package]);
-	if (target.browser === 'customtabs') await emulator.sh(['am', 'force-stop', TEST_APP.package]);
+	for (const pkg of toStop(target, app.package)) await emulator.sh(['am', 'force-stop', pkg]);
 }

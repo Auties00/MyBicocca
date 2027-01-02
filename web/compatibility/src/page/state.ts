@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { describe, documents, frames, popped, POPOVERS, reveal, topLayer, viewport, visibleOffset, within, type Control } from './dom.ts';
+import { describe, documents, frames, pause, popped, POPOVERS, reveal, topLayer, viewport, visibleOffset, within, type Control } from './dom.ts';
 import { THEME_KEY } from './options.ts';
 
 /**
@@ -13,6 +13,8 @@ export function pending(player = true): true | string {
 		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
 	if (!heading) return 'no heading yet: ' + soFar();
 	if (document.querySelector('.sk')) return 'still loading';
+	// The app's own words for a storage that takes long (its ErrorState.svelte): the page follows, or the error.
+	if (document.querySelector('[data-still-reading]')) return 'the saved data is still being read';
 	// A lesson player (Player.svelte) has settled once its bar or its failure notice is there: before
 	// that, axe and the layout checks would pass the page without the bar. `player` false: the caller
 	// waits for the player's controls itself, under its own limit.
@@ -114,6 +116,34 @@ export function closeSheet(): void {
 	document.querySelector<HTMLElement>('.sheet button.handle')?.click();
 }
 
+/**
+ * Whether the sheet over the map is raised to the top and has got there: on its way up its list's end is still
+ * below the window. A scroll of the box round it counts against it: Chrome kept one that showed a row of the
+ * lowered sheet, and the sheet seemed to stand at the top at once.
+ */
+export function sheetRaised(): boolean {
+	const sheet = document.querySelector('.sheet button.handle[aria-expanded="true"]')?.closest('.sheet');
+	const box = sheet?.parentElement;
+	return !!box && sheet!.getBoundingClientRect().bottom + box.scrollTop <= box.getBoundingClientRect().bottom + 1;
+}
+
+/**
+ * Draws the map's sheet down by its handle to its lowest place, as a finger does that rests before it lets go: a
+ * flick lowers it by one place only. The click it ends in counts for nothing.
+ */
+export async function lowerSheet(): Promise<void> {
+	const handle = document.querySelector<HTMLElement>('.sheet button.handle')!;
+	const { left, top } = handle.getBoundingClientRect();
+	const at = (type: string, clientY: number) =>
+		handle.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: left + 1, clientY }));
+	at('pointerdown', top);
+	at('pointermove', top + 2 * innerHeight);
+	await pause(60);
+	at('pointermove', top + 2 * innerHeight);
+	at('pointerup', top + 2 * innerHeight);
+	handle.click();
+}
+
 /** What a field holds, a text editor's words included; null when there is no such field. */
 export function written(css: string): string | null {
 	let field: Control | null = null;
@@ -143,6 +173,12 @@ export const focused = (css: string) =>
 	!!document.querySelector(css)?.contains(document.activeElement);
 
 export const exists = (css: string) => !!document.querySelector(css);
+
+/** What an element says to a person: its name, else its text; null where there is none. */
+export const saying = (css: string): string | null => {
+	const e = document.querySelector(css);
+	return e && (e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim();
+};
 
 /** What the browser says of full screen for a page; null: nothing (an iPhone, which enlarges the video itself). */
 export const fullScreen = (): boolean | null => (document as { fullscreenEnabled?: boolean }).fullscreenEnabled ?? null;
@@ -216,7 +252,9 @@ function zoomedPart(): { left: number; top: number; width: number; height: numbe
  * selector to seek it by; null when there is none. Of several, the one in sight, as a person picks:
  * in a low window a dialog's title and close button scroll with its form, and the dialog opens
  * scrolled to its first field, the close button half out of sight above it and Cancel in plain view
- * (Firefox on a phone on its side, CI's landscape configurations), or Firefox zoomed to that field.
+ * (Firefox on a phone on its side, CI's landscape configurations), or Firefox zoomed to that field. Not Cancel
+ * where the dialog can go back: there it leads to the page before in the same sheet, which stays open (importing a
+ * calendar, the window 209 px high, CI run 52878852159).
  */
 export function closer(): string | null {
 	document.querySelector('[data-ci-closer]')?.removeAttribute('data-ci-closer');
@@ -225,7 +263,11 @@ export function closer(): string | null {
 	const buttons = [...top.element.querySelectorAll('button')].filter((e) =>
 		/^(chiudi|annulla|close|cancel)/i.test((e.getAttribute('aria-label') ?? e.textContent ?? '').trim())
 	);
-	const button = buttons.find(whole) ?? buttons[0];
+	const named = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim();
+	const goesBack = [...top.element.querySelectorAll('button')].some((e) => /^(indietro|back)$/i.test(named(e)));
+	const closing = goesBack ? buttons.filter((e) => /^(chiudi|close)/i.test(named(e))) : [];
+	const from = closing.length ? closing : buttons;
+	const button = from.find(whole) ?? from[0];
 	if (!button) return null;
 	button.setAttribute('data-ci-closer', '');
 	return '[data-ci-closer]';
@@ -461,7 +503,9 @@ function partTop(dialog: Element | null, seen: VisualViewport): number {
  * everything is scrolled: equal before and after turning when the dialog came back as it was. Where
  * Firefox enlarged the page and shows only a part of it, the places are those within that part, and the
  * third entry says so: Firefox moves the part as it likes, the dialog follows it (`--visible-left`,
- * `--visible-top`), and on the screen it stands where it stood.
+ * `--visible-top`), and on the screen it stands where it stood. In Firefox before 125 the app lets title and
+ * form go on scrolling together, once they had to, until the dialog closes (its Dialog.svelte's
+ * `keepsPictures`): that alone is no change there, and that it stays so is its own test's to hold.
  */
 export function dialogPlaces(): string {
 	const dialog = document.querySelector('dialog[open]');
@@ -469,7 +513,9 @@ export function dialogPlaces(): string {
 	const enlarged =
 		'mozInnerScreenX' in window && !!seen && seen.width < document.documentElement.clientWidth - 1;
 	const from = enlarged ? { x: seen.offsetLeft, y: partTop(dialog, seen) } : { x: 0, y: 0 };
-	const style = dialog?.getAttribute('style') ?? null;
+	// A style set and taken back leaves the attribute there, empty.
+	const style = dialog?.getAttribute('style') || null;
+	const goesOn = CSS.supports('-moz-appearance', 'none') && !CSS.supports('content-visibility', 'auto');
 	const parts = [
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
 	].map((e) => {
@@ -479,7 +525,7 @@ export function dialogPlaces(): string {
 	const state = [
 		enlarged && style ? style.replace(/--visible-(left|top): [^;]*;\s*/g, '') : style,
 		dialog?.hasAttribute('data-compact') ?? false,
-		dialog?.hasAttribute('data-head-scrolls') ?? false,
+		goesOn ? 'either' : (dialog?.hasAttribute('data-head-scrolls') ?? false),
 		dialog?.hasAttribute('data-tiny') ?? false,
 		scrollX,
 		scrollY,

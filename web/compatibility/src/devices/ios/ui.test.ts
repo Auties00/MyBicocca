@@ -99,6 +99,30 @@ test("a turned iPad's sidebar is scrolled in itself, not in the page beside it",
 	assert.equal(app.pressed[0], 'Multitasking & Gestures');
 });
 
+test('the list of Settings in a small window is scrolled inside it, and by less than it shows', { timeout: 60_000 }, async () => {
+	const app = settingsApp(['General']);
+	const flicks: { fromX: number; fromY: number; toY: number }[] = [];
+	const { findElements, getElementRect } = app.ui.browser;
+	const id = (name: string) => [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': name }];
+	Object.assign(app.ui.browser, {
+		execute: async (name: string, args: { fromX: number; fromY: number; toY: number }) => void (name === 'mobile: dragFromToWithVelocity' && flicks.push(args)),
+		getElementRect: async (of: string) => (of === 'window' ? { x: 20, y: 285, width: 780, height: 610 } : (getElementRect as unknown as (of: string) => Promise<unknown>)(of)),
+		findElements: async (using: string, predicate: string) =>
+			predicate.includes('XCUIElementTypeWindow')
+				? id('window')
+				: predicate.startsWith('label == "Multitasking & Gestures"')
+					? (flicks.length > 1 ? id('Multitasking & Gestures') : [])
+					: (findElements as unknown as (using: string, predicate: string) => Promise<unknown>)(using, predicate)
+	});
+	await settings(app.ui, 'Multitasking & Gestures', ['Windowed Apps'], true);
+	assert.deepEqual(app.typed, []);
+	assert.equal(flicks.length, 2);
+	for (const { fromX, fromY, toY } of flicks) {
+		assert.ok(fromX > 20 && fromX < 340 && fromY < 895 && toY > 285, JSON.stringify(flicks));
+		assert.ok(fromY - toY < 610 / 2);
+	}
+});
+
 test('Settings from its own list: the page as a row there, then the option by its 26.5 name, never the search', { timeout: 60_000 }, async () => {
 	const app = settingsApp(['General', 'Multitasking & Gestures']);
 	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);

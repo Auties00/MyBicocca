@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
@@ -67,6 +68,18 @@
 	const TINY = 140;
 	/** Narrower than this, words and actions need the room of the margins: as the styles say of a page. */
 	const NARROW = 260;
+
+	/**
+	 * Firefox before 125, told by what it does not know. 115 on Android could keep an old picture of what
+	 * had scrolled above the keyboard: the PIN's dialog then showed its field twice and no title, until
+	 * something else was drawn there. It takes two things to end that, and neither does alone: title and
+	 * form go on scrolling together until the dialog closes (with room for all it looks the same), and
+	 * what scrolls has a layer of its own (in the styles).
+	 */
+	const keepsPictures = () =>
+		typeof CSS !== 'undefined' &&
+		CSS.supports('-moz-appearance', 'none') &&
+		!CSS.supports('content-visibility', 'auto');
 
 	/*
 	 * Where the dialog sits follows the visible area through `viewport.ts` (`--vv-top`, `--vv-bottom`,
@@ -145,6 +158,7 @@
 		/** The zoom is the user's own: a turn leaves it so. */
 		let left = false;
 		let size = '';
+		const together = keepsPictures();
 		const update = () => {
 			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
 			// following. The message that covers both holds the focus in it, at a zoom not the field's.
@@ -189,7 +203,10 @@
 			size = now;
 			const scrolls = dialog.toggleAttribute(
 				'data-head-scrolls',
-				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
+				compact ||
+					kept ||
+					(together && dialog.hasAttribute('data-head-scrolls')) ||
+					headingFills(height, heading?.offsetHeight ?? 0, actions)
 			);
 			// Once, for the reason above.
 			if (had && !scrolls) turning = 0;
@@ -210,7 +227,7 @@
 		update();
 		const stopFollowing = onViewportChange(update);
 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
-		viewport.addEventListener('resize', update);
+		const offResize = on(viewport, 'resize', update);
 		let held = false;
 		$effect(() => {
 			if (phoneTurned.holding) {
@@ -245,7 +262,7 @@
 		dialog.addEventListener('focusin', focused);
 		return () => {
 			stopFollowing();
-			viewport.removeEventListener('resize', update);
+			offResize();
 			resized.disconnect();
 			page.disconnect();
 			parts.disconnect();
@@ -587,5 +604,18 @@
 
 	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
 		padding-inline: 12px;
+	}
+
+	/* Firefox before 125 could keep an old picture of what scrolls: `keepsPictures`. */
+	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
+		.body,
+		.dialog:global([data-head-scrolls]) .content {
+			will-change: transform;
+		}
+
+		/* Its line stays above that layer. */
+		.foot {
+			position: relative;
+		}
 	}
 </style>
