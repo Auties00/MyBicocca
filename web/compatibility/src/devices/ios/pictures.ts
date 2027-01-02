@@ -62,6 +62,9 @@ export function pagePlace(d: View) {
 			if (waited) ({ frame, bars } = await d.screenPoints());
 			d.stayedBlank = waited === BLANK_LOOKS && (await blank(frame)) ? shown : undefined;
 		}
+		// The last picture before the marks is the one judged. The bars took a second to read: a picture of the app's
+		// placeholders, whose text came by itself in that second, was blamed on the marks (iOS 26.0, CI run 53185750960).
+		frame = await d.frame();
 		const at = await d.call('placeMarks', []);
 		let found: ReturnType<typeof marksPlace>;
 		try {

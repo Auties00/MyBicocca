@@ -27,12 +27,19 @@ test('a page that draws itself late is waited for before the marks, and passes w
 	assert.equal((await drawnPicture('p', () => viewportLook(atOnce, false))).note, undefined);
 });
 
-test('a page drawn only once the marks were drawn over it stays red', async () => {
-	const d = device(0, (_, marked) => marked);
-	await assert.rejects(
-		drawnPicture('p', () => viewportLook(d, false)),
-		/none of the page's text until the placing marks were drawn over it/
-	);
+test('a page drawn only once the marks were drawn over it stays red, blank before or with its placeholders', async () => {
+	for (const placeholders of [false, true]) {
+		const d = device(0, (_, marked) => marked, [], true, placeholders);
+		await assert.rejects(
+			drawnPicture('p', () => viewportLook(d, false)),
+			/none of the page's text until the placing marks were drawn over it/
+		);
+	}
+});
+
+test('placeholders whose text comes by itself before the marks are no fault: the last picture before the marks is judged', async () => {
+	const d = device(0, (pictures) => pictures > 1, [], true, true);
+	await drawnPicture('p', () => viewportLook(d, false));
 });
 
 test('a screen one colour through a whole wait is waited for once: its later looks go on at once, and stay red', async () => {
@@ -41,7 +48,7 @@ test('a screen one colour through a whole wait is waited for once: its later loo
 	const d = device(0, () => false, placed);
 	await assert.rejects(drawnPicture('p', () => viewportLook(d, false)), /the browser drew no text at all on the page/);
 	const before = placed.map((n, i) => n - (i ? placed[i - 1] : 0));
-	assert.equal(before[0], 1 + 5 + 1, 'the first look: its picture, five more, and the bars read again');
-	assert.ok(before.slice(1).every((n) => n <= 6), `the later looks wait no more: ${before.join(', ')}`);
+	assert.equal(before[0], 1 + 5 + 1 + 1, 'the first look: its picture, five more, the bars read again, and the last before the marks');
+	assert.ok(before.slice(1).every((n) => n <= 7), `the later looks wait no more: ${before.join(', ')}`);
 	assert.equal(before.length, 3);
 });
