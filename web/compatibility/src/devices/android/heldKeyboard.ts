@@ -5,25 +5,39 @@
 // `IntendsToShowBottomSheet`). A newer Chromium does so on Android 14 and 15 alone. It is the WebView's own fault,
 // on every site: a person taps again, and so does the suite, once and said in the report.
 //
-// Firefox on Android 10 now and then loses the keyboard as a finger goes from one field of a sign-in form to the other:
-// it takes it down for the field left and brings none for the new one, which has the focus and the caret. So on a plain
-// page of two fields, 13 of 1827 taps, as in the app's sign-in, 9 of 857; a second tap brought it all 22 times, within
-// about a second (Firefox 162, run 53103114479). 99 taps on Android 11 saw none (run 53098617204), too few to say it is not there.
+// Firefox on some Androids now and then loses the keyboard as a finger goes from one field of a sign-in form to the
+// other: it takes it down for the field left and brings none for the new one, which has the focus and the caret. It is
+// Firefox's own, on a plain page of two fields without the app; a second tap brought it every time, within about a second.
+//
+//   Android  Firefox  taps  lost   CI run
+//   9        162       912     0   53189823886
+//   10       162      1827    13   53103114479
+//   11       162      1395     0   53189823886
+//   12L      122      1346     8   53189823886
+//   13       128      2537    70   53180002061
+//   14       136      1382     0   53189823886
+//   15       144      3024     0   53180002061
+//
+// Android 12, 16 and 17 are not counted. A level stands for the Firefox it was counted with: with another one it is counted
+// again. Not explained: in the app's sign-in on Android 13 one phone lost 11 of 530 and another none of 314 (53161030073).
 
 /** From this API on the WebView asks for a sheet of saved passwords ahead. */
 const SHEET_FROM = 34;
 /** How long the first tap has for its keyboard before the field is tapped again; the WebView holds it back 1 s. */
 export const HELD_MS = 5_000;
 
-/** The Android on which Firefox was measured to lose it between two fields. */
-const LOST_ON = 29;
+/** The Androids (API levels) on which Firefox was seen to lose it between two fields: 10, 12L and 13. */
+const LOST_ON: readonly number[] = [29, 32, 33];
 
 /** Whether this browser holds the keyboard back at a sign-in form's first tap. */
 export const holdsKeyboard = (browser: string, api: number) => browser === 'webview' && api >= SHEET_FROM;
 
 /** Whether this browser now and then loses it at a tap from one field of a sign-in form to the other. */
-export const losesKeyboard = (browser: string, api: number) => browser === 'firefox' && api === LOST_ON;
-/** How often it may in one configuration of a job; more is something else, and fails. */
+export const losesKeyboard = (browser: string, api: number) => browser === 'firefox' && LOST_ON.includes(api);
+/**
+ * How often it may in one configuration of a job; more is something else, and fails. A whole part on a phone of Android 13
+ * goes from field to field some 50 times at most, which at its 3 in 100 is one or two.
+ */
 export const MOST_LOST = 5;
 
 /**

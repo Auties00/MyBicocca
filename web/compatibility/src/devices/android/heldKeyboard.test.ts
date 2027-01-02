@@ -55,7 +55,8 @@ test('only the WebView of Android 14 and later holds it back', () => {
 	assert.deepEqual([holdsKeyboard('webview', 37), holdsKeyboard('webview', 34), holdsKeyboard('webview', 32), holdsKeyboard('customtabs', 37), holdsKeyboard('chrome', 37)], [true, true, false, false, false]);
 });
 
-test('a second tap for a keyboard lost between two fields: only Firefox on Android 10 is let do it so far', () => {
-	assert.equal(losesKeyboard('firefox', 29), true);
-	assert.deepEqual([losesKeyboard('firefox', 28), losesKeyboard('firefox', 30), losesKeyboard('chrome', 29), losesKeyboard('webview', 37)], [false, false, false, false]);
+test('a second tap for a keyboard lost between two fields: only Firefox on the Androids where that was counted', () => {
+	const levels = [28, 29, 30, 31, 32, 33, 34, 35, 36, 37];
+	assert.deepEqual(levels.filter((api) => losesKeyboard('firefox', api)), [29, 32, 33]);
+	for (const browser of ['chrome', 'webview', 'customtabs']) assert.deepEqual(levels.filter((api) => losesKeyboard(browser, api)), [], browser);
 });
