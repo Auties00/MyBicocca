@@ -416,6 +416,24 @@ export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> 
 
 /** The dark theme's switch in Android 10's display settings, by its name. */
 const DARK_THEME = saying(ANDROID.darkTheme);
+/** How long the display settings may take to show the switch as it was pressed. */
+const SWITCH_WITHIN_MS = 10_000;
+
+/**
+ * What the dark theme's switch says once pressed for `dark`: on, off, or null where it is not on the screen. Android
+ * builds its settings anew in the new theme, and for a moment they list no switch: looked at once, a second after the
+ * press, it was "not readable" while the screen kept just after showed it on (android-29-phone-customtabs-2, CI run
+ * 53129632384). Looked at until it says what was asked, its place and its state from one and the same tree.
+ */
+export async function darkSwitch(ui: Pick<BrowserUi, 'tree' | 'sleep' | 'pkg'>, dark: boolean, now: () => number = Date.now): Promise<boolean | null> {
+	for (const end = now() + SWITCH_WITHIN_MS; ; ) {
+		const nodes = await ui.tree();
+		const item = reachable(nodes, DARK_THEME, ui.pkg)[0];
+		const state = item ? checkedState(nodes, item) : null;
+		if (state === dark || now() > end) return state;
+		await ui.sleep(500);
+	}
+}
 
 /**
  * Android's dark theme turned on or off as a person does it, with its switch in the display settings:
@@ -447,8 +465,7 @@ export async function systemDarkTheme(ui: BrowserUi, dark: boolean): Promise<voi
 				console.log(`Android explained its dark theme once, the mode behind it "${behind}": its OK pressed`);
 			}
 		}
-		const now = reachable(await settings.tree(), DARK_THEME, settings.pkg)[0];
-		const state = now ? checkedState(await settings.tree(), now) : null;
+		const state = await darkSwitch(settings, dark);
 		if (state !== dark)
 			throw new DeviceFault(`The dark theme's switch in Android's display settings is ${state === null ? 'not readable' : state ? 'on' : 'off'} after it was pressed for ${dark ? 'on' : 'off'}${await shown(settings, 'dark-theme')}`);
 	} catch (error) {
