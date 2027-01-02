@@ -14,7 +14,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { state: new, ref: a1600a1b0af25167ece116521d85d4e67c29771e }
+          - { state: new, ref: c10fa75f7de663e436854e73b645219cee6bf3ad }
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -50,7 +50,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-33-tablet-firefox-1, labs: 'lab33', only: '' }
+          - { id: android-28-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
+          - { id: android-30-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -65,16 +66,13 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: new, ref: a1600a1b0af25167ece116521d85d4e67c29771e }
+        with: { persist-credentials: false, path: new, ref: c10fa75f7de663e436854e73b645219cee6bf3ad }
       - run: (cd new && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi) && cp -r new/.github .github && ln -s new/web web
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
         with: { name: builds-new, path: new/web/apps/consumer }
       - run: |
-          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
-          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab*.ts new/web/compatibility/src/suite/fixtures/lab/
-          node probe/lab/lab-page.mjs new
           (cd new/web/compatibility && npm ci)
       - id: emulator
         working-directory: new/web/compatibility

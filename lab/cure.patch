@@ -1,0 +1,220 @@
+diff --git a/web/compatibility/src/config/scenarios.ts b/web/compatibility/src/config/scenarios.ts
+index 546f218..efba97f 100644
+--- a/web/compatibility/src/config/scenarios.ts
++++ b/web/compatibility/src/config/scenarios.ts
+@@ -42,7 +42,7 @@ const ANOTHER_SECTION =
+ 	'main button.toggle[aria-expanded=false], main nav a[data-section]:not([aria-current])';
+ /** An event's details as a popover beside its card (wide layouts; a phone opens a sheet instead). */
+ const EVENT_BESIDE = { panel: '[data-event-details]', anchor: 'button.card.selected[data-event]' };
+-const startQuiz = [
++export const startQuiz = [
+ 	press('main button', 'Inizia il tentativo'),
+ 	confirm,
+ 	see('main input[type=radio]')
+diff --git a/web/compatibility/src/page/audit.browser.test.ts b/web/compatibility/src/page/audit.browser.test.ts
+index 9160414..2ff9d1f 100644
+--- a/web/compatibility/src/page/audit.browser.test.ts
++++ b/web/compatibility/src/page/audit.browser.test.ts
+@@ -585,6 +585,39 @@ inBrowsers(() => {
+ 		assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'in sight under the bar');
+ 	});
+ 
++	test('a page\'s end is looked at where a finger left it, with what a bar at the foot of the window covers', async () => {
++		await open('clean');
++		const left = async (scrolled: number, bar: string) => {
++			await browser.execute(
++				(scrolled, bar) => {
++					document.querySelector('.foot')?.remove();
++					const main = document.querySelector('main')!;
++					main.innerHTML = '<p style="height:2000px;margin:0">Long</p><a href="#end" style="display:block;width:200px;height:20px">The last words</a>';
++					document.body.style.margin = '0';
++					main.style.cssText = 'margin:0;padding:0 0 40px';
++					const foot = Object.assign(document.createElement('nav'), { className: 'foot', textContent: 'Foot' });
++					foot.style.cssText = 'height:50px;bottom:0;background:#fff;' + bar;
++					(bar.includes('sticky') ? main : document.body).append(foot);
++					const end = document.querySelector('main a')!.getBoundingClientRect().bottom + scrollY;
++					// Scrolled so that the last words end `scrolled` px above the window's foot.
++					scrollTo({ top: end - innerHeight + scrolled, behavior: 'instant' });
++				},
++				scrolled,
++				bar
++			);
++			return call('endAsLeft');
++		};
++		const fixed = 'position:fixed;left:0;right:0';
++		const under = await left(40, fixed);
++		assert.deepEqual(under.under, { at: 'a "The last words"', by: 'nav.foot "Foot"', px: 10 });
++		assert.equal(under.scrolled, await browser.execute(() => Math.round(scrollY)), 'nothing was scrolled');
++		assert.ok(under.kept <= 1, 'no bar of the browser over a page in a desktop window');
++		assert.equal((await left(60, fixed)).under, undefined, 'clear of it');
++		assert.equal((await left(40, 'position:fixed;left:300px;right:0')).under, undefined, 'beside it');
++		assert.equal((await left(40, 'position:sticky')).under?.by, 'nav.foot "Foot"', 'a bar that sticks');
++		await open('clean');
++	});
++
+ 	test('the audit looks at the buttons of the map without scrolling the box round its lowered sheet', async () => {
+ 		await open('ends');
+ 		await browser.execute(() => {
+diff --git a/web/compatibility/src/page/ending.ts b/web/compatibility/src/page/ending.ts
+index f6b61ba..c2f39d9 100644
+--- a/web/compatibility/src/page/ending.ts
++++ b/web/compatibility/src/page/ending.ts
+@@ -143,6 +143,51 @@ function* endsBefore(texts: Element[], main: Element, end: number): Generator<Au
+ 	if (lowest) yield { rule: 'ends-early', at: describe(lowest), past: Math.round(most) };
+ }
+ 
++/** What a finger left at the window's foot (`endAsLeft`), in CSS pixels. */
++export interface LeftAtEnd {
++	scrolled: number;
++	/** What the browser's own bar keeps of the window. */
++	kept: number;
++	/** The lowest text or control under a bar of the page, and by how much. */
++	under?: { at: string; by: string; px: number };
++}
++
++/**
++ * The page's end where a finger left it: nothing is scrolled here, for a script comes further than a finger in
++ * Firefox with a bar that stays. Any bar of the page counts that stands at the window's foot, fixed or sticky.
++ */
++export function endAsLeft(): LeftAtEnd {
++	const probe = document.createElement('div');
++	probe.style.cssText = 'position:absolute;visibility:hidden;height:100lvh';
++	document.documentElement.append(probe);
++	const kept = Math.round(probe.getBoundingClientRect().height - innerHeight);
++	probe.remove();
++	const left: LeftAtEnd = { scrolled: Math.round(scrollY), kept };
++	const main = document.querySelector('main');
++	if (!main) return left;
++	const barOf = (e: Element | null) => {
++		for (let a = e; a && !a.contains(main); a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return a;
++		return undefined;
++	};
++	const bars = new Set<Element>();
++	for (const up of [6, 30, 60])
++		for (let x = 0.05; x < 1; x += 0.1) {
++			const bar = barOf(document.elementFromPoint(innerWidth * x, innerHeight - up));
++			if (bar && bar.getBoundingClientRect().height < 0.6 * innerHeight) bars.add(bar);
++		}
++	const items = [...textsOf(main), ...[...main.querySelectorAll('a,button,label')].filter(shown)].filter((e) => !barOf(e));
++	for (const bar of bars) {
++		const over = bar.getBoundingClientRect();
++		for (const e of items) {
++			const r = e.getBoundingClientRect();
++			const px = Math.round(shownEnd(e, main) - over.top);
++			if (px > 1 && px > (left.under?.px ?? 0) && shownEnd(e, main) > r.top && r.right > over.left && r.left < over.right)
++				left.under = { at: describe(e), by: describe(bar), px };
++		}
++	}
++	return left;
++}
++
+ /**
+  * What a fixed bar of the page holds has only the window to stay in: Firefox on Android scrolls as far as with
+  * its own bars shown, so without them the page ends above the window's foot, and the bar stands under its end.
+diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
+index 2fe0d18..92d1a0f 100644
+--- a/web/compatibility/src/page/index.ts
++++ b/web/compatibility/src/page/index.ts
+@@ -33,6 +33,7 @@ import { focusObscured, focusPlace } from './obscured.ts';
+ import { aimed, erase, paint, repaintOver, target } from './marks.ts';
+ import { fillWindow, inReach, liftFromBottom, panFrom, seek, unseen } from './seek.ts';
+ import { holdToast, keepToast, letToastGo, toastOver } from './toasts.ts';
++import { endAsLeft } from './ending.ts';
+ import { onePlace, onePlaceStill } from './firefoxPlace.ts';
+ import { historyMoves } from './history.ts';
+ import { pressArm, pressSeen, sinceScroll } from './press.ts';
+@@ -62,6 +63,7 @@ export const api = {
+ 	liftFromBottom,
+ 	onePlace,
+ 	onePlaceStill,
++	endAsLeft,
+ 	inReach,
+ 	panFrom,
+ 	url,
+diff --git a/web/compatibility/src/suite/areas/bars.ts b/web/compatibility/src/suite/areas/bars.ts
+index 76bbc31..ba7b8ce 100644
+--- a/web/compatibility/src/suite/areas/bars.ts
++++ b/web/compatibility/src/suite/areas/bars.ts
+@@ -4,17 +4,20 @@
+ // position the browser lets its address or tab bar take on this screen (config/schema.ts's
+ // barPositions: Chrome and Firefox on phone-sized Android screens; Safari's tab bar on iPhone and
+ // iPad; Firefox's toolbar on iOS) gets the dialog used in it, the configuration's own position put
+-// back when the scenario ends.
++// back when the scenario ends. And on one phone the page's end with a bar that stays: Firefox started again.
+ import { mkdir, writeFile } from 'node:fs/promises';
+ import { join } from 'node:path';
++import { whole } from '../../config/parts.ts';
++import { startQuiz } from '../../config/scenarios.ts';
+ import { barPositions } from '../../config/schema.ts';
+ import type { Device } from '../../devices/device.ts';
+ import { area, scenario, skip, undo } from '../context.ts';
+ import { browserHere } from '../define.ts';
+ import { drawnPicture, screenLook } from '../drawn.ts';
+-import { useTheDialog } from '../layers.ts';
++import { layerNamed, useTheDialog } from '../layers.ts';
+ import { inspect } from '../check.ts';
+ import { onceFree } from '../press.ts';
++import { runSteps } from '../steps.ts';
+ import { path, settled, until } from '../wait.ts';
+ import { visit } from '../visit.ts';
+ 
+@@ -27,6 +30,34 @@ async function swipe(d: Device, direction: 'up' | 'down') {
+ 	await d.swipe({ x, y: direction === 'up' ? bottom : top }, { x, y: direction === 'up' ? top : bottom }, 380);
+ }
+ 
++/**
++ * Where the ends of pages are looked at after a second start: an upright phone 420 px wide. Everywhere else the
++ * suite has Firefox's bar fold again first (devices/android/browserUi.ts `throughSettings`).
++ */
++const SECOND_START = ['android-28-phone-firefox-1', 'android-30-phone-firefox-1'];
++
++/** Pages whose last words, or whose last control, such a bar left under the app's own, and how each is come to. */
++const ENDS: readonly { route: string; steps?: Parameters<typeof runSteps>[1] }[] = [
++	{ route: 'settings/security' },
++	{ route: 'settings/privacy' },
++	{ route: 'elearning/5101/quiz/6201', steps: startQuiz },
++	// The setup's services, without the press that opens the last of them.
++	{ route: layerNamed('onboarding-coffeecapp').route, steps: layerNamed('onboarding-coffeecapp').open.slice(0, -1) }
++];
++
++/** Draws the page up until four fingers in a row move it no further: the app makes room at the second of them. */
++async function toItsEnd(d: Device) {
++	let left = await d.call('endAsLeft', []);
++	for (let i = 0, still = 0; i < 30 && still < 4; i++) {
++		await swipe(d, 'up');
++		await settled(d);
++		const now = await d.call('endAsLeft', []);
++		still = now.scrolled === left.scrolled ? still + 1 : 0;
++		left = now;
++	}
++	return left;
++}
++
+ area((c) => {
+ 	scenario('the bars fold and come back', async (t, c) => {
+ 		const d = c.device;
+@@ -60,6 +91,24 @@ area((c) => {
+ 		}
+ 	}, { needs: { bars: browserHere('has no bars over the page') } });
+ 
++	// Closed and opened again, Firefox keeps its bar and lets a page scroll only as far as without it: the last 57 to
++	// 122 px were out of reach until the app made room there (consumer's lib/ui/endInReach.ts).
++	if (SECOND_START.includes(whole(c.target)))
++		scenario("a page's end after a second start", async (t, c) => {
++			const d = c.device;
++			await d.reopen(c.site.url('demo', '__ci/blank'));
++			const under: string[] = [];
++			for (const { route, steps } of ENDS) {
++				await visit(d, c.site, route);
++				if (steps) await runSteps(d, steps);
++				const left = await toItsEnd(d);
++				if (left.kept <= 2) skip(`${d.info.browser} ${d.info.browserVersion} folds its bar after a second start too`);
++				t.diagnostic(`${route}: ${left.scrolled} px down, ${left.kept} px kept by the browser's bar`);
++				if (left.under) under.push(`${route}: ${left.under.at} is ${left.under.px} px under ${left.under.by}`);
++			}
++			if (under.length) throw Error(`Out of a finger's reach at the page's end: ${under.join(' | ')}`);
++		});
++
+ 	// A position to move to needs one to come back to: matrix screens whose bar moves always name it.
+ 	const start = c.screen?.bars;
+ 	const positions = c.screen && start ? barPositions(c.target, c.screen) : [];
