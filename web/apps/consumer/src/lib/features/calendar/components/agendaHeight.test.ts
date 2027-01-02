@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { foldedHeight, openHeight, wholeLines } from './agendaHeight.ts';
+import {
+	agendaWindow,
+	foldedHeight,
+	LEAST_TRAVEL,
+	openHeight,
+	wholeLines
+} from './agendaHeight.ts';
 
 describe('the open agenda', () => {
 	it('takes its share of an upright phone, with a notch or without', () => {
@@ -34,6 +40,21 @@ describe('the folded agenda', () => {
 		expect(foldedHeight(100, 74, long, { start: 259.9, up: 150 })).toBe(260);
 		expect(foldedHeight(100, 74, long, { start: 260, up: 150 })).toBe(184);
 		expect(foldedHeight(400, 74, long, { start: 244, up: 150 })).toBe(400);
+	});
+
+	it('asks for a window that shows the whole date and lets it open', () => {
+		const long = { end: 258, bottom: 102 };
+		for (const [line, button] of [
+			[date, undefined],
+			[long, { start: 244, up: 150 }]
+		] as const) {
+			const window = agendaWindow(72, 0, 74, line, button);
+			const room = (of: number) => openHeight(of, 72, 0) - LEAST_TRAVEL;
+			expect(room(window)).toBeGreaterThanOrEqual(line.bottom + (button?.up ?? 74));
+			expect(room(window - 2)).toBeLessThan(foldedHeight(0, 74, line, button));
+			expect(window).toBeLessThan(400);
+		}
+		expect(agendaWindow(72, 0, 74, date)).toBe(269);
 	});
 
 	it('shows the lines after the date whole or not at all', () => {
