@@ -218,13 +218,3 @@ index 76bbc31..ba7b8ce 100644
  	// A position to move to needs one to come back to: matrix screens whose bar moves always name it.
  	const start = c.screen?.bars;
  	const positions = c.screen && start ? barPositions(c.target, c.screen) : [];
-diff --git a/web/apps/consumer/src/routes/+layout.svelte b/web/apps/consumer/src/routes/+layout.svelte
---- a/web/apps/consumer/src/routes/+layout.svelte
-+++ b/web/apps/consumer/src/routes/+layout.svelte
-@@ -58,5 +58,5 @@
- 		const unfollow = followStuckHeight();
- 		const forget = followKeys();
--		const unreach = keepEndInReach();
-+		const unreach = () => void keepEndInReach;
- 		const letStand = keepFixedInPlace();
- 		const letGo = installedOnIos() ? keepToStart() : undefined;
