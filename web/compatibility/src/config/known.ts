@@ -46,8 +46,8 @@ export const KNOWN: readonly Known[] = [
 	...['android-32-phone-firefox-1', 'android-33-phone-firefox-1'].flatMap((target) =>
 		(
 			[
-				['reduced motion: flows 1 of 2', ['sign-in-given-up']],
-				['reduced motion: flows 2 of 2', ['sign-in-same-tab-abandoned']]
+				['reduced motion: flows 1 of 3', ['sign-in-given-up']],
+				['reduced motion: flows 2 of 3', ['sign-in-same-tab-abandoned']]
 			] as const
 		).map(([scenario, flows]) => ({
 			target,
