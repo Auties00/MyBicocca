@@ -1,0 +1,24 @@
+name: The exit code through script
+# An experiment: whether macOS's script ends with the code of what it ran, and ends it when it is ended itself.
+on:
+  push:
+    branches: [ci/iphone-findings-18]
+permissions:
+  contents: read
+jobs:
+  ios:
+    name: ios script
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          script -q -t 0 one.txt sh -c 'echo said; exit 3' < /dev/null; echo "CODE of a failure: $? (3 is wanted)"
+          script -q -t 0 two.txt sh -c 'exit 0' < /dev/null; echo "CODE of a success: $? (0 is wanted)"
+          script -q -t 0 three.txt xcrun simctl bootstatus 00000000-0000-0000-0000-000000000000 -b -d < /dev/null; echo "CODE of bootstatus for no simulator: $? (not 0)"
+          script -q -t 0 four.txt sh -c 'echo first; exec sleep 600' < /dev/null & P=$!
+          sleep 3; kill -TERM $P; sleep 2
+          kill -0 $P 2> /dev/null && echo "LEFT script still runs 2 s after TERM" || echo "LEFT script has ended"
+          pgrep -fl 'sleep 600' && echo "LEFT what it ran still runs" || echo "LEFT what it ran has ended"
+          echo "WORDS $(tr -d '\r' < four.txt | tr '\n' ' ')"
