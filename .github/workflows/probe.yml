@@ -50,7 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-36-tablet-firefox-1, labs: '', only: 'page calendar.view=month$|the month on a small phone|fixture (huge|empty|long-names)' }
+          - { id: android-33-tablet-firefox-1, labs: 'lab33', only: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
