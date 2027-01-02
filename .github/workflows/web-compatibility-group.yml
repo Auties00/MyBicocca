@@ -145,12 +145,19 @@ jobs:
         if: matrix.kind != 'android'
         # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
         run: exec node src/cli/run.ts ${{ matrix.id }}
+      # Before anything else is asked of a Mac its simulator has jammed. In a step of its own, as the suite's process is over, and for a minute at most.
+      - name: End the simulators
+        if: matrix.kind == 'ios' && failure() && env.MYBICOCCA_SETUP_STOPPED != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        run: sh src/devices/ios/end-simulators.sh
       # The machine never got ready (src/setup/steadily.ts), before the suite or in its step: no verdict on the app,
       # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts). So it is when a step
       # that readies the machine failed in whatever way (CI run 53017330283: npm's registry had no plist 6.0.5), or the
       # emulator's step failed before its script began: the action asks Google's index even for packages that are
       # there, and then waits for the boot. No hashFiles() here: where it fails, GitHub counts this step as failed.
       - name: The machine's setup stopped
+        id: stopped
         if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || steps.setup.outcome == 'failure' || steps.host.outcome == 'failure' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))
         working-directory: .
         env:
@@ -165,7 +172,10 @@ jobs:
         run: |
           echo "::error title=Checks are left::$MYBICOCCA_CHECKS_LEFT"
           exit 1
-      - if: always()
+      # Not where a Mac's setup stopped: there is no result, the log above says why, and the next wave runs the target again.
+      # But what earlier waves told is kept by the newest job alone (publish/artifacts.ts `outdated`), so it is handed on.
+      # Other machines do not jam, and an emulator's keeps the host's record, which says why it did not boot.
+      - if: always() && (runner.os != 'macOS' || steps.stopped.outcome == 'skipped' || matrix.told)
         uses: ./.github/actions/compatibility-results
         with:
           id: ${{ matrix.id }}
