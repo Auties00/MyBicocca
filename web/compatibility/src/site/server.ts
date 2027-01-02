@@ -22,7 +22,9 @@
 // starts the next one.
 // - `requests`: every request but the suite's own traffic (setup, reports, worker notes), as
 //   `#3 demo 200 GET /path`; `cut` when the site cut it, `aborted` when the browser gave up on it, and
-//   `#2 late …` for one that ended after the scenario it began in. The newest 2,000 are kept.
+//   `#2 late …` for one that ended after the scenario it began in. The newest 2,000 are kept. Of the sign-in's
+//   sockets both the start, as `101` or what refused it, and the end: its code and reason, after how long. None after
+//   the session's 200: the browser's request for the socket never came here.
 // - `errors`: same-origin answers of 4xx and 5xx; a page the browser gave up on with no other document
 //   asked for within 2 s after, nor the same address answered since (a page that never loaded); and what the pages reported. Other aborts
 //   (scripts, styles, fetches, a player's segments, a map's tiles) are only in `requests`, as `aborted`,
@@ -76,6 +78,8 @@ import { leftPageIcon, picture, policy, stopped } from './outside.ts';
 import { ProbeServer } from './probe.ts';
 import { clip, keep, Report } from './recording.ts';
 import { Recording, STREAM_PATH } from './stream.ts';
+import type { WSEvents } from 'hono/ws';
+import { messageOf } from '../errors.ts';
 import { MOODLE_BROWSER, signIn } from './moodle.ts';
 import { PASSWORD, USERNAME } from '../config/scenarios.ts';
 import { isPage } from '../../../packages/relay/src/pages.ts';
@@ -526,6 +530,34 @@ class TestSite implements Site {
 		return !incoming.socket.destroyed;
 	}
 
+	/**
+	 * A socket whose start and end are kept with the requests. Edge once gave the sign-in up in its first moments, its
+	 * socket lost by all that could be concluded, and nothing said how (windows-2025, CI run 53256142926). This site never
+	 * closes one itself: the code is the page's, or of a fault in the protocol; 1006 is an end without a word.
+	 */
+	#told(build: Name, path: string, events: WSEvents): WSEvents {
+		const generation = this.#generation;
+		let opened = performance.now();
+		const say = (what: string) =>
+			keep(this.requests, `#${generation}${generation === this.#generation ? '' : ' late'} ${build} ${what} GET ${path} (a socket)`, REQUESTS_KEPT);
+		return {
+			...events,
+			onOpen: (event, socket) => {
+				opened = performance.now();
+				say('101');
+				events.onOpen?.(event, socket);
+			},
+			onClose: (event, socket) => {
+				say(`closed with ${event.code}${event.reason ? ` "${clip(event.reason, 100)}"` : ''} after ${Math.round(performance.now() - opened)} ms`);
+				events.onClose?.(event, socket);
+			},
+			onError: (event, socket) => {
+				say(`failed (${clip(messageOf('error' in event ? event.error : event), 200)})`);
+				events.onError?.(event, socket);
+			}
+		};
+	}
+
 	#note(build: Name, what: string) {
 		const seconds = Math.round((performance.now() - this.#started) / 1000);
 		const last = this.#lastNote;
@@ -645,11 +677,14 @@ class TestSite implements Site {
 			async (c, next) => {
 				// As the relay does: no socket without a ticket its session handed out.
 				const refused = this.#university?.refusesSocket(c.req.query('ticket'));
-				if (refused) return refused;
+				if (refused) {
+					keep(this.requests, `#${this.#generation} ${name} ${refused.status} GET ${c.req.path} (a socket)`, REQUESTS_KEPT);
+					return refused;
+				}
 				await next();
 				return undefined;
 			},
-			upgradeWebSocket(() => signIn({ username: USERNAME, password: PASSWORD }, { down: this.remoteBrowserDown }))
+			upgradeWebSocket((c) => this.#told(name, c.req.path, signIn({ username: USERNAME, password: PASSWORD }, { down: this.remoteBrowserDown })))
 		);
 
 		app.use('*', (c, next) => this.#shape(name, c, next));

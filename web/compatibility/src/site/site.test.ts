@@ -680,6 +680,37 @@ describe("Moodle's sign-in socket", () => {
 		site.reset();
 		assert.equal(await connect(query), 404, 'a ticket of an earlier scenario');
 	});
+
+	it('tells among the requests how each socket began, and with which code, reason or error it ended', async () => {
+		site.reset();
+		const { wsPath } = (await (await get('prod', 'relay/x/moodle-browser/session', { method: 'POST' })).json()) as { wsPath: string };
+		const own = `#${(await setup('prod')).generation} `;
+		const sockets = () => untagged(site.requests.filter((request) => request.startsWith(own))).filter((request) => request.endsWith('(a socket)')).map((request) => request.replace(/after \d+ ms/, 'after … ms'));
+		const ends = async (how: (socket: WebSocket) => void, lines = 2) => {
+			const before = sockets().length;
+			const socket = new WebSocket(site.url('prod', wsPath.slice(1)).replace('http', 'ws'));
+			socket.once('message', () => how(socket));
+			socket.on('error', () => {});
+			await once(socket, 'close');
+			for (const end = Date.now() + 5000; sockets().length < before + lines && Date.now() < end; ) await delay(10);
+		};
+		await connect('?ticket=00000000-0000-4000-8000-000000000000');
+		await ends((socket) => socket.close(1000, 'client_closed'));
+		await ends((socket) => socket.terminate());
+		// A frame with bits no extension asked for.
+		await ends((socket) => void (socket as unknown as { _socket: { write(data: Buffer): void } })._socket.write(Buffer.from([0xf1, 0x80, 0, 0, 0, 0])), 3);
+		const path = 'GET /relay/x/moodle-browser/ws (a socket)';
+		assert.deepEqual(sockets(), [
+			`prod 404 ${path}`,
+			`prod 101 ${path}`,
+			`prod closed with 1000 "client_closed" after … ms ${path}`,
+			`prod 101 ${path}`,
+			`prod closed with 1006 after … ms ${path}`,
+			`prod 101 ${path}`,
+			`prod failed (Invalid WebSocket frame: RSV2 and RSV3 must be clear) ${path}`,
+			`prod closed with 1006 after … ms ${path}`
+		]);
+	});
 });
 
 describe('redeploy', () => {
