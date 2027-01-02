@@ -20,7 +20,11 @@ export const FILLS = 0.7;
 /** No page of the app's, no browser and no system bar is this green all over. */
 export const FILL = '#00ff00';
 
-/** Colours the whole page and looks for it on the screen until it shows, at most `DRAWS_WITHIN_MS`. */
+/**
+ * Colours the whole page and looks for it on the screen until it shows, at most `DRAWS_WITHIN_MS`: only a picture taken
+ * after that time ends it. A look can take longer than that by itself. Chrome in a free window showed the colour for 9 s,
+ * and the one picture judged was from before it came: no other was taken (android-33-tablet-chrome-2, CI run 53129632384).
+ */
 export async function windowDraws(look: {
 	fill: (colour: string | null) => Promise<void>;
 	shot: () => Promise<Buffer>;
@@ -32,8 +36,9 @@ export async function windowDraws(look: {
 	try {
 		const end = look.now() + DRAWS_WITHIN_MS;
 		for (;;) {
+			const taken = look.now();
 			if (await look.filled(await look.shot())) return true;
-			if (look.now() > end) return false;
+			if (taken > end) return false;
 			await look.pause();
 		}
 	} finally {
