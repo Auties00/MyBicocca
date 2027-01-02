@@ -47,59 +47,31 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
         include:
-          - { id: android-28-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
-          - { id: android-30-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+          - { id: ios-27.0-phone-1, labs: '' }
+    runs-on: macos-26
+    timeout-minutes: 100
     env:
       CI: 'true'
       MYBICOCCA_KNOWN: '0'
-      ONLY: ${{ matrix.only }}
       LABS: ${{ matrix.labs }}
+      ONLY: 'a page.s end after a second start'
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
       MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
-      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: new, ref: c10fa75f7de663e436854e73b645219cee6bf3ad }
-      - run: (cd new && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi) && cp -r new/.github .github && ln -s new/web web
+      - run: (cd new && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi)
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
         with: { name: builds-new, path: new/web/apps/consumer }
       - run: |
-          (cd new/web/compatibility && npm ci)
-      - id: emulator
-        working-directory: new/web/compatibility
-        run: |
-          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
-          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
-      - uses: ./.github/actions/android-host
-        with:
-          system-image: ${{ steps.emulator.outputs.system-image }}
-      - name: Run the target on its emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ steps.emulator.outputs.api-level }}
-          target: ${{ steps.emulator.outputs.target }}
-          arch: ${{ steps.emulator.outputs.arch }}
-          profile: ${{ steps.emulator.outputs.profile }}
-          cores: ${{ steps.emulator.outputs.cores }}
-          ram-size: ${{ steps.emulator.outputs.ram-size }}
-          disk-size: ${{ steps.emulator.outputs.disk-size }}
-          avd-name: ${{ steps.emulator.outputs.avd-name }}
-          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
-          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
-          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
-          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
-          working-directory: new/web/compatibility
-          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
-
+          cd new/web/compatibility && node src/setup/steadily.ts npm ci
+      - run: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
