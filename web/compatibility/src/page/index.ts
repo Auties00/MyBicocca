@@ -28,7 +28,7 @@ import { focusState, focusTooltip, keysSeen, markOpener, markTrigger, openerPres
 import { placeMarks, textBoxes } from './drawn.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
-import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
+import { fieldKept, pressMeets, scrollPlace, scrollTold, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, paint, repaintOver, target } from './marks.ts';
 import { fillWindow, inReach, liftFromBottom, panFrom, seek, unseen } from './seek.ts';
@@ -91,6 +91,7 @@ export const api = {
 	pressMeets,
 	fieldKept,
 	scrollPlace,
+	scrollTold,
 	pageGrip,
 	pending,
 	exists,

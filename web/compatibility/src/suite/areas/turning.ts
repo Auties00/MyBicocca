@@ -280,6 +280,10 @@ area(() => {
 		await noMessage(d, 'upright');
 		// The page scrolled down: turned and back, it stands where it stood.
 		const placed = await d.call('scrollPlace', [300]);
+		// Turned once the page has been told of its scroll, as the app goes by that (scrollPlaces.ts). Turned 1 ms after
+		// it, iOS 15.5 told of it only with the turn, and the app put the page back to where it had stood before (CI run
+		// 53256142926).
+		await until(() => d.call('scrollTold', [], { again: true }), (at) => at === placed, `the page to be told that it was scrolled to ${placed} px`);
 		await turnUpright(d, 'landscape');
 		await messageShows(d, `turned, the page scrolled to ${placed} px`);
 		await turnUpright(d, 'portrait');

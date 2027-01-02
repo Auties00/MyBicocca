@@ -85,11 +85,29 @@ export function fieldKept(css: string) {
 	return field ? { value: field.value, focused: document.activeElement === field } : null;
 }
 
+/** Where the page stood two frames after it was told of its last scroll by `scrollPlace`; null until then. */
+let toldAt: number | null = null;
+
 /** Scrolls the window to `to` px from the top, if given; says where it stands. */
 export function scrollPlace(to?: number): number {
-	if (typeof to === 'number') scrollTo({ top: to, behavior: 'instant' });
+	if (typeof to === 'number') {
+		toldAt = null;
+		const before = scrollY;
+		const told = (event?: Event) => {
+			if (event && event.target !== document) return;
+			document.removeEventListener('scroll', told, true);
+			requestAnimationFrame(() => requestAnimationFrame(() => (toldAt = Math.round(scrollY))));
+		};
+		document.addEventListener('scroll', told, true);
+		scrollTo({ top: to, behavior: 'instant' });
+		// A page that did not move is told of nothing.
+		if (scrollY === before) told();
+	}
 	return Math.round(scrollY);
 }
+
+/** Where the page stood once it had been told of the scroll `scrollPlace` made; null while it has not. */
+export const scrollTold = (): number | null => toldAt;
 
 /**
  * What a press at the middle of `css` would meet: `control` (it or what is inside it), `picture` (the player's

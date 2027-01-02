@@ -403,6 +403,44 @@ inBrowsers(() => {
 		assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
 	});
 
+	test('scrollTold: where the page stands once it was told of its scroll, and not before; one that cannot move is told at once', async () => {
+		await open('checks');
+		await browser.execute(() => {
+			document.body.style.minHeight = '5000px';
+			scrollTo(0, 0);
+		});
+		await delay(200);
+		// In one step of the page's own: no event can have come in between.
+		const inOneStep = await browser.execute(() => {
+			const ci = (window as unknown as { __ci: PageApi }).__ci;
+			return [ci.scrollPlace(300), ci.scrollTold()];
+		});
+		assert.deepEqual(inOneStep, [300, null]);
+		const told = async () => {
+			for (let i = 0; i < 40; i++) {
+				const at = await call('scrollTold');
+				if (at !== null) return at;
+				await delay(50);
+			}
+			return null;
+		};
+		assert.equal(await told(), 300);
+		// A second scroll is not taken for told by the first one's word; and while the page's own listeners hear of it, it is
+		// not told yet: the app answers a scroll first.
+		const second = await browser.execute(async () => {
+			const ci = (window as unknown as { __ci: PageApi }).__ci;
+			const heard = new Promise((resolve) => addEventListener('scroll', () => resolve(ci.scrollTold()), { once: true }));
+			return [ci.scrollPlace(120), ci.scrollTold(), await heard];
+		});
+		assert.deepEqual(second, [120, null, null]);
+		assert.equal(await told(), 120);
+		await call('scrollPlace', 300);
+		assert.equal(await told(), 300);
+		// Where it stands already nothing moves, and no event comes.
+		assert.equal(await call('scrollPlace', 300), 300);
+		assert.equal(await told(), 300);
+	});
+
 	test('turnMessage: the message alone, under an open modal dialog, missing, and with a control showing through', async () => {
 		await open('checks');
 		const none = await call('turnMessage');
