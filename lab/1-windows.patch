@@ -1,0 +1,495 @@
+Date: Fri, 1 Jan 2027 21:26:55 +0100
+Subject: [PATCH] Compatibility: an iPad's windows stay for the next scenario
+ that sizes one
+
+From iPadOS 26 on, full screen and windows are a choice in Settings. Every scenario that sized a window went there, and its successor went back: 60 to 80 minutes in each part of an iPad, for 29 to 38 scenarios that stand in three blocks. On the 13-inch iPad with 27.0 the system's display service crashed after six of some 31 changes to windows, and took the rest of the part with it.
+
+The windows now stay until something else than a window's size is asked for: the whole screen then comes back, and is proven, before the page opens. What the iPad has is read from it between two scenarios and after the browser starts again, never taken from memory, and the log counts the changes.
+---
+ web/compatibility/src/devices/ios/device.ts   |  45 ++++-
+ web/compatibility/src/devices/ios/ui.ts       |  11 ++
+ .../src/devices/ios/windows.test.ts           | 157 +++++++++++++++++-
+ web/compatibility/src/devices/ios/windows.ts  |  87 ++++++++--
+ 4 files changed, 277 insertions(+), 23 deletions(-)
+
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 7219ec884..90995c1be 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -106,7 +106,7 @@ import {
+ 	windowModes,
+ 	type IosTarget
+ } from './versions.ts';
+-import { closeTabs, installWebApp, openedTab, resize, setWindow, severalApps } from './windows.ts';
++import { closeTabs, installWebApp, openedTab, resize, setWindow, severalApps, windowsBetween } from './windows.ts';
+ 
+ export interface LaunchOptions {
+ 	/** The site: its blank page is where the browser starts and every scenario begins. */
+@@ -136,6 +136,8 @@ const NAMELESS_MS = 10000;
+ const GPU_POLL_MS = 10000;
+ /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
+ const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
++/** What leaves the windows kept for the next scenario as they are: their own size, and what only looks or keeps evidence. */
++const BESIDE_WINDOWS = new Set(['window', 'windowing', 'reset', 'restart', 'alive', 'film', 'crashes', 'ownErrors', 'popups', 'screenshot', 'surroundings', 'close']);
+ /** How long the menu of the minimized keyboard's bar may take to open: 2 s on a slow Mac (CI run 52676678460). */
+ const BAR_MENU = 5000;
+ /** The keyboard did not go down when it was put away. */
+@@ -218,6 +220,12 @@ export class Core {
+ 	before?: Set<string>;
+ 	/** Nothing of the browser's own was over the page as the last scenario ended (`windows`). */
+ 	clear = false;
++	/** The iPad's windows were left for the next scenario (windows.ts `windowsBetween`): the whole screen comes back before anything but a window's size. */
++	windowsKept = false;
++	/** Whether the iPad's windows were read since the scenario began and since the browser last started. */
++	windowsRead = false;
++	/** How often the iPad went from full screen to windows or back (iPadOS 26 and later), for the whole job. */
++	windowChanges = 0;
+ 	/** The form of Add to Home Screen may still be open: the next `reset` starts the browser again (windows.ts `installWebApp`). */
+ 	formLeft = false;
+ 	/** The web views listed when the suite last chose its web context, or last saw it kept. */
+@@ -574,8 +582,12 @@ export class IosDevice implements Device {
+ 	private async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
+ 		this.token.check(what);
+ 		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
++		const whole = async () => {
++			if (this.core.windowsKept && !BESIDE_WINDOWS.has(what)) await this.wholeScreen();
++			return work();
++		};
+ 		try {
+-			return await (watch ? Promise.race([work(), watch.crashed]) : work());
++			return await (watch ? Promise.race([whole(), watch.crashed]) : whole());
+ 		} catch (error) {
+ 			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
+ 			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
+@@ -584,6 +596,13 @@ export class IosDevice implements Device {
+ 		}
+ 	}
+ 
++	/** The whole screen for a scenario that asks for no window, and the blank page it starts from, before its first step. */
++	private async wholeScreen() {
++		await setWindow(this, 'full');
++		await this.open(this.core.blank);
++		await this.calibrated();
++	}
++
+ 	/**
+ 	 * Rejects with DeviceDied once the simulator's GPU stand-in or WebKit's GPU process left a crash
+ 	 * report since the browser's evidence was last collected: the command waiting on the page then
+@@ -1493,7 +1512,7 @@ return true;`,
+ 
+ 	// ---- Turning, keyboard, bars, popups ---------------------------------------------------------
+ 
+-	private async readOrientation(): Promise<'portrait' | 'landscape'> {
++	async readOrientation(): Promise<'portrait' | 'landscape'> {
+ 		return /LANDSCAPE/i.test(await this.driver.getOrientation()) ? 'landscape' : 'portrait';
+ 	}
+ 
+@@ -1921,7 +1940,9 @@ return true;`,
+ 			}
+ 			if (left.length) console.log(`Over the page as the scenario began, closed: ${left.join('; ')}`);
+ 			if (core.installed && core.installed !== this) await core.installed.close();
+-			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
++			core.windowsRead = false;
++			core.windowsKept = false;
++			const kept = this.windowing ? await windowsBetween(this) : false;
+ 			await restore(this);
+ 			const turned = core.screen.turned ? 'landscape' : 'portrait';
+ 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
+@@ -1929,11 +1950,16 @@ return true;`,
+ 			await closeTabs(this);
+ 			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
+ 			else await this.open(core.blank);
+-			// Without it presses start from an estimate; the markers still decide.
+-			await this.calibrate().catch((error: Error) => {
+-				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+-				console.warn(`No calibration: ${error.message}`);
+-			});
++			await this.calibrated();
++			core.windowsKept = kept;
++		});
++	}
++
++	/** Without it presses start from an estimate; the markers still decide. */
++	private async calibrated() {
++		await this.calibrate().catch((error: Error) => {
++			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
++			console.warn(`No calibration: ${error.message}`);
+ 		});
+ 	}
+ 
+@@ -2092,6 +2118,7 @@ return true;`,
+ 			core.expected = url;
+ 			core.mappings.clear();
+ 			core.keyboardSeen = false;
++			core.windowsRead = false;
+ 		};
+ 		if (core.target.browser === 'safari') {
+ 			const starts = await startUntilListed(
+diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
+index b216f6a2f..33dd5e7d1 100644
+--- a/web/compatibility/src/devices/ios/ui.ts
++++ b/web/compatibility/src/devices/ios/ui.ts
+@@ -996,6 +996,17 @@ export async function resizeWindow(ui: Native, dx: number, dy: number, screen: S
+ 	}
+ }
+ 
++/** Whether SpringBoard draws the corner windows are resized by (iPadOS 26 and later): apps are in windows now. */
++export async function windowCorner(ui: Native): Promise<boolean> {
++	await ui.native();
++	await turnTo(ui, 'com.apple.springboard');
++	try {
++		return (await displayed(ui, GRABBER)).length > 0;
++	} finally {
++		await turnTo(ui, 'auto');
++	}
++}
++
+ /** The browser's window on the screen (iPadOS 26 and later), where XCUITest's own frame has it at 0,0. */
+ export async function windowCard(ui: Native, screen: Size): Promise<Rect> {
+ 	await ui.native();
+diff --git a/web/compatibility/src/devices/ios/windows.test.ts b/web/compatibility/src/devices/ios/windows.test.ts
+index 4fec815cb..f05413be8 100644
+--- a/web/compatibility/src/devices/ios/windows.test.ts
++++ b/web/compatibility/src/devices/ios/windows.test.ts
+@@ -2,8 +2,11 @@
+ // then believes must be what stands there, or the next scenarios run in a window nobody asked for.
+ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
+-import type { WindowMode } from '../device.ts';
+-import { closeSide, setWindow } from './windows.ts';
++import type { DeviceInfo, WindowMode } from '../device.ts';
++import { internals } from './device.ts';
++import { Token } from './lease.ts';
++import type { IosTarget } from './versions.ts';
++import { closeSide, resize, setWindow, windowsBetween } from './windows.ts';
+ 
+ type Step = `menu's ${WindowMode}` | `menu's ${WindowMode} does nothing` | 'turn' | 'activate';
+ 
+@@ -160,6 +163,7 @@ test("iPadOS 26: a sidebar left open is shut as the browser's window changes its
+ 	const core = {
+ 		sim: { version: '26.0' },
+ 		target: { device: 'iPad (A16)', browser: 'safari' },
++		windowChanges: 0,
+ 		state: { window: 'ipados-windows' as WindowMode, orientation: 'landscape', zoom: { percent: 100 } },
+ 		mappings: new Map()
+ 	};
+@@ -170,6 +174,7 @@ test("iPadOS 26: a sidebar left open is shut as the browser's window changes its
+ 		multitask: async () => void done.push('menu'),
+ 		divide: async () => {},
+ 		settings: async (_: unknown, __: string, [name]: string[]) => void done.push(name!),
++		windowCorner: async () => !done.length,
+ 		shutSidebar: async () => {
+ 			open = false;
+ 			done.push('sidebar');
+@@ -185,10 +190,12 @@ test('iPadOS 26: a browser the system ended as its windows changed is started ag
+ 	const screen = { width: 820, height: 1180 };
+ 	const done: string[] = [];
+ 	let runs = false;
++	let corner = true;
+ 	const core = {
+ 		sim: { version: '26.5' },
+ 		target: { device: 'iPad Air 11-inch (M3)', browser: 'safari' },
+ 		blank: 'http://127.0.0.1:4000/__ci/blank',
++		windowChanges: 0,
+ 		state: { window: 'ipados-windows' as WindowMode, orientation: 'portrait', zoom: { percent: 100 } },
+ 		mappings: new Map()
+ 	};
+@@ -209,15 +216,157 @@ test('iPadOS 26: a browser the system ended as its windows changed is started ag
+ 			if (!runs) throw Error("The browser's window is not in the accessibility tree");
+ 			return { x: 0, y: 0, ...screen };
+ 		},
+-		settings: async () => {}
++		settings: async () => void (corner = false),
++		windowCorner: async () => corner
+ 	};
+ 	const set = (mode: WindowMode) => setWindow(d as unknown as Parameters<typeof setWindow>[0], mode, hands as unknown as Parameters<typeof setWindow>[2]);
+ 	await set('full');
+ 	assert.equal(core.state.window, 'full');
+ 	assert.deepEqual(done, [core.blank]);
+-	assert.match(String(log.mock.calls[0]?.arguments[0]), /^::warning title=Browser ended::The browser was gone as its windows became full/);
++	assert.match(String(log.mock.calls[1]?.arguments[0]), /^::warning title=Browser ended::The browser was gone as its windows became full/);
+ 	// One that runs is left alone.
+ 	core.state.window = 'ipados-windows';
++	corner = true;
+ 	await set('full');
+ 	assert.equal(done.length, 1);
+ });
++
++/** An iPad on iPadOS 27 as it stands (`real`), whatever the suite believes, with the device the suite drives it by. */
++function windowed(believed: WindowMode, mode: WindowMode, { keys = false, stuck = false } = {}) {
++	const screen = { width: 1032, height: 1376 };
++	const real = { mode, keys, stuck, width: 700, height: 900, done: [] as string[] };
++	const target = { kind: 'ios', id: 'x', browser: 'safari', version: '27.0', family: 'tablet', device: 'iPad Pro 13-inch (M5)', screen: { text: 1, dark: false, turned: false } } as unknown as IosTarget;
++	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '27.0', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
++	core.state.window = believed;
++	core.browser = { sessionId: 'S', execute: async () => 4 } as unknown as WebdriverIO.Browser;
++	const device = new internals.IosDevice(core, { platform: 'ios' } as DeviceInfo, () => true, new Token(), core.bundle);
++	Object.assign(device, {
++		toWeb: async () => {},
++		script: async () => 0,
++		readOrientation: async () => 'portrait',
++		keyboardShown: async () => real.keys,
++		hideKeyboard: async () => void (real.keys = false),
++		screenPoints: async () => ({ screen }),
++		viewport: async () => ({ innerWidth: real.width, innerHeight: real.height, devicePixelRatio: 2, visual: { width: real.width } }),
++		navigate: async (_: string, __: unknown, url: string) => void real.done.push(`opened ${url} (${real.mode})`),
++		calibrate: async () => {}
++	});
++	const card = () => ({ x: 0, y: 0, width: real.width, height: real.height });
++	const hands = {
++		windowCorner: async () => real.mode !== 'full' && !real.keys,
++		appWindow: async () => (real.mode === 'full' ? { x: 0, y: 0, ...screen } : card()),
++		settings: async (_: unknown, __: string, [name]: string[]) => {
++			real.done.push(name!);
++			if (!real.stuck) real.mode = name === 'Windowed Apps' ? 'ipados-windows' : name === 'Stage Manager' ? 'stage-manager' : 'full';
++		},
++		windowCard: async () => card(),
++		moveWindow: async () => card(),
++		resizeWindow: async (_: unknown, dx: number, dy: number) => {
++			real.done.push('the corner dragged');
++			real.width += dx;
++			real.height += dy;
++			return card();
++		},
++		multitask: async () => assert.fail('no menu from iPadOS 26 on'),
++		divide: async () => {},
++		shutSidebar: async () => {}
++	} as unknown as NonNullable<Parameters<typeof resize>[4]>;
++	return { real, core, device, hands };
++}
++
++test('iPadOS 26 and later: the windows are read from the iPad, not remembered', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	// Believed in windows, on the whole screen: a size asked for turns them on first.
++	const lost = windowed('ipados-windows', 'full');
++	await resize(lost.device, 600, 800, undefined, lost.hands);
++	assert.equal(lost.real.done[0], 'Windowed Apps');
++	assert.deepEqual([lost.real.width, lost.real.height], [600, 800]);
++	// Believed whole, in windows: kept for the next scenario, or put back for the whole screen.
++	const found = windowed('full', 'ipados-windows');
++	assert.equal(await windowsBetween(found.device, found.hands), true);
++	assert.equal(found.core.state.window, 'ipados-windows');
++	await setWindow(found.device, 'full', found.hands);
++	assert.equal(found.real.mode, 'full');
++	// The keyboard covers the corner: put away, not taken for the whole screen.
++	const covered = windowed('ipados-windows', 'ipados-windows', { keys: true });
++	assert.equal(await windowsBetween(covered.device, covered.hands), true);
++	assert.deepEqual(covered.real.done, []);
++	// Whole and believed so: nothing is done.
++	const whole = windowed('full', 'full');
++	assert.equal(await windowsBetween(whole.device, whole.hands), false);
++	assert.deepEqual(whole.real.done, []);
++});
++
++test('iPadOS 26 and later: windows stay only where nothing else is to be put back, and Stage Manager never', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	for (const [what, change] of [
++		['the zoom', { zoom: { percent: 200 } }],
++		['the text', { textScale: 1.3 }],
++		['the scheme', { colorScheme: 'dark' }],
++		['the motion', { reducedMotion: true }],
++		['the time zone', { timeZone: 'Asia/Tokyo' }],
++		['the desktop site', { desktopSite: { on: false } }],
++		['the orientation', { orientation: 'landscape' }]
++	] as const) {
++		const { real, core, device, hands } = windowed('ipados-windows', 'ipados-windows');
++		Object.assign(core.state, change);
++		assert.equal(await windowsBetween(device, hands), false, what);
++		assert.equal(real.mode, 'full', what);
++	}
++	const stage = windowed('stage-manager', 'stage-manager');
++	assert.equal(await windowsBetween(stage.device, stage.hands), false);
++	assert.equal(stage.real.mode, 'full');
++});
++
++test('each scenario that sizes the window gives it its own size, the windows turned on once for all of them, and the log counts', async (t) => {
++	const log = t.mock.method(console, 'log', () => {});
++	const { real, core, device, hands } = windowed('full', 'full');
++	for (const [width, height] of [[600, 800], [700, 900], [700, 900]] as const) {
++		core.windowsRead = false;
++		core.windowsKept = await windowsBetween(device, hands);
++		await resize(device, width, height, undefined, hands);
++		assert.deepEqual([real.width, real.height], [width, height]);
++		assert.equal(core.windowsKept, false);
++	}
++	assert.equal(real.done.filter((d) => d === 'Windowed Apps').length, 1);
++	await setWindow(device, 'full', hands);
++	assert.equal(core.windowChanges, 2);
++	const said = log.mock.calls.map((c) => String(c.arguments[0])).filter((line) => line.includes('change '));
++	assert.deepEqual(said, ["The iPad's windows, change 1 of this job: full to ipados-windows", "The iPad's windows, change 2 of this job: ipados-windows to full"]);
++});
++
++test('a scenario that asks for no window has the whole screen, proven, before its page opens', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	const { real, core, device, hands } = windowed('ipados-windows', 'ipados-windows');
++	// The device's own way, by the stand-in's touches.
++	Object.assign(device, { wholeScreen: async () => {
++		await setWindow(device, 'full', hands);
++		await device.open(core.blank);
++	} });
++	core.windowsKept = true;
++	await device.open('http://127.0.0.1:4000/services');
++	assert.deepEqual(real.done, ['Full-Screen Apps', `opened ${core.blank} (full)`, 'opened http://127.0.0.1:4000/services (full)']);
++	// Not whole after all: nothing opens.
++	const stuck = windowed('ipados-windows', 'ipados-windows', { stuck: true });
++	Object.assign(stuck.device, { wholeScreen: () => setWindow(stuck.device, 'full', stuck.hands) });
++	stuck.core.windowsKept = true;
++	await assert.rejects(stuck.device.open('http://127.0.0.1:4000/services'), /not full/);
++	assert.deepEqual(stuck.real.done, ['Full-Screen Apps']);
++	assert.equal(stuck.core.state.window, 'ipados-windows');
++	// As large as the screen, and still a window.
++	const large = windowed('ipados-windows', 'ipados-windows', { stuck: true });
++	Object.assign(large.real, { width: 1032, height: 1376 });
++	await assert.rejects(setWindow(large.device, 'full', large.hands), /still has its corner/);
++});
++
++test('after a browser started again the windows are read anew before a size is asked for', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	const { real, core, device, hands } = windowed('full', 'full');
++	await resize(device, 600, 800, undefined, hands);
++	assert.equal(core.windowsRead, true);
++	// The system took the windows away as the browser, or the iPad, started again.
++	real.mode = 'full';
++	core.windowsRead = false;
++	await resize(device, 700, 900, undefined, hands);
++	assert.equal(real.done.filter((d) => d === 'Windowed Apps').length, 2);
++});
+diff --git a/web/compatibility/src/devices/ios/windows.ts b/web/compatibility/src/devices/ios/windows.ts
+index a14925394..160934f3c 100644
+--- a/web/compatibility/src/devices/ios/windows.ts
++++ b/web/compatibility/src/devices/ios/windows.ts
+@@ -16,19 +16,82 @@ import { FIREFOX_BARS, sizeWindow, type Limits } from './windowSize.ts';
+ /** What windows and tabs need of the device. */
+ type View = Pick<
+ 	IosDevice,
+-	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
++	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'readOrientation' | 'throughOpener' | 'losesTabs'
+ >;
+ 
++/** The touches windows are changed by, a stand-in's in the tests. */
++type Hands = Pick<typeof ui, 'appWindow' | 'multitask' | 'divide' | 'settings' | 'shutSidebar' | 'windowCorner'>;
++
++/** From iPadOS 26 on full screen and windows are a choice in Settings, for every app. */
++const bySettings = (d: Pick<View, 'core'>) => parseVersion(d.core.sim.version).major >= 26;
++
++/**
++ * Whether the iPad has its apps in windows or on the whole screen, read from the iPad (iPadOS 26 and later): by the
++ * corner SpringBoard draws on a window. An open keyboard covers it: put away before it is taken for missing.
++ */
++async function windowsNow(d: View, hands: Pick<Hands, 'windowCorner'>): Promise<WindowMode> {
++	const { core } = d;
++	let corner = await hands.windowCorner(d.native);
++	if (!corner && core.state.window !== 'full' && (await keysAway(d))) corner = await hands.windowCorner(d.native);
++	if (!corner) return 'full';
++	// Stage Manager's windows have the same corner.
++	return core.state.window === 'stage-manager' ? 'stage-manager' : 'ipados-windows';
++}
++
++/**
++ * The windows as the next scenario finds them, and whether they stay. From iPadOS 26 on each change is a way through
++ * Settings and back, 60 to 80 minutes in each part of an iPad, and after one in five of them iPadOS 27.0's display
++ * service crashed on the 13-inch iPad (CI run 53129632384). The scenarios that size a window stand side by side: the
++ * windows stay for the next one, and give way to the whole screen before anything else is done (`IosDevice.guard`).
++ * They stay only where nothing else is to be put back, which was always done on the whole screen.
++ */
++export async function windowsBetween(d: View, hands: Hands = ui): Promise<boolean> {
++	const { core } = d;
++	if (!bySettings(d)) {
++		if (core.state.window !== 'full') await setWindow(d, 'full', hands);
++		return false;
++	}
++	const now = await windowsNow(d, hands);
++	if (now === 'full' && core.state.window === 'full') return false;
++	if (now !== core.state.window) console.log(`The iPad's windows are ${now}, where ${core.state.window} was left`);
++	if (now === 'ipados-windows' && nothingElse(core.state, core.baseline()) && (await d.readOrientation()) === core.baseline().orientation) {
++		core.state.window = now;
++		return true;
++	}
++	await setWindow(d, 'full', hands);
++	return false;
++}
++
++/** Whether nothing but the windows differs from the configuration. */
++function nothingElse(state: View['core']['state'], base: View['core']['state']) {
++	return (
++		state.timeZone === undefined &&
++		state.zoom.percent === base.zoom.percent &&
++		state.desktopSite.on === base.desktopSite.on &&
++		(['colorScheme', 'textScale', 'reducedMotion', 'bars', 'orientation'] as const).every((key) => state[key] === base[key])
++	);
++}
++
+ /** `hands`: the touches it is done by, a stand-in's in the tests. */
+-export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui, 'appWindow' | 'multitask' | 'divide' | 'settings' | 'shutSidebar'> = ui) {
++export async function setWindow(d: View, mode: WindowMode, hands: Hands = ui) {
+ 	const { core } = d;
+ 	const modes = windowModes(core.sim.version, core.target.device);
+ 	if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
++	const settings = bySettings(d);
++	core.windowsKept = false;
+ 	const from = core.state.window;
+-	if (mode === from) return;
++	if (settings) {
++		// Windows are seen by their corner; that none is seen does not prove the whole screen where windows were left.
++		const now = await windowsNow(d, hands);
++		core.windowsRead = true;
++		if (mode === now && (mode === from || mode !== 'full')) {
++			core.state.window = mode;
++			return;
++		}
++		console.log(`The iPad's windows, change ${++core.windowChanges} of this job: ${now} to ${mode}`);
++	} else if (mode === from) return;
+ 	core.state.window = mode;
+ 	core.mappings.clear();
+-	const settings = parseVersion(core.sim.version).major >= 26;
+ 	// On its side the tree puts the menu's items and the Home Screen's icons where they are not drawn
+ 	// (iPad Air, iPadOS 17.5: "Split View" pressed chose Slide Over, Contacts said at 657,140 and drawn at
+ 	// 178,107): turned upright for these touches, and back with the windows as they then are.
+@@ -85,6 +148,10 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
+ 		}
+ 		if (!windowFits(mode, own, screen))
+ 			throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
++		// A window may be as large as the screen: on the whole screen it has no corner either.
++		if (settings && mode === 'full' && (await hands.windowCorner(d.native))) throw new DeviceFault("The browser's window still has its corner: not full");
++		// A browser started again meanwhile (`reopenNow`) was so before the choice was seen to hold.
++		if (settings) core.windowsRead = true;
+ 	} catch (error) {
+ 		// What went wrong is told, not what follows from it: the next reset starts from the window there is.
+ 		// A mode that is a setting may be on with the window still whole: it stays known until it is off.
+@@ -158,12 +225,12 @@ async function stageManager(d: View, on: boolean) {
+ const limits = new WeakMap<object, Record<'portrait' | 'landscape', Limits>>();
+ 
+ /** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for, or the system's limit. */
+-export async function resize(d: View, width: number, height: number, ratio?: number) {
++export async function resize(d: View, width: number, height: number, ratio?: number, hands: Hands & Pick<typeof ui, 'windowCard' | 'resizeWindow' | 'moveWindow'> = ui) {
+ 	const { core } = d;
+ 	// A person makes the browser a window before resizing it: the scenarios that size the page ask for
+ 	// a size, not for the windowing (CI run 51320866412, ios-26.5-tablet-2: 12 of them failed here).
+-	// `reset` puts the windowing back.
+-	if (core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows');
++	// `reset` puts the windowing back. What was left is not believed: read once a scenario, and after a new start.
++	if (core.windowsKept || !core.windowsRead || core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows', hands);
+ 	const viewport = await d.viewport();
+ 	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw new DeviceFault(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
+ 	const { screen, webView } = await d.screenPoints();
+@@ -179,14 +246,14 @@ export async function resize(d: View, width: number, height: number, ratio?: num
+ 				const v = await d.viewport();
+ 				return { width: v.innerWidth, height: v.innerHeight };
+ 			},
+-			card: () => ui.windowCard(d.native, screen),
++			card: () => hands.windowCard(d.native, screen),
+ 			drag: async (dx, dy) => {
+-				const card = await ui.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
++				const card = await hands.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
+ 				forget();
+ 				return card;
+ 			},
+ 			move: async (dx, dy) => {
+-				const card = await ui.moveWindow(d.native, dx, dy, screen);
++				const card = await hands.moveWindow(d.native, dx, dy, screen);
+ 				forget();
+ 				return card;
+ 			},
+-- 
+2.45.0.windows.1
+
