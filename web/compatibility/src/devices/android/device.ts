@@ -2034,6 +2034,12 @@ export class AndroidDevice implements Device {
 		const from = Date.now();
 		await this.press(what);
 		const lost = loses && this.#keyboardGone < from;
+		if ((globalThis as any).plantLoss) {
+			await this.#sleep(1500);
+			if (await this.#e.keyboardShown()) await this.#e.keyevent(BACK);
+			await this.#sleep(1000);
+			console.log(`PROBE taken down: up ${await this.#e.keyboardShown()}`);
+		}
 		const again = await keyboardComes(
 			{
 				shown: () => this.#e.keyboardShown(),
