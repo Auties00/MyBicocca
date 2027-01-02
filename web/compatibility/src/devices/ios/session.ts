@@ -96,6 +96,12 @@ export class Core {
 	before?: Set<string>;
 	/** Nothing of the browser's own was over the page as the last scenario ended (`windows`). */
 	clear = false;
+	/** The iPad's windows were left for the next scenario (windows.ts `windowsBetween`): the whole screen comes back before anything but a window's size. */
+	windowsKept = false;
+	/** Whether the iPad's windows were read since the scenario began and since the browser last started. */
+	windowsRead = false;
+	/** How often the iPad went from full screen to windows or back (iPadOS 26 and later), for the whole job. */
+	windowChanges = 0;
 	/** The form of Add to Home Screen may still be open: the next `reset` starts the browser again (windows.ts `installWebApp`). */
 	formLeft = false;
 	/** The web views listed when the suite last chose its web context, or last saw it kept. */

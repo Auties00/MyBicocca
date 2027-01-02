@@ -57,7 +57,7 @@ import { change, hostZone, restore } from './settings.ts';
 import { run, simctl, until } from './shell.ts';
 import * as ui from './ui.ts';
 import { isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
-import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
+import { closeTabs, installWebApp, openedTab, resize, setWindow, windowsBetween } from './windows.ts';
 
 export interface LaunchOptions {
 	/** The site: its blank page is where the browser starts and every scenario begins. */
@@ -72,6 +72,11 @@ export interface LaunchOptions {
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
 const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
+/**
+ * What leaves the windows kept for the next scenario as they are: their own size, and what only looks or keeps evidence.
+ * Not the surroundings: "installed app" measures Safari's by them, to compare with an app on the whole screen.
+ */
+const BESIDE_WINDOWS = new Set(['window', 'windowing', 'reset', 'restart', 'alive', 'film', 'crashes', 'ownErrors', 'popups', 'screenshot', 'close']);
 /**
  * How long a script in the page may take, in ms. The page's functions answer at once or are asked again, and the
  * slowest answer in CI run 52878852159 took 34 s; the ones that hung took 540, 732 and 818 s, up to the scenario's end.
@@ -287,14 +292,25 @@ export class IosDevice implements Device, View {
 	async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
 		checkpoint();
 		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
+		const whole = async () => {
+			if (this.core.windowsKept && !BESIDE_WINDOWS.has(what)) await this.wholeScreen();
+			return work();
+		};
 		try {
-			return await machineWork(() => (watch ? Promise.race([work(), watch.crashed]) : work()));
+			return await machineWork(() => (watch ? Promise.race([whole(), watch.crashed]) : whole()));
 		} catch (error) {
 			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
 			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });
 		} finally {
 			watch?.stop();
 		}
+	}
+
+	/** The whole screen for a scenario that asks for no window, and the blank page it starts from, before its first step. */
+	private async wholeScreen() {
+		await setWindow(this, 'full');
+		await this.open(this.core.blank);
+		await this.calibrated();
 	}
 
 	/**
@@ -758,18 +774,25 @@ export class IosDevice implements Device, View {
 			}
 			if (left.length) console.log(`Over the page as the scenario began, closed: ${left.join('; ')}`);
 			if (core.installed && core.installed !== this) await core.installed.close();
-			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
+			core.windowsRead = false;
+			core.windowsKept = false;
+			const kept = this.windowing ? await windowsBetween(this) : false;
 			await restore(this);
 			const turned = core.screen.turned ? 'landscape' : 'portrait';
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.keysAway();
 			await closeTabs(this);
 			await this.openBlank();
-			// Without it presses start from an estimate; the markers still decide.
-			await this.calibrate().catch((error: Error) => {
-				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-				console.warn(`No calibration: ${error.message}`);
-			});
+			await this.calibrated();
+			core.windowsKept = kept;
+		});
+	}
+
+	/** Without it presses start from an estimate; the markers still decide. */
+	private async calibrated() {
+		await this.calibrate().catch((error: Error) => {
+			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+			console.warn(`No calibration: ${error.message}`);
 		});
 	}
 

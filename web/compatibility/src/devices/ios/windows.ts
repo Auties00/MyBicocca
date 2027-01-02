@@ -16,19 +16,82 @@ import { FIREFOX_BARS, sizeWindow, type Limits } from './windowSize.ts';
 /** What windows and tabs need of the device. */
 type View = Pick<
 	Whole,
-	'core' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
+	'core' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'readOrientation' | 'throughOpener' | 'losesTabs'
 >;
 
+/** The touches windows are changed by, a stand-in's in the tests. */
+type Hands = Pick<typeof ui, 'appWindow' | 'multitask' | 'divide' | 'settings' | 'shutSidebar' | 'windowCorner'>;
+
+/** From iPadOS 26 on full screen and windows are a choice in Settings, for every app. */
+const bySettings = (d: Pick<View, 'core'>) => parseVersion(d.core.sim.version).major >= 26;
+
+/**
+ * Whether the iPad has its apps in windows or on the whole screen, read from the iPad (iPadOS 26 and later): by the
+ * corner SpringBoard draws on a window. An open keyboard covers it: put away before it is taken for missing.
+ */
+async function windowsNow(d: View, hands: Pick<Hands, 'windowCorner'>): Promise<WindowMode> {
+	const { core } = d;
+	let corner = await hands.windowCorner(d.native);
+	if (!corner && core.state.window !== 'full' && (await keysAway(d))) corner = await hands.windowCorner(d.native);
+	if (!corner) return 'full';
+	// Stage Manager's windows have the same corner.
+	return core.state.window === 'stage-manager' ? 'stage-manager' : 'ipados-windows';
+}
+
+/**
+ * The windows as the next scenario finds them, and whether they stay. From iPadOS 26 on each change is a way through
+ * Settings and back, 60 to 80 minutes in each part of an iPad, and after one in five of them iPadOS 27.0's display
+ * service crashed on the 13-inch iPad (CI run 53129632384). The scenarios that size a window stand side by side: the
+ * windows stay for the next one, and give way to the whole screen before anything else is done (`IosDevice.guard`).
+ * They stay only where nothing else is to be put back, which was always done on the whole screen; but for the text size,
+ * set by simctl, and Page Zoom, which the scenarios set in a window too: of the same menu, by the same touches.
+ */
+export async function windowsBetween(d: View, hands: Hands = ui): Promise<boolean> {
+	const { core } = d;
+	if (!bySettings(d)) {
+		if (core.state.window !== 'full') await setWindow(d, 'full', hands);
+		return false;
+	}
+	const now = await windowsNow(d, hands);
+	if (now === 'full' && core.state.window === 'full') return false;
+	if (now !== core.state.window) console.log(`The iPad's windows are ${now}, where ${core.state.window} was left`);
+	if (now === 'ipados-windows' && nothingElse(core.state, core.baseline()) && (await d.readOrientation()) === core.baseline().orientation) {
+		core.state.window = now;
+		return true;
+	}
+	await setWindow(d, 'full', hands);
+	return false;
+}
+
+/** Whether nothing differs from the configuration but the windows, the text size and Page Zoom, which are put back in a window. */
+function nothingElse(state: View['core']['state'], base: View['core']['state']) {
+	return (
+		state.timeZone === undefined &&
+		state.desktopSite.on === base.desktopSite.on &&
+		(['colorScheme', 'reducedMotion', 'bars', 'orientation'] as const).every((key) => state[key] === base[key])
+	);
+}
+
 /** `hands`: the touches it is done by, a stand-in's in the tests. */
-export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui, 'appWindow' | 'multitask' | 'divide' | 'settings' | 'shutSidebar'> = ui) {
+export async function setWindow(d: View, mode: WindowMode, hands: Hands = ui) {
 	const { core } = d;
 	const modes = windowModes(core.sim.version, core.target.device);
 	if (!modes.includes(mode)) throw new Unsupported(`iPadOS ${core.sim.version} has no ${mode} this suite can drive`);
+	const settings = bySettings(d);
+	core.windowsKept = false;
 	const from = core.state.window;
-	if (mode === from) return;
+	if (settings) {
+		// Windows are seen by their corner; that none is seen does not prove the whole screen where windows were left.
+		const now = await windowsNow(d, hands);
+		core.windowsRead = true;
+		if (mode === now && (mode === from || mode !== 'full')) {
+			core.state.window = mode;
+			return;
+		}
+		console.log(`The iPad's windows, change ${++core.windowChanges} of this job: ${now} to ${mode}`);
+	} else if (mode === from) return;
 	core.state.window = mode;
 	core.mappings.clear();
-	const settings = parseVersion(core.sim.version).major >= 26;
 	// On its side the tree puts the menu's items and the Home Screen's icons where they are not drawn
 	// (iPad Air, iPadOS 17.5: "Split View" pressed chose Slide Over, Contacts said at 657,140 and drawn at
 	// 178,107): turned upright for these touches, and back with the windows as they then are.
@@ -85,6 +148,10 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 		}
 		if (!windowFits(mode, own, screen))
 			throw new DeviceFault(`The browser's window is ${Math.round(own.width)}x${Math.round(own.height)} on a ${Math.round(screen.width)}x${Math.round(screen.height)} screen: not ${mode}`);
+		// A window may be as large as the screen: on the whole screen it has no corner either.
+		if (settings && mode === 'full' && (await hands.windowCorner(d.native))) throw new DeviceFault("The browser's window still has its corner: not full");
+		// A browser started again meanwhile (`reopenNow`) was so before the choice was seen to hold.
+		if (settings) core.windowsRead = true;
 	} catch (error) {
 		// What went wrong is told, not what follows from it: the next reset starts from the window there is.
 		// A mode that is a setting may be on with the window still whole: it stays known until it is off.
@@ -158,12 +225,12 @@ async function stageManager(d: View, on: boolean) {
 const limits = new WeakMap<object, Record<'portrait' | 'landscape', Limits>>();
 
 /** iPadOS 26 windows: the corner dragged until the page's viewport has the size asked for, or the system's limit. */
-export async function resize(d: View, width: number, height: number, ratio?: number) {
+export async function resize(d: View, width: number, height: number, ratio?: number, hands: Hands & Pick<typeof ui, 'windowCard' | 'resizeWindow' | 'moveWindow'> = ui) {
 	const { core } = d;
 	// A person makes the browser a window before resizing it: the scenarios that size the page ask for
 	// a size, not for the windowing (CI run 51320866412, ios-26.5-tablet-2: 12 of them failed here).
-	// `reset` puts the windowing back.
-	if (core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows');
+	// `reset` puts the windowing back. What was left is not believed: read once a scenario, and after a new start.
+	if (core.windowsKept || !core.windowsRead || core.state.window !== 'ipados-windows') await setWindow(d, 'ipados-windows', hands);
 	const viewport = await d.viewport();
 	if (ratio !== undefined && ratio !== viewport.devicePixelRatio) throw new DeviceFault(`A real window keeps the screen's device pixel ratio (${viewport.devicePixelRatio}), not ${ratio}`);
 	const { screen, webView } = await d.screenPoints();
@@ -179,14 +246,14 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 				const v = await d.viewport();
 				return { width: v.innerWidth, height: v.innerHeight };
 			},
-			card: () => ui.windowCard(d.native, screen),
+			card: () => hands.windowCard(d.native, screen),
 			drag: async (dx, dy) => {
-				const card = await ui.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
+				const card = await hands.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
 				forget();
 				return card;
 			},
 			move: async (dx, dy) => {
-				const card = await ui.moveWindow(d.native, dx, dy, screen);
+				const card = await hands.moveWindow(d.native, dx, dy, screen);
 				forget();
 				return card;
 			},

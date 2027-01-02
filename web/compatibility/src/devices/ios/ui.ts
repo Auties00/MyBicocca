@@ -995,6 +995,17 @@ export async function resizeWindow(ui: Native, dx: number, dy: number, screen: S
 	}
 }
 
+/** Whether SpringBoard draws the corner windows are resized by (iPadOS 26 and later): apps are in windows now. */
+export async function windowCorner(ui: Native): Promise<boolean> {
+	await ui.native();
+	await turnTo(ui, 'com.apple.springboard');
+	try {
+		return (await displayed(ui, GRABBER)).length > 0;
+	} finally {
+		await turnTo(ui, 'auto');
+	}
+}
+
 /** The browser's window on the screen (iPadOS 26 and later), where XCUITest's own frame has it at 0,0. */
 export async function windowCard(ui: Native, screen: Size): Promise<Rect> {
 	await ui.native();

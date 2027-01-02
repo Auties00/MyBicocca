@@ -130,6 +130,7 @@ export async function reopenNow(d: View, url: string) {
 		core.expected = url;
 		core.mappings.clear();
 		core.keyboardSeen = false;
+		core.windowsRead = false;
 	};
 	if (core.target.browser === 'safari') {
 		const starts = await startUntilListed(
