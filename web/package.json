@@ -16,8 +16,8 @@
 		"build:consumer:demo": "npm run build:demo -w @mybicocca/consumer",
 		"build:admin": "npm run build -w @mybicocca/admin",
 		"check": "npm run check -w @mybicocca/consumer && npm run check -w @mybicocca/admin",
-		"test": "npm run test -w @mybicocca/consumer",
-		"typecheck": "npm run sync:phantom-stream && tsc -p packages/data-api && tsc -p packages/data-api/test && tsc -p packages/relay && tsc -p packages/telemetry",
+		"test": "npm run test -w @mybicocca/consumer && npm run test -w @mybicocca/admin && npm run test -w @mybicocca/lab-server",
+		"typecheck": "npm run sync:phantom-stream && tsc -p packages/data-api && tsc -p packages/data-api/test && tsc -p packages/relay && tsc -p packages/telemetry && tsc -p packages/lab-server && tsc -p packages/lab-server/test",
 		"lint": "prettier --check apps packages && eslint apps packages",
 		"format": "prettier --write apps packages"
 	},

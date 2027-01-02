@@ -1,0 +1,19 @@
+import { createContext } from 'svelte';
+import type { BuildingApi, Me } from './api.ts';
+import type { Editor } from './editor.svelte.ts';
+import type { WalkableAreas } from './plan.svelte.ts';
+import type { Venue } from './venue.svelte.ts';
+
+/** Everything the web Lab's pages share about the open building. */
+export interface Lab {
+	building: string;
+	me: Me;
+	/** True for viewers, who may look but not change anything. */
+	readonly: boolean;
+	api: BuildingApi;
+	venue: Venue;
+	editor: Editor;
+	walkable: WalkableAreas;
+}
+
+export const [getLab, setLab] = createContext<() => Lab>();

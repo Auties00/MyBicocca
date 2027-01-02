@@ -1,0 +1,75 @@
+name: Web Admin
+
+# Pull requests are checked by web-app.yml. There are no previews: they would skip the login in
+# front of the admin app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/apps/admin/**'
+      - 'web/packages/lab-server/**'
+      - 'web/packages/styles/**'
+      - 'web/packages/telemetry/**'
+      - 'web/package-lock.json'
+      - '.github/workflows/web-admin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-admin
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy & verify admin.mybicocca.it
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://admin.mybicocca.it
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Test
+        working-directory: web
+        run: npm run test -w @mybicocca/admin && npm run test -w @mybicocca/lab-server
+
+      - name: Build
+        working-directory: web
+        run: npm run build:admin
+
+      - name: Deploy
+        working-directory: web/apps/admin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      # A new domain takes a few minutes to answer the first time.
+      - name: Check that strangers are kept out
+        run: |
+          for attempt in $(seq 20); do
+            PAGE=$(curl -s -m 15 -o /dev/null -w '%{http_code} %{redirect_url}' https://admin.mybicocca.it/lab || true)
+            DATA=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://lab-api.mybicocca.it/lab/api/me || true)
+            echo "page: $PAGE, data: $DATA"
+            case "$PAGE $DATA" in
+              '302 https://'*'.cloudflareaccess.com/'*' 401') exit 0 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Expected the Cloudflare Access login on admin.mybicocca.it and 401 on lab-api.mybicocca.it"
+          exit 1

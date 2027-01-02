@@ -1,0 +1,53 @@
+import type { LabBuilding } from './building.ts';
+import type { LabRegistry } from './registry.ts';
+
+export interface Env {
+	ASSETS: Fetcher;
+	FILES: R2Bucket;
+	BUILDINGS: DurableObjectNamespace<LabBuilding>;
+	REGISTRY: DurableObjectNamespace<LabRegistry>;
+	/** The web Lab's host, behind Cloudflare Access. */
+	ADMIN_HOST: string;
+	/** The host phones and labtools use, with a token each. */
+	API_HOST: string;
+	/** The buildings that exist, separated by commas. */
+	LAB_BUILDINGS: string;
+	/** `https://<team>.cloudflareaccess.com`. */
+	ACCESS_TEAM_DOMAIN?: string;
+	/** The Access application's audience tag. */
+	ACCESS_AUD?: string;
+	/** Emails of those who are always editors, separated by commas; editors choose the others. */
+	LAB_EDITORS?: string;
+	/** On localhost only: who is signed in, without Access. */
+	LAB_DEV_USER?: string;
+	/** Where the data is kept; unset where the local runtime can't place it. */
+	JURISDICTION?: string;
+}
+
+const listed = (csv: string | undefined) =>
+	(csv ?? '')
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
+
+export const buildings = (env: Env) => listed(env.LAB_BUILDINGS);
+export const editors = (env: Env) => listed(env.LAB_EDITORS).map((e) => e.toLowerCase());
+
+function placed<T extends Rpc.DurableObjectBranded | undefined>(
+	namespace: DurableObjectNamespace<T>,
+	env: Env
+): DurableObjectNamespace<T> {
+	return env.JURISDICTION
+		? namespace.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction)
+		: namespace;
+}
+
+export function buildingStub(env: Env, building: string) {
+	const namespace = placed(env.BUILDINGS, env);
+	return namespace.get(namespace.idFromName(building));
+}
+
+export function registryStub(env: Env) {
+	const namespace = placed(env.REGISTRY, env);
+	return namespace.get(namespace.idFromName('registry'));
+}

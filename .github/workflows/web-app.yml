@@ -208,6 +208,10 @@ jobs:
         working-directory: web/apps/consumer
         run: npx wrangler versions upload --dry-run
 
+      - name: Verify the admin Wrangler bundle
+        working-directory: web/apps/admin
+        run: npx wrangler versions upload --dry-run
+
       - name: Upload built app
         uses: actions/upload-artifact@v4
         with:
