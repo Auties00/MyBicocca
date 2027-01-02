@@ -10,3 +10,4 @@ for l in $LABS; do MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixt
 export MYBICOCCA_ONLY="$ONLY"
 [ -z "$ONLY" ] || for n in 1 2 3; do one new $n; done
 exit $bad
+exit $bad
