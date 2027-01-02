@@ -1,0 +1,8 @@
+diff --git a/web/compatibility/src/suite/areas/turning.ts b/web/compatibility/src/suite/areas/turning.ts
+--- a/web/compatibility/src/suite/areas/turning.ts
++++ b/web/compatibility/src/suite/areas/turning.ts
+@@ -275,3 +275,3 @@
+-	scenario('a turned phone asks to be turned back', async (t, c) => {
++	for (let n = 0; n < 8; n++) scenario(n ? `lab turned ${n}` : 'a turned phone asks to be turned back', async (t, c) => {
+ 		const d = c.device;
+ 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');

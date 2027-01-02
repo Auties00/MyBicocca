@@ -1,0 +1,125 @@
+Date: Sat, 2 Jan 2027 11:38:20 +0100
+Subject: [PATCH] Compatibility: a phone is turned once its page was told that
+ it has scrolled
+
+The suite scrolled the services page by script and turned the phone 1 ms later. iOS 15.5 told the page of that scroll only with the turn, so the app knew no place but the top and put the page back there. The phone is now turned once the scroll event has come and the page stands, two frames later, where it was asked to.
+---
+ web/compatibility/src/page/index.ts           |  3 ++-
+ .../src/page/state.browser.test.ts            | 27 +++++++++++++++++++
+ web/compatibility/src/page/turnMessage.ts     | 20 +++++++++++++-
+ web/compatibility/src/suite/areas/turning.ts  |  4 +++
+ 4 files changed, 52 insertions(+), 2 deletions(-)
+
+diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
+index 92d1a0f76..df7757915 100644
+--- a/web/compatibility/src/page/index.ts
++++ b/web/compatibility/src/page/index.ts
+@@ -28,7 +28,7 @@ import { focusState, focusTooltip, keysSeen, markOpener, markTrigger, openerPres
+ import { placeMarks, textBoxes } from './drawn.ts';
+ import { hoverOnly } from './hover.ts';
+ import { inspect } from './inspect.ts';
+-import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
++import { fieldKept, pressMeets, scrollPlace, scrollTold, turnMessage } from './turnMessage.ts';
+ import { focusObscured, focusPlace } from './obscured.ts';
+ import { aimed, erase, paint, repaintOver, target } from './marks.ts';
+ import { fillWindow, inReach, liftFromBottom, panFrom, seek, unseen } from './seek.ts';
+@@ -91,6 +91,7 @@ export const api = {
+ 	pressMeets,
+ 	fieldKept,
+ 	scrollPlace,
++	scrollTold,
+ 	pageGrip,
+ 	pending,
+ 	exists,
+diff --git a/web/compatibility/src/page/state.browser.test.ts b/web/compatibility/src/page/state.browser.test.ts
+index 746046e8f..536c53c79 100644
+--- a/web/compatibility/src/page/state.browser.test.ts
++++ b/web/compatibility/src/page/state.browser.test.ts
+@@ -403,6 +403,33 @@ inBrowsers(() => {
+ 		assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
+ 	});
+ 
++	test('scrollTold: where the page stands once it was told of its scroll, and not before; one that cannot move is told at once', async () => {
++		await open('checks');
++		await browser.execute(() => {
++			document.body.style.minHeight = '5000px';
++			scrollTo(0, 0);
++		});
++		await delay(200);
++		// In one step of the page's own: no event can have come in between.
++		const inOneStep = await browser.execute(() => {
++			const ci = (window as unknown as { __ci: PageApi }).__ci;
++			return [ci.scrollPlace(300), ci.scrollTold()];
++		});
++		assert.deepEqual(inOneStep, [300, null]);
++		const told = async () => {
++			for (let i = 0; i < 40; i++) {
++				const at = await call('scrollTold');
++				if (at !== null) return at;
++				await delay(50);
++			}
++			return null;
++		};
++		assert.equal(await told(), 300);
++		// Where it stands already nothing moves, and no event comes.
++		assert.equal(await call('scrollPlace', 300), 300);
++		assert.equal(await told(), 300);
++	});
++
+ 	test('turnMessage: the message alone, under an open modal dialog, missing, and with a control showing through', async () => {
+ 		await open('checks');
+ 		const none = await call('turnMessage');
+diff --git a/web/compatibility/src/page/turnMessage.ts b/web/compatibility/src/page/turnMessage.ts
+index ee3d5f244..e62a4b883 100644
+--- a/web/compatibility/src/page/turnMessage.ts
++++ b/web/compatibility/src/page/turnMessage.ts
+@@ -85,12 +85,30 @@ export function fieldKept(css: string) {
+ 	return field ? { value: field.value, focused: document.activeElement === field } : null;
+ }
+ 
++/** Where the page stood two frames after it was told of its last scroll by `scrollPlace`; null until then. */
++let toldAt: number | null = null;
++
+ /** Scrolls the window to `to` px from the top, if given; says where it stands. */
+ export function scrollPlace(to?: number): number {
+-	if (typeof to === 'number') scrollTo({ top: to, behavior: 'instant' });
++	if (typeof to === 'number') {
++		toldAt = null;
++		const before = scrollY;
++		const told = (event?: Event) => {
++			if (event && event.target !== document) return;
++			document.removeEventListener('scroll', told, true);
++			requestAnimationFrame(() => requestAnimationFrame(() => (toldAt = Math.round(scrollY))));
++		};
++		document.addEventListener('scroll', told, true);
++		scrollTo({ top: to, behavior: 'instant' });
++		// A page that did not move is told of nothing.
++		if (scrollY === before) told();
++	}
+ 	return Math.round(scrollY);
+ }
+ 
++/** Where the page stood once it had been told of the scroll `scrollPlace` made; null while it has not. */
++export const scrollTold = (): number | null => toldAt;
++
+ /**
+  * What a press at the middle of `css` would meet: `control` (it or what is inside it), `picture` (the player's
+  * `.surface`, as once its controls have stepped aside: they turn `pointer-events: none` at once while still
+diff --git a/web/compatibility/src/suite/areas/turning.ts b/web/compatibility/src/suite/areas/turning.ts
+index 5905609cf..201a69e28 100644
+--- a/web/compatibility/src/suite/areas/turning.ts
++++ b/web/compatibility/src/suite/areas/turning.ts
+@@ -280,6 +280,10 @@ area(() => {
+ 		await noMessage(d, 'upright');
+ 		// The page scrolled down: turned and back, it stands where it stood.
+ 		const placed = await d.call('scrollPlace', [300]);
++		// Turned once the page has been told of its scroll, as the app goes by that (scrollPlaces.ts). Turned 1 ms after
++		// it, iOS 15.5 told of it only with the turn, and the app put the page back to where it had stood before (CI run
++		// 53256142926).
++		await until(() => d.call('scrollTold', [], { again: true }), (at) => at === placed, `the page to be told that it was scrolled to ${placed} px`);
+ 		await turnUpright(d, 'landscape');
+ 		await messageShows(d, `turned, the page scrolled to ${placed} px`);
+ 		await turnUpright(d, 'portrait');
+-- 
+2.45.0.windows.1
+

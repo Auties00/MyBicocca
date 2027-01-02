@@ -1,0 +1,232 @@
+Date: Sat, 2 Jan 2027 10:31:04 +0100
+Subject: [PATCH] Compatibility: a simulator that does not boot is given up
+ after 6 minutes, and another one is tried
+
+On iOS 26.0 eight of 44 first boots never ended, and each waited 20 minutes before the Mac was given up. No boot that came to an end took more than 181 s in two full runs. The first boot now has 6 minutes; then another simulator of the same type is made and booted once, with 6 minutes too. If that one hangs as well, the machine's setup stopped, as before. What simctl says of a boot is read as it comes, so a boot that hangs says where.
+---
+ .../src/devices/ios/firstBoot.test.ts         | 65 +++++++++++++++++++
+ .../src/devices/ios/firstBoot.ts              | 58 +++++++++++++++++
+ .../src/devices/ios/provision.ts              | 35 +++++-----
+ 3 files changed, 143 insertions(+), 15 deletions(-)
+ create mode 100644 web/compatibility/src/devices/ios/firstBoot.test.ts
+ create mode 100644 web/compatibility/src/devices/ios/firstBoot.ts
+
+diff --git a/web/compatibility/src/devices/ios/firstBoot.test.ts b/web/compatibility/src/devices/ios/firstBoot.test.ts
+new file mode 100644
+index 000000000..f2bed894d
+--- /dev/null
++++ b/web/compatibility/src/devices/ios/firstBoot.test.ts
+@@ -0,0 +1,65 @@
++// A first boot that hangs is given up and made once more with another simulator; nothing else is.
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { SimulatorStill } from '../device.ts';
++import { BOOT, BOOT_MS, firstBoot, lastSaid } from './firstBoot.ts';
++import { NoAnswer, beforeBrowser } from './shell.ts';
++
++/** Simulators made one after the other, each boot ending as `ends` says, or well. */
++function mac(...ends: (Error | undefined)[]) {
++	const did: string[] = [];
++	let made = 0;
++	const run = () =>
++		firstBoot(
++			async () => (did.push(`made ${++made}`), `sim-${made}`),
++			async (udid, which) => {
++				did.push(`${udid}: ${which}`);
++				const end = ends[made - 1];
++				if (end) throw end;
++			}
++		);
++	return { did, run };
++}
++const hung = () => new NoAnswer(`${BOOT} (it has failed to finish booting)`, BOOT_MS);
++
++test('a simulator that boots is the one used, and no other is made', async () => {
++	const { did, run } = mac();
++	assert.equal(await run(), 'sim-1');
++	assert.deepEqual(did, ['made 1', 'sim-1: boot 1 of at most 2']);
++});
++
++test('where the first boot hangs another simulator is made and booted, and the log says so', async (t) => {
++	const log = t.mock.method(console, 'log', () => {});
++	const { did, run } = mac(hung());
++	assert.equal(await run(), 'sim-2');
++	assert.deepEqual(did, ['made 1', 'sim-1: boot 1 of at most 2', 'made 2', 'sim-2: boot 2 of 2, another simulator']);
++	assert.match(String(log.mock.calls[0]?.arguments[0]), /did not boot in 360 s \(boot 1 of at most 2\)/);
++});
++
++test('a second boot that hangs is the machine’s fault: no third', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	const { did, run } = mac(hung(), hung());
++	await assert.rejects(beforeBrowser(run), (error: unknown) => error instanceof SimulatorStill && /before the browser was opened: The simulator's boot/.test(error.message));
++	assert.equal(did.filter((d) => d.startsWith('made')).length, 2);
++});
++
++test('what fails otherwise, and Safari’s first start without an answer, is not tried with another simulator', async () => {
++	for (const error of [Error('no such runtime'), new NoAnswer("Safari's first start (simctl launch)", 120_000)]) {
++		const { did, run } = mac(error);
++		await assert.rejects(run(), error);
++		assert.equal(did.filter((d) => d.startsWith('made')).length, 1);
++	}
++});
++
++test('what a boot said last is its last look: how long, what for and why', () => {
++	// As simctl of Xcode 26.6 writes it on a terminal (iOS 26.0, 2 Jan 2027).
++	const look = (at: string, reason: string) => `[2027-01-02 09:57:15 +0000] Status=2, isTerminal=NO, Elapsed=${at}.\r\n\tWaiting on Data Migration\r\n\t\tReason:${reason}\r\n\r\n`;
++	const words = `^D\b\bMonitoring boot status for lab 1 (A0085ECD).\r\n${look('00:18', 'Running plugin one')}${look('05:59', 'Running plugin two')}`;
++	assert.equal(lastSaid(words), '[2027-01-02 09:57:15 +0000] Status=2, isTerminal=NO, Elapsed=05:59.; Waiting on Data Migration; Reason:Running plugin two');
++	assert.equal(lastSaid(''), 'nothing');
++	assert.equal(lastSaid('^D\b\bMonitoring boot status for lab 1 (A0085ECD).\n'), 'Monitoring boot status for lab 1 (A0085ECD).');
++});
++
++test('a boot is given nearly twice as long as the longest that came to an end', () => {
++	assert.ok(BOOT_MS > 1.9 * 181_000);
++});
+diff --git a/web/compatibility/src/devices/ios/firstBoot.ts b/web/compatibility/src/devices/ios/firstBoot.ts
+new file mode 100644
+index 000000000..cc0713549
+--- /dev/null
++++ b/web/compatibility/src/devices/ios/firstBoot.ts
+@@ -0,0 +1,58 @@
++// The first boot of a simulator: given up after BOOT_MS, and then made once more with another simulator.
++import { readFile } from 'node:fs/promises';
++import { NoAnswer, answered, run } from './shell.ts';
++
++/**
++ * How long a boot may take. The 81 boots of two full runs that came to an end took 181 s at most, half of them 88 s or
++ * less (CI runs 53129632384 and 53256142926, 2 Jan 2027). On iOS 26.0 eight of 44 never did, in the 20 minutes they
++ * were given, while 99 s was the longest of the others: a boot that takes longer than this is one that hangs.
++ */
++export const BOOT_MS = 6 * 60_000;
++
++/** What `answered` calls a boot (shell.ts): a boot without an answer is known by it. */
++export const BOOT = "The simulator's boot";
++
++/**
++ * What `simctl bootstatus -d` said last: how long the boot had taken, what it waited for and why. It tells all of it
++ * anew every second.
++ */
++export function lastSaid(words: string): string {
++	// The terminal's own signs go: it begins with "^D" and two steps back.
++	const told = words.replace(/\^D[\b]*|\r/g, '').split(/\n(?=\[[^\]]*\] Status=)/).at(-1)!;
++	const lines = told.split('\n').map((line) => line.trim()).filter(Boolean);
++	return lines.join('; ').slice(0, 400) || 'nothing';
++}
++
++/**
++ * Waits until the simulator has booted, BOOT_MS at most. simctl keeps what it says to itself until it ends, where
++ * nobody reads along: eight boots that hung left no word of how far they had come. So it is given a terminal
++ * (`script`, which writes each word to `words` at once), and a boot that hangs says where. One that was looked at
++ * said no more than that it was being watched: 201 processes stood still, and the Mac was at rest.
++ */
++export async function booted(udid: string, words: string): Promise<void> {
++	await answered(BOOT, BOOT_MS, () =>
++		run('script', ['-q', '-t', '0', words, 'xcrun', 'simctl', 'bootstatus', udid, '-b', '-d'], { timeout: BOOT_MS }).catch(async (error: unknown) => {
++			throw Error(`it said last: ${lastSaid(await readFile(words, 'utf8').catch(() => ''))}`, { cause: error });
++		})
++	);
++}
++
++/**
++ * Makes a simulator and boots it; where the boot hangs, makes another and boots that one. Another, as the first one's
++ * own data may be what it hung on: on a Mac where one hung, the next three, each new, came up in 80 to 111 s (lab
++ * run 53279389915). Gives the one that booted. What fails otherwise is not tried again, and a second
++ * boot that hangs is the machine's fault, as the first was before (shell.ts `beforeBrowser`).
++ */
++export async function firstBoot(make: () => Promise<string>, boot: (udid: string, which: string) => Promise<void>): Promise<string> {
++	const first = await make();
++	try {
++		await boot(first, 'boot 1 of at most 2');
++		return first;
++	} catch (error) {
++		if (!(error instanceof NoAnswer && error.message.startsWith(BOOT))) throw error;
++		console.log(`::warning title=A simulator did not boot::The simulator did not boot in ${error.after / 1000} s (boot 1 of at most 2), so another of the same type is made. ${error.message}`);
++	}
++	const second = await make();
++	await boot(second, 'boot 2 of 2, another simulator');
++	return second;
++}
+diff --git a/web/compatibility/src/devices/ios/provision.ts b/web/compatibility/src/devices/ios/provision.ts
+index d86ef5da9..7d531f799 100644
+--- a/web/compatibility/src/devices/ios/provision.ts
++++ b/web/compatibility/src/devices/ios/provision.ts
+@@ -25,8 +25,9 @@ import { APPIUM_HOME, installAppium } from '../../setup/appium.ts';
+ import { Abandoned } from '../device.ts';
+ import { bundleOf } from './capabilities.ts';
+ import { checked } from './lease.ts';
+-import { answered, beforeBrowser, firstStart, run, simctl, until, xcrun } from './shell.ts';
++import { beforeBrowser, firstStart, run, simctl, until, xcrun } from './shell.ts';
+ import { deniesCamera, denyCamera, forgetSitesIn } from './sitePreferences.ts';
++import { booted, firstBoot } from './firstBoot.ts';
+ import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
+ import {
+ 	APPS,
+@@ -126,10 +127,16 @@ async function provisionOnce(target: IosTarget): Promise<Provisioned> {
+ 	const runtime = await ensureRuntime(target.version, xcode);
+ 	const wda = await buildWda();
+ 	const app = await browserApp(target);
+-	const udid = await createSimulator(target);
+-	// Before the first boot, or not at all: a runtime whose folder is not known fails here.
+-	const switched = heavy(target.version) ? switchOff(udid, runtime.runtimeRoot) : undefined;
+-	await boot(udid, target, { switched });
++	let switched: string | undefined;
++	const udid = await firstBoot(
++		async () => {
++			const made = await createSimulator(target);
++			// Before the first boot, or not at all: a runtime whose folder is not known fails here.
++			switched = heavy(target.version) ? switchOff(made, runtime.runtimeRoot) : undefined;
++			return made;
++		},
++		(made, which) => boot(made, target, { switched, which })
++	);
+ 	if (app) await simctl(udid).installApp(app);
+ 	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') await startsOnce(udid, target, APPS[target.browser]);
+ 	await configure(udid, target);
+@@ -346,16 +353,14 @@ async function createSimulator(target: IosTarget): Promise<string> {
+ }
+ 
+ /**
+- * Boots and waits until SpringBoard accepts app launches (before XCTest starts): 20 minutes at most at
+- * the first boot, 10 at a restart. The first boot of a runtime just downloaded builds its caches for
+- * minutes: an iPad's on iOS 26.0 was not done after 10 twice, and provisioning's second try deleted the
+- * simulator and began again from nothing (ios-26.0-tablet-1-part2, CI run 51976516744). How long the
+- * boot took is said, and at the first one what was `switched` off before it.
++ * Boots and waits until SpringBoard accepts app launches (before XCTest starts), BOOT_MS at most, at the first
++ * boot and at a restart. How long the boot took is said, `which` boot it was, and at the first one what was
++ * `switched` off before it.
+  */
+ async function boot(
+ 	udid: string,
+ 	target: IosTarget,
+-	{ switched = 'What no page test needs stays switched off', settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000 }: { switched?: string; settleMs?: number; beforeMs?: number; bootMs?: number }
++	{ switched = 'What no page test needs stays switched off', which = 'a restart', settleMs = 8 * 60_000, beforeMs = 5 * 60_000 }: { switched?: string; which?: string; settleMs?: number; beforeMs?: number }
+ ) {
+ 	const s = sim(udid);
+ 	const relieved = heavy(target.version);
+@@ -370,8 +375,8 @@ async function boot(
+ 		if (!/current state: Booted/i.test(error.message)) throw error;
+ 	});
+ 	const started = Date.now();
+-	await answered("The simulator's boot", bootMs, () => s.startBootMonitor({ timeout: bootMs, shouldPreboot: true }));
+-	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
++	await booted(udid, join(temp(), `boot-${udid}.txt`));
++	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s (${which})`);
+ 	// The machine is let settle before Safari, WebDriverAgent and the first page (loadOff.ts).
+ 	if (relieved) {
+ 		lines.push(`The machine ${await settle(undefined, settleMs)}`);
+@@ -395,10 +400,10 @@ export async function reboot(udid: string, target: IosTarget) {
+ 		const device = Object.values(await s.getDevices()).flat().find((d) => d.udid === udid);
+ 		return !device || /shutdown/i.test(device.state);
+ 	});
+-	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 10 of them:
++	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 6 of them:
+ 	// 3 before the boot (the 1-minute load falls by e a minute at best: from 170 to 6 takes 3.3) and 1 after,
+ 	// not 5 and 8 as at the first boot.
+-	await boot(udid, target, { settleMs: 60_000, beforeMs: 3 * 60_000, bootMs: 10 * 60_000 });
++	await boot(udid, target, { settleMs: 60_000, beforeMs: 3 * 60_000 });
+ 	await configure(udid, target);
+ }
+ 
+-- 
+2.45.0.windows.1
+
