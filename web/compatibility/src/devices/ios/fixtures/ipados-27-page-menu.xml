@@ -1,0 +1,23 @@
+<!-- Safari's page menu, open, on an iPad Air with iPadOS 27.2: its buttons. -->
+<menu>
+	<XCUIElementTypeButton name="SidebarButton" label="Show Sidebar" visible="false" x="10" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="BackButton" label="Back" visible="false" x="80" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton value="‎127.0.0.1" name="SearchFieldItemView?isActive=true&amp;UUID=873429C3-7536-40E6-9943-B60B220B50B1&amp;isPinned=false&amp;isDistractionControlOverlayUp=false" label="Address" visible="false" x="401" y="32" width="378" height="58"/>
+	<XCUIElementTypeButton name="MoreMenuButton" label="Page Menu" visible="false" x="401" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="ReloadButton" label="Reload Page" visible="false" x="735" y="32" width="35" height="58"/>
+	<XCUIElementTypeButton name="ShareButton" label="Share" visible="false" x="996" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="NewTabButton" label="New tab" visible="false" x="1054" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="TabOverviewButton" label="Tabs" visible="false" x="1112" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="FastAddBookmark" label="Add to Bookmarks" visible="true" x="380" y="103" width="236" height="75"/>
+	<XCUIElementTypeButton name="Add Bookmark to…" label="Add Bookmark to…" visible="true" x="380" y="177" width="236" height="75"/>
+	<XCUIElementTypeButton name="FindOnPage" label="Find on Page" visible="true" x="380" y="269" width="236" height="51"/>
+	<XCUIElementTypeButton name="Page Zoom, 100%" label="Page Zoom, 100%" visible="true" x="380" y="319" width="236" height="73"/>
+	<XCUIElementTypeButton name="NotifyMeWhenButton" label="Notify Me" visible="true" x="380" y="391" width="236" height="51"/>
+	<XCUIElementTypeButton name="Scribble" label="Hide Distracting Items" visible="true" x="380" y="442" width="236" height="75"/>
+	<XCUIElementTypeButton name="MagicExtensionsEntryPageMenuButton" label="Describe Extension" visible="true" x="380" y="533" width="236" height="75"/>
+	<XCUIElementTypeButton name="Tab Actions" label="Tab Actions" visible="false" x="380" y="625" width="236" height="51"/>
+	<XCUIElementTypeButton name="Privacy &amp; Security" label="Privacy &amp; Security" visible="false" x="380" y="675" width="236" height="75"/>
+	<XCUIElementTypeButton name="ToggleDesktopMobileWebsite" label="Request Mobile Website" visible="false" x="380" y="750" width="236" height="75"/>
+	<XCUIElementTypeButton name="HideToolbar" label="Hide Toolbar" visible="false" x="380" y="824" width="236" height="51"/>
+	<XCUIElementTypeButton name="WebsiteSettings" label="Website Settings…" visible="false" x="380" y="875" width="236" height="75"/>
+</menu>

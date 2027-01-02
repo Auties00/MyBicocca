@@ -1,0 +1,134 @@
+name: Pull request page
+description: >-
+  Hands something to the pull request's checks page (`web-compatibility/pr/<n>/` on R2, the page of
+  src/publish/page): a preview's links, a notice, the newest commit, or a workflow's results; and
+  keeps the bot's one comment on the pull request: one line, one link to that page. The bot's older
+  comments (the compatibility report, the web, Android and landing previews, the screenshot
+  reminders) are deleted once the link is there.
+inputs:
+  name:
+    description: >-
+      Which links these are, the page's `links/<name>.json`, `web`, `android` or `landing`; a
+      notice, `android-screenshots` or `web-screenshots`; `head`, the pull request's newest
+      commit, whose checks the page follows from GitHub's API (pr-page.yml); or `results`, a
+      workflow's results, one file a part (`results`).
+    required: true
+  links:
+    description: The links, a JSON object (https addresses only are shown).
+    required: false
+    default: '{}'
+  missing:
+    description: For a notice, the missing screenshots, one per line; none clears it.
+    required: false
+    default: ''
+  results:
+    description: >-
+      For `results`, a workflow's parts, one JSON object a line: {"part", "state" (the job's
+      result), "format" ("junit" or none), "files" (a folder of its reports, downloaded before)}.
+      The parts are the page's (src/publish/page/checks.json); results.mjs reads the reports.
+    required: false
+    default: ''
+  pr:
+    description: The pull request's number.
+    required: true
+  sha:
+    description: The commit the links are of; the page leaves out links of another commit than its run's.
+    required: true
+  bucket:
+    description: The R2 bucket of the compatibility reports.
+    required: true
+  public-url:
+    description: The bucket's public address.
+    required: true
+  cloudflare-api-token:
+    description: For wrangler.
+    required: true
+  cloudflare-account-id:
+    description: For wrangler.
+    required: true
+  github-token:
+    description: A token that may write the pull request's comments.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Before the step that has the token.
+    - name: Install wrangler
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/wrangler.sh"
+    - name: Put the links on the pull request's page
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        LINKS: ${{ inputs.links }}
+        MISSING: ${{ inputs.missing }}
+        RESULTS: ${{ inputs.results }}
+        RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        PR: ${{ inputs.pr }}
+        SHA: ${{ inputs.sha }}
+        REPO: ${{ github.repository }}
+        BUCKET: ${{ inputs.bucket }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        PAGE: ${{ github.workspace }}/web/compatibility/src/publish/page
+      run: |
+        set -euo pipefail
+        case "$NAME" in
+          web|android|landing|head|results) ;;
+          android-screenshots|web-screenshots) LINKS=$(jq -nc --arg m "$MISSING" '{ missing: ($m | split("\n") | map(select(length > 0))) }') ;;
+          *) echo "Unknown links: $NAME"; exit 1 ;;
+        esac
+        [[ "$PR" =~ ^[0-9]+$ ]] || { echo "Not a pull request number: $PR"; exit 1; }
+        out=$(mktemp -d)
+        [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a commit: $SHA"; exit 1; }
+        jq -c --arg sha "$SHA" --arg repo "$REPO" --argjson pr "$PR" --argjson at "$(date +%s)000" '. + { sha: $sha, repository: $repo, pr: $pr, at: $at }' <<<"$LINKS" > "$out/links.json"
+        put() {
+          "$GITHUB_ACTION_PATH/node_modules/.bin/wrangler" r2 object put "${BUCKET}/web-compatibility/pr/${PR}/$1" \
+            --file "$2" --remote --content-type "$3" --cache-control "no-cache"
+        }
+        if [ "$NAME" = results ]; then
+          node "$GITHUB_ACTION_PATH/results.mjs" "$out/results" "$SHA" "$RUN" <<<"$RESULTS"
+          for f in "$out"/results/*.json; do put "results/${SHA}/$(basename "$f")" "$f" application/json; done
+        else
+          put "links/${NAME}.json" "$out/links.json" application/json
+        fi
+        # The page itself, so that its address works before any run has written it.
+        put index.html "$PAGE/index.html" "text/html; charset=utf-8"
+        put page.css "$PAGE/page.css" "text/css; charset=utf-8"
+        put guard.js "$PAGE/guard.js" "text/javascript; charset=utf-8"
+        put progress.js "$PAGE/progress.js" "text/javascript; charset=utf-8"
+        put page.js "$PAGE/page.js" "text/javascript; charset=utf-8"
+        put checks.json "$PAGE/checks.json" application/json
+        # The page's icons, made from the app's own one (icons.mjs), never a copy of it.
+        node "$PAGE/icons.mjs" "$GITHUB_WORKSPACE/web/apps/consumer/static/favicon.svg" "$out/icons"
+        for f in icon.svg icon-passed.svg icon-failed.svg icon-running.svg; do put "$f" "$out/icons/$f" image/svg+xml; done
+        # The web app's two faces, from its own fonts (write.ts names them).
+        put instrument-sans.woff2 "$GITHUB_WORKSPACE/web/apps/consumer/static/fonts/instrument-sans-latin.woff2" font/woff2
+        put newsreader.woff2 "$GITHUB_WORKSPACE/web/apps/consumer/static/fonts/newsreader-latin.woff2" font/woff2
+        # The previews' QR codes at once (qr.mjs), after the page and links are up: a decoration, so a
+        # failure here only warns. uqr as package-lock.json pins it, its tarball checked against the
+        # lock's integrity before it is unpacked, run without the step's environment (no token).
+        qr() {
+          local lock="$GITHUB_WORKSPACE/web/compatibility/package-lock.json" url want got
+          url=$(jq -r '.packages["node_modules/uqr"].resolved' "$lock") || return 1
+          want=$(jq -r '.packages["node_modules/uqr"].integrity' "$lock") || return 1
+          [[ "$url" =~ ^https://registry\.npmjs\.org/uqr/-/uqr-[0-9.]+\.tgz$ ]] || { echo "Not uqr's tarball: $url"; return 1; }
+          curl -fsSL --retry 3 --max-time 30 "$url" -o "$out/uqr.tgz" || return 1
+          got="sha512-$(openssl dgst -sha512 -binary "$out/uqr.tgz" | base64 -w0)"
+          [ "$got" = "$want" ] || { echo "uqr's tarball is not the one the lock pins"; return 1; }
+          mkdir "$out/uqr" && tar -xzf "$out/uqr.tgz" -C "$out/uqr" --strip-components=1 || return 1
+          env -i PATH="$PATH" node "$GITHUB_ACTION_PATH/qr.mjs" "$out/uqr" "$out/links.json" "$out" || return 1
+          for f in "$out"/qr/*.svg; do [ -e "$f" ] && { put "qr/$(basename "$f")" "$f" image/svg+xml || return 1; }; done
+          return 0
+        }
+        case "$NAME" in
+          web|android|landing) qr || echo "::warning title=QR codes::The previews' QR codes were not made; the page shows the tiles without them." ;;
+        esac
+    - name: Keep the bot's one comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        PUBLIC_URL: ${{ inputs.public-url }}
+      run: bash "$GITHUB_ACTION_PATH/comment.sh"

@@ -1,0 +1,81 @@
+// The Google Play FDFE answers the APK updater reads (src/pins/play): the protocol the Play Store
+// app and the Aurora Store speak. Only the fields read are declared, with the numbers and types the
+// published Google Play schema gives them (AuroraOSS gplayapi, NoMore201 googleplay-api), checked
+// against live /details and /delivery answers. Generated into src/pins/play/gen by `npm run proto`.
+syntax = "proto2";
+
+package googleplay;
+
+// Every FDFE answer: the endpoint's own message in the payload.
+message ResponseWrapper {
+  optional Payload payload = 1;
+}
+
+message Payload {
+  optional DetailsResponse details_response = 2;
+  optional DeliveryResponse delivery_response = 21;
+}
+
+// /details
+message DetailsResponse {
+  optional DocV2 doc_v2 = 4;
+}
+
+message DocV2 {
+  optional DocumentDetails details = 13;
+}
+
+message DocumentDetails {
+  optional AppDetails app_details = 1;
+}
+
+message AppDetails {
+  optional int32 version_code = 3;
+  optional string version_string = 4;
+  // What Play installs first: Google Play services, a Trichrome library.
+  optional Dependencies dependencies = 34;
+  // Whether the asking account is in the app's testing program (the beta), as the Aurora Store reads it.
+  optional TestingProgramInfo testing_program_info = 35;
+}
+
+message Dependencies {
+  repeated Dependency dependency = 3;
+}
+
+message Dependency {
+  optional string package_name = 1;
+  optional int32 version = 2;
+}
+
+message TestingProgramInfo {
+  optional bool subscribed = 2;
+  optional bool subscribed1 = 3;
+}
+
+// /delivery
+message DeliveryResponse {
+  optional int32 status = 1;
+  optional AndroidAppDeliveryData app_delivery_data = 2;
+}
+
+message AndroidAppDeliveryData {
+  optional int64 download_size = 1;
+  optional string download_url = 3;
+  // The cookies the CDN asks for with the download.
+  repeated HttpCookie download_auth_cookie = 5;
+  repeated SplitDeliveryData split_delivery_data = 15;
+  // The APK's SHA-256, base64url without padding.
+  optional string sha256 = 19;
+}
+
+message SplitDeliveryData {
+  optional string name = 1;
+  optional int64 download_size = 2;
+  optional string download_url = 5;
+  optional string sha256 = 9;
+}
+
+message HttpCookie {
+  optional string name = 1;
+  optional string value = 2;
+}

@@ -1,0 +1,81 @@
+name: Android host
+description: >-
+  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, the emulator and its
+  system image, Appium with its UiAutomator2 driver, ffmpeg and the JDK the driver needs.
+inputs:
+  system-image:
+    description: The emulator's system image, as sdkmanager names it.
+    required: true
+  test-app:
+    description: >-
+      'true' for a job that builds the suite's own test app (the WebView and Custom Tabs targets and
+      prototypes): Gradle's downloads are taken from the cache for it.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Allow the emulator to use KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # The image's command-line tools (12.0) predate the Pixel Fold: their avdmanager has no
+    # `pixel_fold` profile, which the foldables' hinge needs. A pinned newer release (sdkmanager checks
+    # it against Google's repository) takes the place of `latest`, which the emulator action and
+    # src/devices/android/emulator.ts both use.
+    - name: Command-line tools that know the Pixel Fold
+      shell: bash
+      run: |
+        sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        # The shell runs with pipefail: `yes` ends on a broken pipe once sdkmanager stops reading.
+        (yes || true) | node web/compatibility/src/setup/steadily.ts "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0'
+        sudo rm -rf "$sdk/cmdline-tools/latest"
+        sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
+        devices=$("$sdk/cmdline-tools/latest/bin/avdmanager" list device -c)
+        grep -qx pixel_fold <<<"$devices" || { echo "avdmanager has no pixel_fold: $devices" >&2; exit 1; }
+    # All that android-emulator-runner installs: it asks for each package once, with no limit, and the job
+    # it fails counts as the suite's verdict. Here a download that was cut off is tried again, and the next
+    # wave takes the target when that fails too (CI run 52860278744, Android 16's image after 79 s: "Failed
+    # to download package archive ... closed"). The runner then finds them there.
+    - name: The emulator and its system image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.system-image }}
+      run: |
+        api=${IMAGE#system-images;android-}
+        node web/compatibility/src/setup/steadily.ts "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-${api%%;*}" "$IMAGE"
+    # ffmpeg on PATH: the driver's screen recorder joins its 3-minute pieces with it (films longer
+    # than 3 minutes fail without it). It comes from Ubuntu's archive, so only Ubuntu's own sources
+    # are refreshed (`sources.list` up to 22.04, `ubuntu.sources` from 24.04): a third-party source
+    # the image carries fails `apt-get update` with it (CI run 50856409011: packages.microsoft.com
+    # answered 403 for noble's InRelease, exit code 100).
+    - name: Install Appium
+      shell: bash
+      run: |
+        node web/compatibility/src/setup/appium.ts android
+        steadily() { node web/compatibility/src/setup/steadily.ts "$@"; }
+        for list in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+          [ -f "$list" ] || continue
+          steadily sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0
+        done
+        steadily sudo apt-get install -y -qq ffmpeg
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    # The test app's Gradle downloads (the wrapper's distribution and the plugins' and libraries'
+    # artifacts): Maven Central answered GitHub's runners with HTTP 429 Too Many Requests when every job
+    # fetched them (CI run 51154186076's Custom Tabs prototype, "Could not resolve
+    # org.jetbrains.kotlin:kotlin-stdlib:2.2.21"). .github/workflows/caches.yml saves them.
+    - name: The test app's Gradle downloads
+      if: inputs.test-app == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+        key: gradle-test-app-${{ runner.os }}-${{ hashFiles('web/compatibility/src/devices/android/apps/gradle/wrapper/gradle-wrapper.properties', 'web/compatibility/src/devices/android/apps/**/*.gradle.kts', 'web/compatibility/src/devices/android/apps/gradle.properties') }}

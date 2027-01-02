@@ -2,15 +2,21 @@
 package it.attendance100.mybicocca.data.remote.esse3.api
 
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3CourseRatings
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
 
 /** The data the SDK ships along with its code, read out of its resources. */
 object Esse3Resources {
     /** The students' opinions of every course since the academic year 2013/2014, crawled ahead of time from the published questionnaires' results. Decoded on every call: keep the result. */
     fun courseRatings(): Esse3CourseRatings = read("/it/attendance100/mybicocca/data/remote/esse3/api/esse3/courseRatings.json", Esse3CourseRatings.serializer())
 
+    @OptIn(ExperimentalSerializationApi::class)
     private fun <T> read(name: String, deserializer: DeserializationStrategy<T>): T {
-        val stream = Esse3Resources::class.java.getResourceAsStream(name) ?: error("The SDK lacks its resource $name")
-        return stream.use { Esse3Runtime.json.decodeFromString(deserializer, it.readBytes().decodeToString()) }
+        val stream = Esse3Resources::class.java.getResourceAsStream("$name.gz")?.let(::GZIPInputStream)
+            ?: Esse3Resources::class.java.getResourceAsStream(name)
+            ?: error("The SDK lacks its resource $name")
+        return stream.buffered().use { Esse3Runtime.json.decodeFromStream(deserializer, it) }
     }
 }

@@ -4,6 +4,7 @@ package it.attendance100.mybicocca.data.remote.affluences.api
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import it.attendance100.mybicocca.data.remote.affluences.exception.AffluencesException
+import it.attendance100.mybicocca.data.remote.runtime.ClientSetting
 import it.attendance100.mybicocca.data.remote.runtime.ClientSettings
 import it.attendance100.mybicocca.data.remote.runtime.ErrorFormat
 import it.attendance100.mybicocca.data.remote.runtime.RestClientOptions
@@ -26,7 +27,11 @@ internal object AffluencesRuntime {
         failure = { AffluencesException(it.statusCode, it.errorCode, it.errorMessage, serverMessage = it.serverMessage) }
     )
 
-    fun settings() = ClientSettings(emptyList())
+    fun settings() = ClientSettings(
+        listOf(
+            ClientSetting("appVersion", ClientSetting.Location.HEADER, "x-app-version", "202605190")
+        )
+    )
 
     fun createHttpClient(json: Json, settings: ClientSettings, config: HttpClientConfig<*>.() -> Unit): HttpClient =
         createRestClient(

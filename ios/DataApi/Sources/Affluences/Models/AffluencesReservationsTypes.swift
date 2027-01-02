@@ -534,15 +534,73 @@ public struct AffluencesAgreement: Codable, Hashable, Sendable {
     }
 }
 
+public struct AffluencesEmailFilter: Codable, Hashable, Sendable {
+    public var id: Int?
+    public var resourceId: Int?
+    public var domain: String?
+    public var allowSubdomains: Bool
+    public var siteId: Int?
+
+    public init(
+        id: Int? = nil,
+        resourceId: Int? = nil,
+        domain: String? = nil,
+        allowSubdomains: Bool = false,
+        siteId: Int? = nil
+    ) {
+        self.id = id
+        self.resourceId = resourceId
+        self.domain = domain
+        self.allowSubdomains = allowSubdomains
+        self.siteId = siteId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case resourceId = "resource_id"
+        case domain = "domain"
+        case allowSubdomains = "allowSubdomains"
+        case siteId = "site_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = container.decodeLenient(Int.self, forKey: .id)
+        self.resourceId = container.decodeLenient(Int.self, forKey: .resourceId)
+        self.domain = container.decodeLenient(String.self, forKey: .domain)
+        self.allowSubdomains = container.decodeLenient(Bool.self, forKey: .allowSubdomains) ?? false
+        self.siteId = container.decodeLenient(Int.self, forKey: .siteId)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if id != nil {
+            try container.encode(id, forKey: .id)
+        }
+        if resourceId != nil {
+            try container.encode(resourceId, forKey: .resourceId)
+        }
+        if domain != nil {
+            try container.encode(domain, forKey: .domain)
+        }
+        if allowSubdomains != false {
+            try container.encode(allowSubdomains, forKey: .allowSubdomains)
+        }
+        if siteId != nil {
+            try container.encode(siteId, forKey: .siteId)
+        }
+    }
+}
+
 public struct AffluencesResourceEmailPolicy: Codable, Hashable, Sendable {
     public var filterErrorMessage: String?
     public var filterErrorMessageHtml: String?
-    public var filters: [String]
+    public var filters: [AffluencesEmailFilter]
 
     public init(
         filterErrorMessage: String? = nil,
         filterErrorMessageHtml: String? = nil,
-        filters: [String] = []
+        filters: [AffluencesEmailFilter] = []
     ) {
         self.filterErrorMessage = filterErrorMessage
         self.filterErrorMessageHtml = filterErrorMessageHtml
@@ -559,7 +617,7 @@ public struct AffluencesResourceEmailPolicy: Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.filterErrorMessage = container.decodeLenient(String.self, forKey: .filterErrorMessage)
         self.filterErrorMessageHtml = container.decodeLenient(String.self, forKey: .filterErrorMessageHtml)
-        self.filters = container.decodeLenient([String].self, forKey: .filters) ?? []
+        self.filters = container.decodeLenient([AffluencesEmailFilter].self, forKey: .filters) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -986,6 +1044,7 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
     public var email: String?
     public var success: String?
     public var successMessage: String?
+    public var reservationToken: String?
     public var cancellationToken: String?
 
     public init(
@@ -997,6 +1056,7 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
         email: String? = nil,
         success: String? = nil,
         successMessage: String? = nil,
+        reservationToken: String? = nil,
         cancellationToken: String? = nil
     ) {
         self.reservationId = reservationId
@@ -1007,6 +1067,7 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
         self.email = email
         self.success = success
         self.successMessage = successMessage
+        self.reservationToken = reservationToken
         self.cancellationToken = cancellationToken
     }
 
@@ -1019,6 +1080,7 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
         case email = "email"
         case success = "success"
         case successMessage = "successMessage"
+        case reservationToken = "reservation_token"
         case cancellationToken = "cancellation_token"
     }
 
@@ -1032,6 +1094,7 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
         self.email = container.decodeLenient(String.self, forKey: .email)
         self.success = container.decodeLenient(String.self, forKey: .success)
         self.successMessage = container.decodeLenient(String.self, forKey: .successMessage)
+        self.reservationToken = container.decodeLenient(String.self, forKey: .reservationToken)
         self.cancellationToken = container.decodeLenient(String.self, forKey: .cancellationToken)
     }
 
@@ -1061,8 +1124,45 @@ public struct AffluencesReservationResult: Codable, Hashable, Sendable {
         if successMessage != nil {
             try container.encode(successMessage, forKey: .successMessage)
         }
+        if reservationToken != nil {
+            try container.encode(reservationToken, forKey: .reservationToken)
+        }
         if cancellationToken != nil {
             try container.encode(cancellationToken, forKey: .cancellationToken)
+        }
+    }
+}
+
+public struct AffluencesReservationConfirmation: Codable, Hashable, Sendable {
+    public var reservationToken: String?
+    public var email: String?
+
+    public init(
+        reservationToken: String? = nil,
+        email: String? = nil
+    ) {
+        self.reservationToken = reservationToken
+        self.email = email
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reservationToken = "reservationToken"
+        case email = "email"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.reservationToken = container.decodeLenient(String.self, forKey: .reservationToken)
+        self.email = container.decodeLenient(String.self, forKey: .email)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if reservationToken != nil {
+            try container.encode(reservationToken, forKey: .reservationToken)
+        }
+        if email != nil {
+            try container.encode(email, forKey: .email)
         }
     }
 }
@@ -1320,5 +1420,65 @@ public struct AffluencesTrustDeviceRequest: Codable, Hashable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(email, forKey: .email)
         try container.encode(token, forKey: .token)
+    }
+}
+
+public struct AffluencesTrustedDevice: Codable, Hashable, Sendable {
+    public var deviceToken: String?
+    public var expirationDatetimeUtc: String?
+
+    public init(
+        deviceToken: String? = nil,
+        expirationDatetimeUtc: String? = nil
+    ) {
+        self.deviceToken = deviceToken
+        self.expirationDatetimeUtc = expirationDatetimeUtc
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceToken = "deviceToken"
+        case expirationDatetimeUtc = "expirationDatetimeUtc"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.deviceToken = container.decodeLenient(String.self, forKey: .deviceToken)
+        self.expirationDatetimeUtc = container.decodeLenient(String.self, forKey: .expirationDatetimeUtc)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if deviceToken != nil {
+            try container.encode(deviceToken, forKey: .deviceToken)
+        }
+        if expirationDatetimeUtc != nil {
+            try container.encode(expirationDatetimeUtc, forKey: .expirationDatetimeUtc)
+        }
+    }
+}
+
+public struct AffluencesTrustDeviceResult: Codable, Hashable, Sendable {
+    public var addUserDevice: AffluencesTrustedDevice?
+
+    public init(
+        addUserDevice: AffluencesTrustedDevice? = nil
+    ) {
+        self.addUserDevice = addUserDevice
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case addUserDevice = "addUserDevice"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.addUserDevice = container.decodeLenient(AffluencesTrustedDevice.self, forKey: .addUserDevice)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if addUserDevice != nil {
+            try container.encode(addUserDevice, forKey: .addUserDevice)
+        }
     }
 }

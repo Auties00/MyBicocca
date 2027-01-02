@@ -1,0 +1,4 @@
+{
+	"$comment": "The oldest browsers the web app supports, as esbuild targets. Vite's build.target reads it, and so does the compatibility suite (its page bundles, and the old releases its matrix picks). Raising one drops those users.",
+	"targets": ["chrome91", "edge91", "firefox115", "safari15.5"]
+}

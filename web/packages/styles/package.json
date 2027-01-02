@@ -1,0 +1,25 @@
+{
+	"name": "@mybicocca/styles",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./src/index.d.ts",
+			"default": "./src/index.css"
+		},
+		"./tokens.css": "./src/tokens.css",
+		"./base.css": "./src/base.css",
+		"./fonts.css": "./src/fonts.css",
+		"./bareLayers": "./src/bareLayers.ts",
+		"./legacyStyles": "./src/legacyStyles.ts",
+		"./smallText": "./src/smallText.ts",
+		"./iconGrowth": "./src/iconGrowth.ts"
+	},
+	"sideEffects": [
+		"./src/*.css"
+	],
+	"dependencies": {
+		"postcss": "^8.5.35"
+	}
+}

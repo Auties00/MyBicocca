@@ -1,0 +1,24 @@
+name: Compatibility job setup
+description: >-
+  What every compatibility job does after checkout: Node, the built app and the suite's demo, and the
+  suite's dependencies.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+    - uses: actions/download-artifact@v4
+      with:
+        name: web-app-build
+        path: web/apps/consumer/build
+    - uses: actions/download-artifact@v4
+      with:
+        name: web-app-demo-ci-build
+        path: web/apps/consumer/build-demo-ci
+    # Once more after a failure: ffmpeg-static's own download from GitHub failed on one runner and lost a
+    # whole Android part before its first scenario ("Failed to download ffmpeg b6.1.1",
+    # android-37.0-foldable-chrome-1-part2, CI run 51976516744). A second failure fails the job, as before.
+    - shell: bash
+      working-directory: web/compatibility
+      run: node src/setup/steadily.ts npm ci

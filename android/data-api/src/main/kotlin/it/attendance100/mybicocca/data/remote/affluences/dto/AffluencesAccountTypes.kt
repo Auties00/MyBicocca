@@ -31,9 +31,16 @@ data class AffluencesCheckin(
     @SerialName("latestVersion")
     val latestVersion: String? = null,
 
+    @SerialName("latestBuild")
+    val latestBuild: String? = null,
+
     @Serializable(with = AffluencesBooleanSerializer::class)
     @SerialName("buildExpired")
-    val buildExpired: Boolean = false
+    val buildExpired: Boolean = false,
+
+    @Serializable(with = AffluencesBooleanSerializer::class)
+    @SerialName("buildOutdated")
+    val buildOutdated: Boolean = false
 )
 
 @Serializable

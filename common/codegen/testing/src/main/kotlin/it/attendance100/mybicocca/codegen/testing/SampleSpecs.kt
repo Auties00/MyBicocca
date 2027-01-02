@@ -139,6 +139,10 @@ object SampleSpecs {
                 "seats", "posti", TypeRef.MapOf(LOCAL_DATE, TypeRef.MapOf(TypeRef.Named(slot.name), INT32)),
                 nullable = false, default = DefaultValue.EmptyMap,
             ),
+            Field(
+                "closures", "chiusure", TypeRef.ListOf(TypeRef.Named(slot.name)), nullable = true, default = DefaultValue.Null,
+                description = "When it is closed, or null when that isn't known.",
+            ),
             Field("labels", "etichette", TypeRef.MapOf(STRING, STRING), nullable = false, default = DefaultValue.EmptyMap),
             Field("level", "livello", TypeRef.Named(level.name), nullable = true, default = DefaultValue.Null),
             Field("note", "nota", STRING, nullable = true, default = DefaultValue.Null, codec = Codec.BlankAsNull(listOf("0"))),

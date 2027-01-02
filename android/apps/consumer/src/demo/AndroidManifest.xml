@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+  <!-- The demo brings its data along and asks no server. -->
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+
+  <application>
+    <!-- Starts Firebase, which asks two servers by itself at every start. -->
+    <provider
+        android:name="com.google.firebase.provider.FirebaseInitProvider"
+        android:authorities="${applicationId}.firebaseinitprovider"
+        tools:node="remove" />
+
+    <!-- Exported so adb can reach it; it exists only in the demo build. -->
+    <receiver
+        android:name=".demo.capture.DemoCaptureReceiver"
+        android:exported="true" />
+  </application>
+
+</manifest>

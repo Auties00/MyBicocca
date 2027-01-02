@@ -118,7 +118,13 @@ data class Field(
     val codec: Codec? = null,
     val description: String? = null,
     val scrape: List<ScrapeStep>? = null,
-)
+) {
+    /**
+     * Whether the field is a list told apart from an empty one when it is missing or unreadable:
+     * it is then null, as a whole, and the rest of the record is still read.
+     */
+    val isListOrNull: Boolean get() = type is TypeRef.ListOf && nullable && default == DefaultValue.Null && codec == null
+}
 
 /** The value a field takes when its key is missing or unusable. */
 sealed interface DefaultValue {

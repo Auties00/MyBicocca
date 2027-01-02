@@ -1,0 +1,71 @@
+/*
+ * Event swatches: an element with the `calendar-swatch` class and `--sw-h` (hue) / `--sw-c` (chroma
+ * scale) gets its tones. Lightness is the same for every hue, as for Carta's course colours,
+ * so the fill stays quiet and the ink keeps 4.5:1 on it in both themes.
+ */
+.calendar-swatch {
+	--sw-c: 1;
+	--sw-container: light-dark(
+		oklch(93.8% calc(0.05 * var(--sw-c)) var(--sw-h)),
+		oklch(29.5% calc(0.06 * var(--sw-c)) var(--sw-h))
+	);
+	--sw-container-hover: light-dark(
+		oklch(91% calc(0.062 * var(--sw-c)) var(--sw-h)),
+		oklch(33% calc(0.07 * var(--sw-c)) var(--sw-h))
+	);
+	/* The open event: lighter than its resting fill in the dark theme, darker in the light one. */
+	--sw-container-selected: light-dark(
+		oklch(86.5% calc(0.07 * var(--sw-c)) var(--sw-h)),
+		oklch(39% calc(0.08 * var(--sw-c)) var(--sw-h))
+	);
+	--sw-accent: light-dark(
+		oklch(60% calc(0.16 * var(--sw-c)) var(--sw-h)),
+		oklch(74% calc(0.14 * var(--sw-c)) var(--sw-h))
+	);
+	--sw-ink: light-dark(
+		oklch(34% calc(0.09 * var(--sw-c)) var(--sw-h)),
+		oklch(92% calc(0.045 * var(--sw-c)) var(--sw-h))
+	);
+	--sw-ink-muted: light-dark(
+		oklch(42% calc(0.08 * var(--sw-c)) var(--sw-h)),
+		oklch(82% calc(0.06 * var(--sw-c)) var(--sw-h))
+	);
+}
+
+/*
+ * Chrome before 111 has no oklch(): the same tones in hsl(), from the same hue. sRGB puts an oklch
+ * hue some 30 degrees after the hsl one that looks alike (4 to 49 over the palette), and hsl's
+ * lightness is not perceptual, so each tone is set where the ink keeps 4.5:1 on every fill, plain
+ * and muted, for every hue and for the greys, also where a card draws it at 80% (its start time):
+ * worst 4.8:1, the ink at 80% on the open event in the light theme, yellow. The accent keeps 3:1 on
+ * the background.
+ */
+@supports not (color: oklch(50% 0.1 10)) {
+	.calendar-swatch {
+		--sw-hsl-h: calc(var(--sw-h) - 30);
+		--sw-container: light-dark(
+			hsl(var(--sw-hsl-h), calc(60% * var(--sw-c)), 93%),
+			hsl(var(--sw-hsl-h), calc(35% * var(--sw-c)), 15%)
+		);
+		--sw-container-hover: light-dark(
+			hsl(var(--sw-hsl-h), calc(55% * var(--sw-c)), 89%),
+			hsl(var(--sw-hsl-h), calc(35% * var(--sw-c)), 19%)
+		);
+		--sw-container-selected: light-dark(
+			hsl(var(--sw-hsl-h), calc(50% * var(--sw-c)), 84%),
+			hsl(var(--sw-hsl-h), calc(32% * var(--sw-c)), 24%)
+		);
+		--sw-accent: light-dark(
+			hsl(var(--sw-hsl-h), calc(70% * var(--sw-c)), 33%),
+			hsl(var(--sw-hsl-h), calc(60% * var(--sw-c)), 62%)
+		);
+		--sw-ink: light-dark(
+			hsl(var(--sw-hsl-h), calc(60% * var(--sw-c)), 17%),
+			hsl(var(--sw-hsl-h), calc(70% * var(--sw-c)), 92%)
+		);
+		--sw-ink-muted: light-dark(
+			hsl(var(--sw-hsl-h), calc(45% * var(--sw-c)), 26%),
+			hsl(var(--sw-hsl-h), calc(40% * var(--sw-c)), 80%)
+		);
+	}
+}

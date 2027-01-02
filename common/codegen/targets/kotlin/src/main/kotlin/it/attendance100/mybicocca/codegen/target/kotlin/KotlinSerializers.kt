@@ -19,6 +19,7 @@ import it.attendance100.mybicocca.codegen.model.TypeRef
  * - maps use `<Prefix>MapSerializer`, which also reads PHP's `[]` and arrays of objects;
  * - [Codec.BlankAsNull], [Codec.FoldedObject], [Codec.EmbeddedJson], [Codec.EpochSeconds],
  *   [Codec.Joined] and [Codec.ObjectValues] fields use a serializer per codec and type;
+ * - lists told apart from empty ones ([Field.isListOrNull]) use `<Prefix>ListOrNullSerializer`;
  * - [Codec.EmbeddedHtml] fields use a serializer per field, emitted with the scrapers (see
  *   [ScrapeEmitter]).
  *
@@ -40,6 +41,7 @@ internal class KotlinSerializers(
     private val map = "${prefix}MapSerializer"
     private val epochSeconds = "${prefix}EpochSecondsSerializer"
     private val objectValues = "${prefix}ListSerializer"
+    private val listOrNull = "${prefix}ListOrNullSerializer"
 
     private val fields: List<Field> = spec.modules.flatMap { it.records }.flatMap { it.fields }
 
@@ -78,14 +80,17 @@ internal class KotlinSerializers(
     /** Whether the API needs any of the declarations this class emits. */
     val isNeeded: Boolean
         get() = usesBrackets || temporalSerializers.isNotEmpty() ||
-            fields.any { field -> field.codec.let { it != null && it !is Codec.Temporal && it !is Codec.EmbeddedHtml } } ||
+            fields.any { field -> field.isListOrNull || field.codec.let { it != null && it !is Codec.Temporal && it !is Codec.EmbeddedHtml } } ||
                 types.any { type -> type.contains { isBoolean(it) || it is TypeRef.MapOf } }
 
     /**
      * The serializer of a field, or null when the type's own one does. [file] imports it.
      */
-    fun of(record: RecordType, field: Field, file: KotlinFile): String? =
-        if (field.codec is Codec.EmbeddedHtml) layout.htmlSerializer(record, field) else of(field.type, field.codec, field.nullable, field.name, file)
+    fun of(record: RecordType, field: Field, file: KotlinFile): String? = when {
+        field.codec is Codec.EmbeddedHtml -> layout.htmlSerializer(record, field)
+        field.isListOrNull -> qualified(listOrNull, file)
+        else -> of(field.type, field.codec, field.nullable, field.name, file)
+    }
 
     /**
      * Renders [type] as the type of a field, annotating the type arguments whose values need
@@ -203,6 +208,7 @@ internal class KotlinSerializers(
             if (fields.any { it.codec == Codec.EpochSeconds }) add { epochSecondsSerializer(file) }
             for (codec in joinedCodecs) add { joinedSerializer(codec, file) }
             if (fields.any { it.codec == Codec.ObjectValues }) add { objectValuesSerializer(file) }
+            if (fields.any { it.isListOrNull }) add { listOrNullSerializer(file) }
             if (folding) add { foldObjects(file) }
             if (usesBrackets) add { appendBrackets(file) }
         }
@@ -403,6 +409,31 @@ internal class KotlinSerializers(
             line("override fun transformDeserialize(element: JsonElement): JsonElement = if (element is JsonObject) JsonArray(element.values.toList()) else element")
         }
         line("}")
+    }
+
+    private fun CodeWriter.listOrNullSerializer(file: KotlinFile) {
+        importAll(
+            file, "kotlinx.serialization.KSerializer", "kotlinx.serialization.builtins.ListSerializer", "kotlinx.serialization.builtins.nullable",
+            "kotlinx.serialization.descriptors.nullable", DECODER, ENCODER, JSON_DECODER, "kotlinx.serialization.json.JsonArray",
+        )
+        line("/** Lists told apart from empty ones: a value that isn't a list, or a list with an element that can't be read, means no value. */")
+        block("class $listOrNull<T>(elementSerializer: KSerializer<T>) : KSerializer<List<T>?> {") {
+            line("private val list = ListSerializer(elementSerializer)")
+            line()
+            line("override val descriptor = list.descriptor.nullable")
+            line()
+            line("override fun serialize(encoder: Encoder, value: List<T>?) = encoder.encodeSerializableValue(list.nullable, value)")
+            line()
+            block("override fun deserialize(decoder: Decoder): List<T>? {") {
+                line("val json = decoder as? JsonDecoder ?: return decoder.decodeSerializableValue(list.nullable)")
+                line("val element = json.decodeJsonElement() as? JsonArray ?: return null")
+                line("return try {")
+                indent { line("json.json.decodeFromJsonElement(list, element)") }
+                line("} catch (error: IllegalArgumentException) {")
+                indent { line("null") }
+                line("}")
+            }
+        }
     }
 
     private fun CodeWriter.foldObjects(file: KotlinFile) {

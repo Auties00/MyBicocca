@@ -14,11 +14,15 @@ subprojects {
     if (childProjects.isNotEmpty()) return@subprojects
 
     apply(plugin = "org.jetbrains.kotlin.jvm")
-    apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+    if (path !in setOf(":model", ":cli")) {
+        apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+    }
 
     dependencies {
-        "testImplementation"(platform("org.junit:junit-bom:6.0.1"))
-        "testImplementation"("org.junit.jupiter:junit-jupiter")
+        if (path != ":testing") {
+            "testImplementation"(platform("org.junit:junit-bom:6.0.1"))
+            "testImplementation"("org.junit.jupiter:junit-jupiter")
+        }
         "testImplementation"(kotlin("test"))
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }

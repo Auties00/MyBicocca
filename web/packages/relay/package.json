@@ -1,0 +1,24 @@
+{
+	"name": "@mybicocca/relay",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/handler.ts",
+		"./protocol": "./src/protocol.ts",
+		"./browser-protocol": "./src/browser/protocol.ts",
+		"./vite": "./src/vite.ts"
+	},
+	"scripts": {
+		"sync:phantom-stream": "node scripts/sync-phantom-stream.ts"
+	},
+	"dependencies": {
+		"@full-self-browsing/phantom-stream": "^0.2.1"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.2"
+	},
+	"peerDependencies": {
+		"vite": "^8.0.0"
+	}
+}

@@ -1,0 +1,8 @@
+// Pins that the matrix and provisioning both read. Devices may import config, never the reverse, so
+// they are kept here; the weekly pins job (cli/pins.ts) moves them.
+
+/**
+ * The current Firefox for Android major. Mozilla ships Android and desktop releases together, so it can
+ * be newer than the snapshot month's desktop stable when the snapshot is older.
+ */
+export const FIREFOX_CURRENT = '162';

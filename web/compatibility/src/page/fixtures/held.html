@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sticky names in a week's cards</title>
+<!-- A card's name stays in sight under the days as the page scrolls. `hidden` stands for what Safari 15
+     makes of the card's `overflow: clip`, `cured` for what the app gives it there instead. -->
+<style>
+	body { margin: 0; font: 16px/20px sans-serif; }
+	.days { position: sticky; top: 0; z-index: 2; height: 100px; background: #ddd; }
+	.day { position: relative; height: 300vh; }
+	.card { position: absolute; top: 0; left: 20px; width: 120px; height: 400px; border-radius: 6px; background: #cde; }
+	.hidden { overflow: hidden; }
+	.cured { left: 160px; contain: paint; }
+	.name { position: sticky; top: 106px; display: block; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="days">Monday</div>
+<main class="day">
+<div class="card hidden"><span class="name">Algorithms</span></div>
+<div class="card cured"><span class="name">Statistics</span></div>
+</main>
+</body>
+</html>

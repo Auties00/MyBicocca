@@ -1,0 +1,6 @@
+/* Only layers with rules: Chrome 99 to 104 hang on a name left without (bareLayers.ts). */
+@layer reset, tokens, base, utilities;
+
+@import './fonts.css';
+@import './tokens.css';
+@import './base.css';

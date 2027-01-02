@@ -1,0 +1,259 @@
+{
+  "now": "2026-12-04T10:00:00.000Z",
+  "today": "2026-12-04",
+  "studioId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+  "backup": {
+    "folders": [
+      "5b0f7c1e-3d2a-4e8b-9f61-2a7c4d9e0b13",
+      "8d7c6b5a-4f3e-4d2c-a1b0-9f8e7d6c5b4a"
+    ],
+    "calendars": [
+      "2b1a0f9e-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+      "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "4c3b2a1f-0e9d-4c8b-a7f6-e5d4c3b2a1f0"
+    ],
+    "settings": [
+      "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "4c3b2a1f-0e9d-4c8b-a7f6-e5d4c3b2a1f0",
+      "system:lesson",
+      "system:library"
+    ],
+    "events": [
+      "7a8b9c0d-1e2f-4a3b-8c4d-6e7f8a9b0c1d",
+      "9c4d6b2a-1f3e-4a5b-8c7d-0e1f2a3b4c5d",
+      "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+      "e7b1c2d3-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+      "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a",
+      "5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b",
+      "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b",
+      "8b9c0d1e-2f3a-4b4c-9d5e-7f8a9b0c1d2e",
+      "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f",
+      "6f7a8b9c-0d1e-4f2a-9b3c-5d6e7f8a9b0c",
+      "4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a"
+    ]
+  },
+  "copy": {
+    "folders": 0,
+    "calendars": [
+      "Studio (2)",
+      "Associazione Studenti (2)"
+    ],
+    "settings": 2,
+    "events": 11
+  },
+  "ics": {
+    "calendar": {
+      "name": "Studio",
+      "prodId": "-//MyBicocca//MyBicocca//IT",
+      "colorKey": "teal"
+    },
+    "events": [
+      {
+        "uid": "9c4d6b2a-1f3e-4a5b-8c7d-0e1f2a3b4c5d@mybicocca",
+        "recurrenceDate": null,
+        "title": "Ripasso Basi di Dati",
+        "notes": "Capitoli 3-5, esercizi SQL\n\nBASI DI DATI",
+        "location": "Biblioteca di Scienze, piano 1",
+        "url": null,
+        "startDate": "2026-10-05",
+        "endDate": "2026-10-05",
+        "allDay": false,
+        "startTime": "15:00",
+        "endTime": "17:00",
+        "rrule": "FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261216",
+        "exDates": [
+          "2026-10-21",
+          "2026-11-02"
+        ],
+        "status": "CONFIRMED",
+        "sequence": 2,
+        "lastModified": "2026-10-19T17:45:12.000Z"
+      },
+      {
+        "uid": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b@mybicocca",
+        "recurrenceDate": null,
+        "title": "Ricevimento tutor",
+        "notes": "ALGORITMI E STRUTTURE DATI",
+        "location": "U14, stanza 2034",
+        "url": null,
+        "startDate": "2026-10-15",
+        "endDate": "2026-10-15",
+        "allDay": false,
+        "startTime": "14:00",
+        "endTime": "15:00",
+        "rrule": "FREQ=MONTHLY;BYMONTHDAY=15;COUNT=6",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "lastModified": "2026-10-01T08:00:00.000Z"
+      },
+      {
+        "uid": "9c4d6b2a-1f3e-4a5b-8c7d-0e1f2a3b4c5d@mybicocca",
+        "recurrenceDate": "2026-10-21",
+        "title": "Ripasso Basi di Dati",
+        "notes": "Spostato a giovedì per la lezione di recupero\n\nBASI DI DATI",
+        "location": "Biblioteca di Scienze, piano 1",
+        "url": null,
+        "startDate": "2026-10-22",
+        "endDate": "2026-10-22",
+        "allDay": false,
+        "startTime": "16:00",
+        "endTime": "18:00",
+        "rrule": null,
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 2,
+        "lastModified": "2026-10-19T17:45:12.000Z"
+      },
+      {
+        "uid": "0d9e8f7a-6b5c-4d3e-9f2a-1b0c9d8e7f6a@mybicocca",
+        "recurrenceDate": null,
+        "title": "Settimana di pausa didattica",
+        "notes": null,
+        "location": null,
+        "url": null,
+        "startDate": "2026-11-02",
+        "endDate": "2026-11-06",
+        "allDay": true,
+        "startTime": null,
+        "endTime": null,
+        "rrule": null,
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "lastModified": "2026-09-28T08:05:00.000Z"
+      },
+      {
+        "uid": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@mybicocca",
+        "recurrenceDate": null,
+        "title": "Hackathon; edizione d'autunno, squadra «Bicocca»",
+        "notes": "Portare: computer, caricabatterie e prolunga.\nIl ritrovo è all’ingresso dell’edificio U14, poi saliamo insieme al terzo piano: là c’è la sala più grande, perché siamo in tanti.",
+        "location": "Edificio U14",
+        "url": null,
+        "startDate": "2026-11-14",
+        "endDate": "2026-11-15",
+        "allDay": false,
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "rrule": null,
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 3,
+        "lastModified": "2026-11-02T07:00:59.000Z"
+      },
+      {
+        "uid": "5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b@mybicocca",
+        "recurrenceDate": null,
+        "title": "Scadenza iscrizione appello",
+        "notes": null,
+        "location": null,
+        "url": "https://example.com/appelli?corso=E3101Q109&tipo=scritto",
+        "startDate": "2026-11-20",
+        "endDate": "2026-11-20",
+        "allDay": false,
+        "startTime": "23:59",
+        "endTime": "23:59",
+        "rrule": null,
+        "exDates": [],
+        "status": "TENTATIVE",
+        "sequence": 0,
+        "lastModified": "2026-10-01T12:00:00.000Z"
+      },
+      {
+        "uid": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e@mybicocca",
+        "recurrenceDate": null,
+        "title": "Esercizi di analisi",
+        "notes": "Un foglio ogni due giorni",
+        "location": null,
+        "url": null,
+        "startDate": "2026-12-01",
+        "endDate": "2026-12-01",
+        "allDay": true,
+        "startTime": null,
+        "endTime": null,
+        "rrule": "FREQ=DAILY;INTERVAL=2;UNTIL=20261219",
+        "exDates": [
+          "2026-12-05"
+        ],
+        "status": "CONFIRMED",
+        "sequence": 1,
+        "lastModified": "2026-11-29T10:00:00.000Z"
+      },
+      {
+        "uid": "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f@mybicocca",
+        "recurrenceDate": null,
+        "title": "Seminario annullato",
+        "notes": null,
+        "location": "Aula Martini, U6",
+        "url": null,
+        "startDate": "2026-12-10",
+        "endDate": "2026-12-10",
+        "allDay": false,
+        "startTime": "11:00",
+        "endTime": "13:00",
+        "rrule": null,
+        "exDates": [],
+        "status": "CANCELLED",
+        "sequence": 1,
+        "lastModified": "2026-12-02T08:30:00.000Z"
+      },
+      {
+        "uid": "4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a@mybicocca",
+        "recurrenceDate": null,
+        "title": "Festa di fine sessione 🎉",
+        "notes": "Portate qualcosa da mangiare e da bere, chi arriva prima 🍕🍰🥤 prepara la sala 🎶🎶🎶 così iniziamo puntuali.",
+        "location": "Bar del campus",
+        "url": null,
+        "startDate": "2026-12-18",
+        "endDate": "2026-12-19",
+        "allDay": false,
+        "startTime": "22:00",
+        "endTime": "02:00",
+        "rrule": null,
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "lastModified": "2026-11-30T21:00:00.000Z"
+      }
+    ],
+    "skipped": {
+      "malformed": 0,
+      "unsupportedComponents": 0,
+      "alarms": 0,
+      "systemEvents": 0
+    },
+    "warnings": []
+  },
+  "icsImport": {
+    "newCalendar": {
+      "inserted": 8,
+      "updated": 0,
+      "unchanged": 0,
+      "older": 0,
+      "cancelled": 1,
+      "duplicates": 0
+    },
+    "sameCalendar": {
+      "inserted": 0,
+      "updated": 0,
+      "unchanged": 6,
+      "older": 3,
+      "cancelled": 0,
+      "duplicates": 0
+    }
+  },
+  "snapshot": {
+    "uids": [
+      "lesson_1460090@mybicocca",
+      "lesson_1460056@mybicocca",
+      "lesson_1460057@mybicocca",
+      "exam_E3101Q109_12@mybicocca",
+      "exam_E3101Q110_3@mybicocca"
+    ],
+    "cancelled": [
+      "lesson_1460057@mybicocca"
+    ]
+  }
+}

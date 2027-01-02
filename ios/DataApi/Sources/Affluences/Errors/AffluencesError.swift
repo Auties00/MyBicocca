@@ -15,6 +15,33 @@ public struct AffluencesError: Error, CustomStringConvertible {
     /// The operation needs the account's token.
     public static let missingAuthToken = "missing_auth_token"
 
+    /// The session auth token or validation token is invalid or revoked.
+    public static let invalidToken = "invalid_token"
+
+    /// No reservations exist for this email address.
+    public static let notFound = "not_found"
+
+    /// The x-app-version build code is not on Affluences' allowlist.
+    public static let invalidVersion = "error_invalid_version"
+
+    /// The resource requires a phone number (e.g. carrels).
+    public static let phoneRequired = "phone_required"
+
+    /// The email address does not match the resource's allowed domains.
+    public static let emailRequirementsDoNotMatch = "email_requirements_do_not_match"
+
+    /// The reservation was already confirmed.
+    public static let reservationAlreadyConfirmed = "reservation_already_confirmed"
+
+    /// A cancelled reservation cannot be confirmed.
+    public static let reservationCancelledCannotConfirm = "reservation_cancelled_cannot_confirm"
+
+    /// The 2-hour email confirmation window has expired.
+    public static let reservationConfirmationTimeout = "reservation_confirmation_timeout"
+
+    /// The email confirmation token is invalid.
+    public static let reservationEmailTokenInvalid = "reservation_email_token_invalid"
+
     public let status: Int
     /// The machine-readable error code the body carried, if any.
     public let code: String?

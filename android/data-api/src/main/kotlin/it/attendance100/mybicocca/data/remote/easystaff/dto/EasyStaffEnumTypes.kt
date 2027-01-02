@@ -41,6 +41,32 @@ sealed interface EasyStaffLanguage {
     }
 }
 
+@Serializable(with = EasyStaffScheduleSpan.Serializer::class)
+sealed interface EasyStaffScheduleSpan {
+    val value: String
+
+    data object Week : EasyStaffScheduleSpan { override val value = "0" }
+    data object AcademicYear : EasyStaffScheduleSpan { override val value = "1" }
+    data class Unknown(override val value: String) : EasyStaffScheduleSpan
+
+    object Serializer : KSerializer<EasyStaffScheduleSpan> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("EasyStaffScheduleSpan", PrimitiveKind.STRING)
+
+        override fun deserialize(decoder: Decoder): EasyStaffScheduleSpan {
+            val raw = decoder.decodeString()
+            return when (raw) {
+                "0" -> Week
+                "1" -> AcademicYear
+                else -> Unknown(raw)
+            }
+        }
+
+        override fun serialize(encoder: Encoder, value: EasyStaffScheduleSpan) {
+            encoder.encodeString(value.value)
+        }
+    }
+}
+
 @Serializable(with = EasyStaffDayOfWeek.Serializer::class)
 sealed interface EasyStaffDayOfWeek {
     val value: String

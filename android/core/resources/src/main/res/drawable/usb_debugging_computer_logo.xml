@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    usb_debugging_computer with the app logo drawn on the phone's screen, so a new logo only has to
+    change logo_text. The illustration's dp match its viewport units (1514 x 781.5). logo_text is a
+    108-unit launcher canvas with padding around the mark, so its box is larger than the screen and
+    starts left of it; the mark itself lands on the screen.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/usb_debugging_computer" />
+    <item
+        android:drawable="@drawable/logo_text"
+        android:left="-60dp"
+        android:top="37dp"
+        android:width="451dp"
+        android:height="451dp" />
+</layer-list>

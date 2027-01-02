@@ -139,7 +139,7 @@ class AffluencesReservationsLiveTest : LiveTest<AffluencesApi>(AffluencesLive) {
     @Test
     @DisplayName("Reservations.getResourceStatus#1")
     fun getResourceStatus1() = case("Reservations.getResourceStatus#1") {
-        val resourceId = choose("resourceId", listOf(reservationsGetAvailableResources()).flatten().mapNotNull { it.resourceId })
+        val resourceId = choose("resourceId", listOf(reservationsGetResourceEmailPolicy()).mapNotNull { it.filters }.flatten().mapNotNull { it.resourceId })
         val result = call("{\"k\":\"record\",\"n\":\"AffluencesResourceStatus\"}") {
             api.reservations.getResourceStatus(resourceId = resourceId)
         } ?: return@case

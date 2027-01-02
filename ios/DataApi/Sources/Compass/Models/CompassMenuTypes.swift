@@ -442,8 +442,8 @@ public struct CompassMenuDish: Codable, Hashable, Sendable {
     public var shortName: String?
     public var image: CompassImage?
     public var userAllergens: Bool?
-    public var majorAllergens: [CompassAllergen]
-    public var traceAllergens: [CompassAllergen]
+    public var majorAllergens: [CompassAllergen]?
+    public var traceAllergens: [CompassAllergen]?
     public var fixedAlternative: Bool?
     public var color: String?
     public var qty: Int?
@@ -459,8 +459,8 @@ public struct CompassMenuDish: Codable, Hashable, Sendable {
         shortName: String? = nil,
         image: CompassImage? = nil,
         userAllergens: Bool? = nil,
-        majorAllergens: [CompassAllergen] = [],
-        traceAllergens: [CompassAllergen] = [],
+        majorAllergens: [CompassAllergen]? = nil,
+        traceAllergens: [CompassAllergen]? = nil,
         fixedAlternative: Bool? = nil,
         color: String? = nil,
         qty: Int? = nil,
@@ -512,8 +512,8 @@ public struct CompassMenuDish: Codable, Hashable, Sendable {
         self.shortName = container.decodeLenient(String.self, forKey: .shortName)
         self.image = container.decodeLenient(CompassImage.self, forKey: .image)
         self.userAllergens = container.decodeLenient(Bool.self, forKey: .userAllergens)
-        self.majorAllergens = container.decodeLenient([CompassAllergen].self, forKey: .majorAllergens) ?? []
-        self.traceAllergens = container.decodeLenient([CompassAllergen].self, forKey: .traceAllergens) ?? []
+        self.majorAllergens = container.decodeLenient([CompassAllergen].self, forKey: .majorAllergens)
+        self.traceAllergens = container.decodeLenient([CompassAllergen].self, forKey: .traceAllergens)
         self.fixedAlternative = container.decodeLenient(Bool.self, forKey: .fixedAlternative)
         self.color = container.decodeLenient(String.self, forKey: .color)
         self.qty = container.decodeLenient(Int.self, forKey: .qty)
@@ -543,10 +543,10 @@ public struct CompassMenuDish: Codable, Hashable, Sendable {
         if userAllergens != nil {
             try container.encode(userAllergens, forKey: .userAllergens)
         }
-        if !majorAllergens.isEmpty {
+        if majorAllergens != nil {
             try container.encode(majorAllergens, forKey: .majorAllergens)
         }
-        if !traceAllergens.isEmpty {
+        if traceAllergens != nil {
             try container.encode(traceAllergens, forKey: .traceAllergens)
         }
         if fixedAlternative != nil {
@@ -783,7 +783,7 @@ public struct CompassIngredient: Codable, Hashable, Sendable {
     public var quantity: String?
     public var cleanQuantity: String?
     public var image: CompassImage?
-    public var allergensIds: [Int]
+    public var allergensIds: [Int]?
 
     public init(
         id: Int,
@@ -793,7 +793,7 @@ public struct CompassIngredient: Codable, Hashable, Sendable {
         quantity: String? = nil,
         cleanQuantity: String? = nil,
         image: CompassImage? = nil,
-        allergensIds: [Int] = []
+        allergensIds: [Int]? = nil
     ) {
         self.id = id
         self.name = name
@@ -825,7 +825,7 @@ public struct CompassIngredient: Codable, Hashable, Sendable {
         self.quantity = container.decodeLenient(String.self, forKey: .quantity)
         self.cleanQuantity = container.decodeLenient(String.self, forKey: .cleanQuantity)
         self.image = container.decodeLenient(CompassImage.self, forKey: .image)
-        self.allergensIds = container.decodeLenient([Int].self, forKey: .allergensIds) ?? []
+        self.allergensIds = container.decodeLenient([Int].self, forKey: .allergensIds)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -847,7 +847,7 @@ public struct CompassIngredient: Codable, Hashable, Sendable {
         if image != nil {
             try container.encode(image, forKey: .image)
         }
-        if !allergensIds.isEmpty {
+        if allergensIds != nil {
             try container.encode(allergensIds, forKey: .allergensIds)
         }
     }
@@ -1047,10 +1047,10 @@ public struct CompassDishDetail: Codable, Hashable, Sendable {
     public var restaurateurId: Int?
     public var description: String?
     public var image: CompassImage?
-    public var ingredients: [CompassIngredient]
+    public var ingredients: [CompassIngredient]?
     public var netQuantityRaw: Double?
-    public var majorAllergens: [CompassAllergen]
-    public var traceAllergens: [CompassAllergen]
+    public var majorAllergens: [CompassAllergen]?
+    public var traceAllergens: [CompassAllergen]?
     public var displayNutritionalValues: Bool?
     public var nutritionalValues: CompassNutritionalValues?
     public var nutritionalDeclaration: CompassNutritionalDeclaration?
@@ -1062,10 +1062,10 @@ public struct CompassDishDetail: Codable, Hashable, Sendable {
         restaurateurId: Int? = nil,
         description: String? = nil,
         image: CompassImage? = nil,
-        ingredients: [CompassIngredient] = [],
+        ingredients: [CompassIngredient]? = nil,
         netQuantityRaw: Double? = nil,
-        majorAllergens: [CompassAllergen] = [],
-        traceAllergens: [CompassAllergen] = [],
+        majorAllergens: [CompassAllergen]? = nil,
+        traceAllergens: [CompassAllergen]? = nil,
         displayNutritionalValues: Bool? = nil,
         nutritionalValues: CompassNutritionalValues? = nil,
         nutritionalDeclaration: CompassNutritionalDeclaration? = nil,
@@ -1109,10 +1109,10 @@ public struct CompassDishDetail: Codable, Hashable, Sendable {
         self.restaurateurId = container.decodeLenient(Int.self, forKey: .restaurateurId)
         self.description = container.decodeLenient(String.self, forKey: .description)
         self.image = container.decodeLenient(CompassImage.self, forKey: .image)
-        self.ingredients = container.decodeLenient([CompassIngredient].self, forKey: .ingredients) ?? []
+        self.ingredients = container.decodeLenient([CompassIngredient].self, forKey: .ingredients)
         self.netQuantityRaw = container.decodeLenient(Double.self, forKey: .netQuantityRaw)
-        self.majorAllergens = container.decodeLenient([CompassAllergen].self, forKey: .majorAllergens) ?? []
-        self.traceAllergens = container.decodeLenient([CompassAllergen].self, forKey: .traceAllergens) ?? []
+        self.majorAllergens = container.decodeLenient([CompassAllergen].self, forKey: .majorAllergens)
+        self.traceAllergens = container.decodeLenient([CompassAllergen].self, forKey: .traceAllergens)
         self.displayNutritionalValues = container.decodeLenient(Bool.self, forKey: .displayNutritionalValues)
         self.nutritionalValues = container.decodeLenient(CompassNutritionalValues.self, forKey: .nutritionalValues)
         self.nutritionalDeclaration = container.decodeLenient(CompassNutritionalDeclaration.self, forKey: .nutritionalDeclaration)
@@ -1134,16 +1134,16 @@ public struct CompassDishDetail: Codable, Hashable, Sendable {
         if image != nil {
             try container.encode(image, forKey: .image)
         }
-        if !ingredients.isEmpty {
+        if ingredients != nil {
             try container.encode(ingredients, forKey: .ingredients)
         }
         if netQuantityRaw != nil {
             try container.encode(netQuantityRaw, forKey: .netQuantityRaw)
         }
-        if !majorAllergens.isEmpty {
+        if majorAllergens != nil {
             try container.encode(majorAllergens, forKey: .majorAllergens)
         }
-        if !traceAllergens.isEmpty {
+        if traceAllergens != nil {
             try container.encode(traceAllergens, forKey: .traceAllergens)
         }
         if displayNutritionalValues != nil {

@@ -1,0 +1,458 @@
+package it.attendance100.mybicocca.data.repository
+
+import it.attendance100.mybicocca.core.observability.UnknownValues
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.mapper.common.Esse3DateFormat
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceRegulation
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceRuleSchemaWithDetails
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceType
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PlanSchema
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PlanType
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PostPlanActivity
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PostPlanBody
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPath
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanActivity
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanHeader
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitType
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.studyplan.ChoiceConstraintUnit
+import it.attendance100.mybicocca.domain.model.studyplan.EditableCourse
+import it.attendance100.mybicocca.domain.model.studyplan.EditableRule
+import it.attendance100.mybicocca.domain.model.studyplan.PlanApprovalType
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPath
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPathFacet
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPathOption
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanCourse
+import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanType
+import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Live implementation of the study-plan contract over Esse3's plans, choice-rules and
+ * structure APIs. Plan data is neither persisted in Room nor cached.
+ */
+@Singleton
+class StudyPlanRepositoryImpl @Inject constructor(
+    private val sessionManager: SessionManager,
+) : StudyPlanRepository {
+
+    /**
+     * Resolves the best plan header (approved if present, else most recent) and loads
+     * its activities with `optionalFields=ALL` — the default response omits
+     * choiceFlag/courseYear/weight, which the study-plan page needs.
+     */
+    override suspend fun getStudyPlan(careerId: CareerId): StudyPlan? {
+        val plansApi = sessionManager.esse3().plans
+        val header = plansApi.getStudentPlanHeaders(studentId = careerId.value).pickBest() ?: return null
+        val planId = header.planId?.toLong() ?: return null
+        val plan = plansApi.getStudentPlan(careerId.value, planId, optionalFields = "ALL")
+        return StudyPlan(
+            planId = planId,
+            studentId = careerId.value,
+            type = when (val planType = header.planType) {
+                Esse3PlanType.Standard -> StudyPlanType.Standard
+                Esse3PlanType.Individual -> StudyPlanType.Individual
+                is Esse3PlanType.Unknown -> {
+                    UnknownValues.report("plan_type", planType.value)
+                    StudyPlanType.Unknown
+                }
+                null -> StudyPlanType.Unknown
+            },
+            statusDescription = header.stateDescription,
+            lastUpdated = header.lastStateChangeDate.parseEsse3Date(),
+            choiceRegulationId = header.choiceRegulationId,
+            schemaId = header.schemaId,
+            courses = plan.activity.mapNotNull { it.toStudyPlanCourse() },
+        )
+    }
+
+    /**
+     * Assembles the path configuration from the plan header and the choice regulation's
+     * schemas. The header is asked with `optionalFields=ALL` because the path
+     * descriptions on it (pdsSceDes, pdsDes, aptDes, ...) are optional fields Esse3
+     * omits by default. Only standard plans (tipoPiano = S) hang off a choice regulation
+     * with selectable schemas — individual plans have no percorso/orientamento choice —
+     * and with no plan at all, the active regulation for the career's course + cohort
+     * still allows a first compilation.
+     *
+     * Schemas, compilation windows and the public percorso catalog are fetched
+     * concurrently and all non-fatally: a path with no selectable alternatives still
+     * renders read-only. The catalog (also requested with ALL for the optional
+     * pds/orient/prof/apt/cond descriptions) is purely cosmetic — it fills names the
+     * schema response leaves blank, plus the teaching languages. Percorso and part-time
+     * live on the plan header, while orientamento and profilo are only carried on the
+     * schema, so those read from the student's current schema.
+     *
+     * Options keep schemas that are choosable today (exposed to students AND inside the
+     * schema's validity range); the current schema stays listed even when hidden or
+     * expired, so the student can re-confirm their own percorso. Schemas are then
+     * de-duplicated by path tuple — two that differ only by approval flavour (e.g. GGG
+     * vs GGG-A) are the same choice.
+     */
+    override suspend fun getStudyPath(careerId: CareerId): StudyPath? = coroutineScope {
+        val esse3 = sessionManager.esse3()
+        val header = esse3.plans
+            .getStudentPlanHeaders(studentId = careerId.value, optionalFields = "ALL")
+            .pickBest()
+
+        val regulationId: Long?
+        val courseOfStudyId: Long?
+        val academicYearOrderId: Long?
+        if (header != null) {
+            regulationId = header.choiceRegulationId
+            courseOfStudyId = header.courseOfStudyStudentId
+            academicYearOrderId = header.academicYearOrderStudentId
+        } else {
+            val regulation = findRegulationForCareer(careerId) ?: return@coroutineScope null
+            regulationId = regulation.choiceRegulationId
+            courseOfStudyId = regulation.courseOfStudyId
+            academicYearOrderId = regulation.academicYearOrderId
+        }
+
+        val schemasDeferred = async {
+            if (regulationId == null) emptyList()
+            else runCatching {
+                esse3.choiceRules.getStudyPlanSchemas(regulationId, optionalFields = "ALL")
+            }.getOrDefault(emptyList())
+        }
+        val windowOpenDeferred = async {
+            if (regulationId == null) false
+            else runCatching { isPlanEditingOpen(regulationId) }.getOrDefault(false)
+        }
+        val catalogDeferred = async {
+            if (courseOfStudyId == null || academicYearOrderId == null) emptyMap()
+            else runCatching {
+                esse3.structure.getPaths(courseOfStudyId, academicYearOrderId.toInt())
+                    .associateBy { it.studyPlanCode }
+            }.getOrDefault(emptyMap())
+        }
+        val schemas = schemasDeferred.await()
+        val windowOpen = windowOpenDeferred.await()
+        val catalog = catalogDeferred.await()
+
+        val currentSchema = header?.schemaId?.let { id -> schemas.firstOrNull { it.schemaId == id } }
+
+        val percorso = facet(
+            code = header?.studyPlanChoiceCode ?: header?.studyPlanStudentCode,
+            description = header?.studyPlanChoiceDescription ?: header?.studyPlanDescription
+                ?: currentSchema?.studyPlanDescription,
+        )
+        val orientamento = facet(currentSchema?.orientationCode, currentSchema?.orientationDescription)
+        val profilo = facet(currentSchema?.professionCode, currentSchema?.professionDescription)
+        val partTime = facet(
+            code = header?.aptCode ?: currentSchema?.aptCode,
+            description = header?.aptDescription ?: currentSchema?.aptDescription,
+        )
+
+        val today = LocalDate.now(AppClock.clock)
+        val currentTuple = currentSchema?.let(::pathTuple)
+        val options = schemas
+            .filter { (it.webViewFlag != 0 && it.isValidOn(today)) || pathTuple(it) == currentTuple }
+            .distinctBy { pathTuple(it) }
+            .map { it.toOption(isCurrent = pathTuple(it) == currentTuple, catalog = catalog) }
+
+        StudyPath(
+            percorso = percorso,
+            orientamento = orientamento,
+            profilo = profilo,
+            partTime = partTime,
+            choiceRegulationId = regulationId,
+            currentSchemaId = options.firstOrNull { it.isCurrent }?.schemaId,
+            options = options,
+            editingOpen = windowOpen,
+            choiceAvailable = windowOpen && options.size > 1,
+        )
+    }
+
+    /**
+     * Resolves the choice regulation for a career that has no plan (and therefore no
+     * header pointing at one) from the career's course and cohort. Among several active
+     * regulations the newest ordinamento/revision wins; none found means compilation
+     * simply is not offered.
+     */
+    private suspend fun findRegulationForCareer(careerId: CareerId): Esse3ChoiceRegulation? {
+        val career = activeCareer(careerId) ?: return null
+        if (career.programId <= 0L) return null
+        val regulations = runCatching {
+            sessionManager.esse3().choiceRules.getChoiceRegulations(
+                courseOfStudyId = career.programId,
+                cohort = career.academicYearEnrollmentId,
+            )
+        }.getOrDefault(emptyList())
+        return regulations
+            .filter { it.choiceRegulationId != null }
+            .maxByOrNull { (it.academicYearOrderId ?: 0L) * 10_000 + (it.academicYearRevisionId ?: 0) }
+    }
+
+    private suspend fun isPlanEditingOpen(choiceRegulationId: Long): Boolean {
+        val windows = sessionManager.esse3().choiceRules.getChoiceRegulationWindows(choiceRegulationId)
+        if (windows.isEmpty()) return false
+        val today = LocalDate.now(AppClock.clock)
+        return windows.any { window ->
+            val start = window.startDate.parseEsse3Date()
+            val end = window.endDate.parseEsse3Date()
+            (start == null || !today.isBefore(start)) && (end == null || !today.isAfter(end))
+        }
+    }
+
+
+    /**
+     * Esse3 returns the whole choice tree; only activities the student actually has in
+     * plan (`choiceFlag != 0`) become courses.
+     */
+    private fun Esse3StudyPlanActivity.toStudyPlanCourse(): StudyPlanCourse? {
+        if (choiceFlag == 0) return null
+        val courseId = activityChoiceId
+            ?: choiceActivityId
+            ?: teachingActivityChoiceId?.toLong()
+            ?: return null
+        val name = activityTranscriptDescription
+            ?: contextualizedTeachingActivityKey?.activityDescription
+            ?: return null
+        return StudyPlanCourse(
+            id = courseId,
+            name = name,
+            code = activityTranscriptCode ?: contextualizedTeachingActivityKey?.activityCode,
+            credits = weight ?: 0f,
+            year = courseYear?.let(::StudyYear) ?: StudyYear.Unknown,
+        )
+    }
+
+    /**
+     * Path identity of a schema: the tuple that distinguishes a real choice. Schemas
+     * sharing this tuple are duplicates (typically approval-flavour variants).
+     */
+    private fun pathTuple(schema: Esse3PlanSchema): List<String?> = listOf(
+        schema.studyPlanCode,
+        schema.orientationCode?.takeIf { it.isNotBlank() },
+        schema.professionCode?.takeIf { it.isNotBlank() },
+        schema.aptCode?.takeIf { it.isNotBlank() },
+    )
+
+    private fun Esse3PlanSchema.toOption(
+        isCurrent: Boolean,
+        catalog: Map<String?, Esse3StudyPath>,
+    ): StudyPathOption {
+        val catalogEntry = studyPlanCode?.let(catalog::get)
+        return StudyPathOption(
+            schemaId = schemaId ?: 0L,
+            schemaCode = schemaCode,
+            schemaDescription = schemaDescription,
+            percorso = facet(
+                code = studyPlanCode,
+                description = studyPlanDescription ?: catalogEntry?.studyPlanDescription,
+            ),
+            orientamento = facet(orientationCode, orientationDescription),
+            profilo = facet(professionCode, professionDescription),
+            partTime = facet(aptCode, aptDescription),
+            isCurrent = isCurrent,
+            approval = when (approvalType) {
+                0 -> PlanApprovalType.Automatic
+                1 -> PlanApprovalType.Manual
+                2 -> PlanApprovalType.AutomaticIfCompliant
+                else -> {
+                    UnknownValues.report("plan_approval_type", approvalType?.toString())
+                    PlanApprovalType.Unknown
+                }
+            },
+            conditionNote = conditionDescription?.takeIf { it.isNotBlank() },
+            languages = catalogEntry?.teachingLanguages.orEmpty().mapNotNull { lang ->
+                lang.teachingLanguageDescription?.takeIf { it.isNotBlank() }
+                    ?: lang.teachingLanguageCode?.takeIf { it.isNotBlank() }
+            },
+        )
+    }
+
+    /** Schemas carry their own validity window, independent of the compilation windows. */
+    private fun Esse3PlanSchema.isValidOn(date: LocalDate): Boolean {
+        val start = evaluationStartDate.parseEsse3Date()
+        val end = evaluationEndDate.parseEsse3Date()
+        return (start == null || !date.isBefore(start)) && (end == null || !date.isAfter(end))
+    }
+
+    /** A facet exists only when at least one of code/description carries text. */
+    private fun facet(code: String?, description: String?): StudyPathFacet? {
+        val cleanCode = code?.takeIf { it.isNotBlank() }
+        val cleanDesc = description?.takeIf { it.isNotBlank() }
+        return if (cleanCode == null && cleanDesc == null) null
+        else StudyPathFacet(code = cleanCode, description = cleanDesc)
+    }
+
+    /**
+     * Loads the schema's full rule tree and the existing plan's activities concurrently,
+     * then builds the editable rules sorted by course year and rule order. An activity
+     * can appear under multiple rules; once selected somewhere it must not auto-select
+     * again elsewhere, which the shared assigned-codes set enforces across rules.
+     */
+    override suspend fun getStudyPlanDraft(
+        careerId: CareerId,
+        planId: Long?,
+        choiceRegulationId: Long,
+        schemaId: Long,
+    ): List<EditableRule> = coroutineScope {
+        val esse3 = sessionManager.esse3()
+        val schemaDeferred = async {
+            esse3.choiceRules.getStudyPlanSchemaWithDetails(choiceRegulationId, schemaId)
+        }
+        val existingActivities = if (planId != null && planId > 0) {
+            esse3.plans.getStudentPlan(careerId.value, planId).activity
+        } else {
+            emptyList()
+        }
+        val schema = schemaDeferred.await()
+
+        val assignedActivityCodes = mutableSetOf<String>()
+        schema.choiceRules
+            .mapNotNull { it.toEditableRule(existingActivities, assignedActivityCodes) }
+            .sortedWith(compareBy({ it.courseYear }, { it.orderNumber }))
+    }
+
+    /**
+     * POSTs the selected activities as a standard plan in proposed state, replacing the
+     * currently valid plan. The schema's approval flavour rides on `tipoRegsce`;
+     * `pdsSceCod` records the percorso choice only when compiling against a non-current
+     * schema — null keeps the server on the student's current percorso.
+     */
+    override suspend fun submitStudyPlan(
+        careerId: CareerId,
+        rules: List<EditableRule>,
+        chosenPath: StudyPathOption?,
+    ) {
+        val selected = rules.flatMap { rule ->
+            rule.courses.filter { it.isSelected }.map { course -> rule to course }
+        }
+        val activities = selected.mapIndexed { index, (rule, course) ->
+            Esse3PostPlanActivity(
+                itemId = index + 1,
+                orderNumber = rule.orderNumber,
+                activityCode = course.code,
+                courseOfStudyTeachingActivityCode = course.courseOfStudyCode,
+                studyPlanTeachingActivityCode = course.studyPlanCode,
+                academicYearOfferActivityId = course.academicYearOfferId,
+            )
+        }
+        val body = Esse3PostPlanBody(
+            type = "S",
+            state = "P",
+            implementationFlag = false,
+            cancelValidPlanFlag = true,
+            studyPlanChoiceCode = chosenPath?.takeIf { !it.isCurrent }?.percorso?.code,
+            choiceRegulationType = when (chosenPath?.approval) {
+                PlanApprovalType.Manual -> 1
+                PlanApprovalType.AutomaticIfCompliant -> 2
+                else -> 0
+            },
+            activity = activities,
+        )
+        sessionManager.esse3().plans.postStudentPlan(careerId.value, body)
+    }
+
+    /**
+     * Builds one editable rule from the schema's rule tree. The constraint unit follows
+     * `tipUnt`: BLK rules constrain how many picks are made, not how many CFU they
+     * weigh, and blocks map 1:1 onto activities here, so a block pick is an activity
+     * pick; mandatory rules have nothing to pick, so they always read in CFU even when
+     * the schema marks them BLK. Mandatory rules pre-select every activity; elsewhere an
+     * activity is pre-selected when the existing plan already contains it, it has not
+     * been claimed by another rule, and it still fits the rule's cap. Rules whose
+     * activities all fail to decode resolve to null.
+     */
+    private fun Esse3ChoiceRuleSchemaWithDetails.toEditableRule(
+        existingActivities: List<Esse3StudyPlanActivity>,
+        assignedActivityCodes: MutableSet<String>,
+    ): EditableRule? {
+        val ruleChoiceId = choiceId ?: return null
+        val isMandatory = choiceType == Esse3ChoiceType.Obligatory
+        val unit = when {
+            isMandatory -> ChoiceConstraintUnit.Credits
+            teachingUnitType == Esse3TeachingUnitType.Block -> ChoiceConstraintUnit.Activities
+            else -> ChoiceConstraintUnit.Credits
+        }
+        val maxUnits = maxTeachingUnit
+
+        var currentUnits = 0f
+        val courses = blocks.flatMap { block ->
+            block.activity.mapNotNull { activity ->
+                val key = activity.contextualizedTeachingActivityKey ?: return@mapNotNull null
+                val activityCode = key.activityCode ?: return@mapNotNull null
+                val weight = activity.weight ?: 0f
+                val unitWeight = when (unit) {
+                    ChoiceConstraintUnit.Credits -> weight
+                    ChoiceConstraintUnit.Activities -> 1f
+                }
+
+                var isSelected = isMandatory
+                if (!isSelected && activityCode !in assignedActivityCodes) {
+                    val isInExistingPlan = existingActivities.any { existing ->
+                        existing.contextualizedTeachingActivityKey?.activityCode == activityCode
+                    }
+                    if (isInExistingPlan && (maxUnits == null || currentUnits + unitWeight <= maxUnits)) {
+                        isSelected = true
+                    }
+                }
+                if (isSelected) {
+                    assignedActivityCodes.add(activityCode)
+                    if (!isMandatory) currentUnits += unitWeight
+                }
+
+                EditableCourse(
+                    choiceId = activity.teachingActivityChoiceId ?: return@mapNotNull null,
+                    code = activityCode,
+                    name = key.activityDescription ?: activityCode,
+                    credits = weight,
+                    courseOfStudyCode = key.courseOfStudyCode,
+                    studyPlanCode = key.studyPlanCode,
+                    academicYearOfferId = key.academicYearOfferId.toInt(),
+                    isSelected = isSelected,
+                    isMandatory = isMandatory,
+                    isInitialSelected = isSelected,
+                )
+            }
+        }
+        if (courses.isEmpty()) return null
+
+        return EditableRule(
+            choiceId = ruleChoiceId,
+            orderNumber = orderNumber ?: 0,
+            description = description.orEmpty(),
+            courseYear = courseYear ?: 0,
+            typeDescription = choiceTypeDescription.orEmpty(),
+            isMandatoryRule = isMandatory,
+            unit = unit,
+            minUnits = minTeachingUnit,
+            maxUnits = maxTeachingUnit,
+            isOptional = optionalFlag == 1,
+            courses = courses,
+            preNote = preNote,
+            postNote = postNote,
+        )
+    }
+
+    private fun activeCareer(careerId: CareerId): Career? {
+        val account = sessionManager.activeAccount.value ?: return null
+        return account.academic.careers.firstOrNull { it.id == careerId }
+    }
+}
+
+/**
+ * Picks the plan header to operate on: the approved one when present, else the one with
+ * the highest plan id (the most recent submission).
+ */
+private fun List<Esse3StudyPlanHeader>.pickBest(): Esse3StudyPlanHeader? {
+    val approved = firstOrNull { it.state is Esse3State3.Approved }
+    return approved ?: maxByOrNull { it.planId ?: Int.MIN_VALUE }
+}
+
+/** Esse3 emits DD/MM/YYYY, sometimes followed by a time component; the date part wins. */
+private fun String?.parseEsse3Date(): LocalDate? = this?.take(10)?.let {
+    runCatching { LocalDate.parse(it, Esse3DateFormat) }.getOrNull()
+}

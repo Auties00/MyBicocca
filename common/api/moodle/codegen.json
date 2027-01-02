@@ -32,8 +32,8 @@
       }
     },
     "web": {
-      "outputDir": "../../../web/web-app/data-api/src",
-      "testOutputDir": "../../../web/web-app/data-api/test",
+      "outputDir": "../../../web/packages/data-api/src",
+      "testOutputDir": "../../../web/packages/data-api/test",
       "options": {
         "packageName": "elearning"
       }

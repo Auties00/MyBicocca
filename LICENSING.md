@@ -27,7 +27,7 @@ not required to.
 ## Commercial licenses
 
 To ask for a commercial license, contact the maintainers through
-[GitHub](https://github.com/Auties00/MyBicocca). Commercial licenses are granted by the
+[GitHub](https://github.com/Unisfera/MyBicocca). Commercial licenses are granted by the
 copyright holders listed above, together.
 
 ## Contributing

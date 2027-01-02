@@ -1,0 +1,85 @@
+{
+	"source": "GitHub: GET /repos/MyBicocca/MyBicocca/actions/runs/{run}/jobs, names only, read 2026-12-30; \"Failures accepted for release\", \"Firefox for iOS from the cache\" and \"Targets left for wave 2\" are of web-app.yml since",
+	"workflows": {
+		"web-app.yml": {
+			"run": 52672200497,
+			"jobs": [
+				"Android 14 to 17 / android-35-tablet-firefox-1",
+				"Android 14 to 17 / android-36-foldable-firefox-1",
+				"Android 14 to 17 / android-37.0-phone-chrome-1",
+				"Android 9 to 13 / android-29-phone-firefox-3",
+				"Android 9 to 13 / android-30-tablet-firefox-2",
+				"Android 9 to 13 / android-32-phone-firefox-1",
+				"Build Firefox for iOS",
+				"Build Firefox for iOS (again)",
+				"Check, test & build",
+				"Delete PR previews",
+				"Deploy & verify PR previews",
+				"Deploy & verify web.mybicocca.it",
+				"Failures accepted for release",
+				"Firefox for iOS from the cache",
+				"Linux / ubuntu-24.04-chrome",
+				"Linux / ubuntu-24.04-firefox",
+				"Linux / widths-chrome",
+				"Linux / widths-firefox",
+				"Older browsers / chrome-91",
+				"Older browsers / firefox-115",
+				"Prototypes / chrome",
+				"Prototypes / customtabs",
+				"Prototypes / firefox-115",
+				"Prototypes / firefox-122",
+				"Prototypes / opera",
+				"Prototypes / webview",
+				"Publish the compatibility report",
+				"Show the run on the report page",
+				"Targets left for wave 2",
+				"Web app touched",
+				"Web compatibility gate",
+				"Windows / windows-2025-msedge",
+				"iOS and macOS / ios-18.6-tablet-2",
+				"iOS and macOS / ios-26.0-tablet-1",
+				"iOS and macOS / ios-27.2-phone-2-part1",
+				"iOS and macOS / ios-27.2-phone-2-part2",
+				"iOS and macOS / macos-15-safari",
+				"macOS targets left for wave 2",
+				"macOS targets left for wave 3",
+				"macOS targets left for wave 4",
+				"matrix.group"
+			]
+		},
+		"android-ci.yml": {
+			"run": 52705486600,
+			"jobs": [
+				"Instrumented UI tests (emulator)",
+				"Unit tests",
+				"Upload & publish PR APKs"
+			]
+		},
+		"codegen.yml": {
+			"run": 52734021441,
+			"jobs": [
+				"Android (Kotlin)",
+				"Generator",
+				"Web (TypeScript)",
+				"iOS / iPadOS (Swift)"
+			]
+		},
+		"landing-page.yml": {
+			"run": 52733838157,
+			"jobs": [
+				"Check & build",
+				"Deploy to mybicocca.it",
+				"Upload & verify PR preview"
+			]
+		},
+		"screenshots.yml": {
+			"run": 52733801871,
+			"jobs": [
+				"Publish updated screenshots",
+				"Resolve screenshot targets",
+				"Retake Android screenshots (demo build, emulator)",
+				"Retake Web screenshots (demo build, Chrome)"
+			]
+		}
+	}
+}

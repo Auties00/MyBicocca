@@ -60,7 +60,7 @@ results on your device, nowhere else.
 
 ## Installation
 
-- <img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Android_robot_head.svg" height="13">&nbsp;**Android**: Download the latest signed APK from [**GitHub Releases**](https://github.com/Auties00/MyBicocca/releases/latest). Coming soon to the Google Play Store!
+- <img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Android_robot_head.svg" height="13">&nbsp;**Android**: Download the latest signed APK from [**GitHub Releases**](https://github.com/Unisfera/MyBicocca/releases/latest). Coming soon to the Google Play Store!
 - <img src="https://api.iconify.design/material-symbols/language.svg?color=%23fff" width="24" height="24" align="absbottom">&nbsp;**Web**: Open [**web.mybicocca.it**](https://web.mybicocca.it) on desktop *(installable as a PWA)* or mobile, or run it locally from [`web/web-app`](web/web-app).
 - &nbsp;<img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Apple_logo_white.svg" height="20" align="top"> &nbsp;**iOS**: Coming soon to the App Store. In the meantime, you can use the web app in the browser on iPhone and iPad.
 
@@ -1150,44 +1150,6 @@ The qualifications on your record, such as your high school diploma, with grade,
 <tr>
 <td><strong>Android (Phone)</strong></td>
 <td><img src="android/tools/screenshots/en/light/Screenshot_Titles.png" width="125" alt="Titles (Android phone, light theme)" /><img src="android/tools/screenshots/en/light/Screenshot_TitleDetail.png" width="125" alt="TitleDetail (Android phone, light theme)" /><br /><img src="android/tools/screenshots/en/dark/Screenshot_Titles.png" width="125" alt="Titles (Android phone, dark theme)" /><img src="android/tools/screenshots/en/dark/Screenshot_TitleDetail.png" width="125" alt="TitleDetail (Android phone, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Android (Tablet)</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-<tr>
-<td><strong>iOS</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-<tr>
-<td><strong>iPadOS</strong></td>
-<td><em>Coming soon</em></td>
-</tr>
-</table>
-
-<table>
-<tr>
-<td><strong>Web (Desktop)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/desktop/light/Screenshot_Documents.png" width="180" alt="Documents (Web desktop, light theme)" /><img src="web/web-app/tools/screenshots/en/desktop/dark/Screenshot_Documents.png" width="180" alt="Documents (Web desktop, dark theme)" /></td>
-<td rowspan="7">
-
-#### Certificates
-
-Digitally signed self‑certifications, such as enrolment with exams or the tuition you paid each year, downloaded as PDFs.
-
-</td>
-</tr>
-<tr>
-<td><strong>Web (Phone)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/mobile/light/Screenshot_Documents.png" width="125" alt="Documents (Web phone, light theme)" /><img src="web/web-app/tools/screenshots/en/mobile/dark/Screenshot_Documents.png" width="125" alt="Documents (Web phone, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Web (Tablet)</strong></td>
-<td><img src="web/web-app/tools/screenshots/en/tablet/light/Screenshot_Documents.png" width="145" alt="Documents (Web tablet, light theme)" /><img src="web/web-app/tools/screenshots/en/tablet/dark/Screenshot_Documents.png" width="145" alt="Documents (Web tablet, dark theme)" /></td>
-</tr>
-<tr>
-<td><strong>Android (Phone)</strong></td>
-<td><img src="android/tools/screenshots/en/light/Screenshot_Documents.png" width="125" alt="Documents (Android phone, light theme)" /><img src="android/tools/screenshots/en/dark/Screenshot_Documents.png" width="125" alt="Documents (Android phone, dark theme)" /></td>
 </tr>
 <tr>
 <td><strong>Android (Tablet)</strong></td>

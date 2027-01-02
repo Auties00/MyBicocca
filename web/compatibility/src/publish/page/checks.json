@@ -1,0 +1,77 @@
+{
+	"version": 1,
+	"notOnPullRequests": [
+		"Delete PR previews",
+		"Failures accepted for release",
+		"Deploy & verify web.mybicocca.it",
+		"Deploy to mybicocca.it"
+	],
+	"sections": [
+		{
+			"id": "web",
+			"label": "Web app",
+			"workflow": "web-app.yml",
+			"parts": [
+				{ "id": "web-checks", "label": "Lint, types, unit and page tests, build", "jobs": ["Web app touched", "Check, test & build"] },
+				{ "id": "web-preview", "label": "Previews", "jobs": ["Deploy & verify PR previews"] },
+				{
+					"id": "devices-setup",
+					"label": "Devices' setup",
+					"jobs": [
+						"Firefox for iOS from the cache",
+						"Build Firefox for iOS",
+						"Build Firefox for iOS (again)",
+						"Show the run on the report page",
+						"Targets left for wave 2",
+						"macOS targets left for wave 2",
+						"macOS targets left for wave 3",
+						"macOS targets left for wave 4"
+					]
+				},
+				{ "id": "devices", "label": "Devices", "devices": true },
+				{ "id": "prototypes", "label": "Prototypes", "jobs": ["Prototypes"] },
+				{ "id": "report", "label": "Report", "jobs": ["Publish the compatibility report"] },
+				{ "id": "gate", "label": "All of the above", "jobs": ["Web compatibility gate"], "summary": true }
+			]
+		},
+		{
+			"id": "android",
+			"label": "Android app",
+			"workflow": "android-ci.yml",
+			"parts": [
+				{ "id": "android-tests", "label": "Unit tests, demo check and APKs built", "jobs": ["Unit tests"], "results": "junit" },
+				{ "id": "android-emulator", "label": "Tests on the emulator", "jobs": ["Instrumented UI tests (emulator)"], "results": "junit" },
+				{ "id": "apks", "label": "APKs published", "jobs": ["Upload & publish PR APKs"] }
+			]
+		},
+		{
+			"id": "shared",
+			"label": "Shared code",
+			"workflow": "codegen.yml",
+			"parts": [
+				{ "id": "codegen-generator", "label": "Generator", "jobs": ["Generator"], "results": "junit" },
+				{ "id": "codegen-kotlin", "label": "Kotlin", "jobs": ["Android (Kotlin)"], "results": "junit" },
+				{ "id": "codegen-swift", "label": "Swift", "jobs": ["iOS / iPadOS (Swift)"] },
+				{ "id": "codegen-typescript", "label": "TypeScript", "jobs": ["Web (TypeScript)"] }
+			]
+		},
+		{
+			"id": "landing",
+			"label": "Landing page",
+			"workflow": "landing-page.yml",
+			"parts": [{ "id": "landing", "label": "Build and preview", "jobs": ["Check & build", "Upload & verify PR preview"] }]
+		},
+		{
+			"id": "screenshots",
+			"label": "Screenshots",
+			"workflow": "screenshots.yml",
+			"parts": [
+				{
+					"id": "screenshots",
+					"label": "Update Screenshots",
+					"jobs": ["Resolve screenshot targets", "Retake Android screenshots (demo build, emulator)", "Retake Web screenshots (demo build, Chrome)", "Publish updated screenshots"]
+				}
+			]
+		}
+	]
+}

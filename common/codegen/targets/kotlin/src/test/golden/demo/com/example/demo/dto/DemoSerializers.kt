@@ -161,6 +161,25 @@ class DemoListSerializer<T>(elementSerializer: KSerializer<T>) : JsonTransformin
     override fun transformDeserialize(element: JsonElement): JsonElement = if (element is JsonObject) JsonArray(element.values.toList()) else element
 }
 
+/** Lists told apart from empty ones: a value that isn't a list, or a list with an element that can't be read, means no value. */
+class DemoListOrNullSerializer<T>(elementSerializer: KSerializer<T>) : KSerializer<List<T>?> {
+    private val list = ListSerializer(elementSerializer)
+
+    override val descriptor = list.descriptor.nullable
+
+    override fun serialize(encoder: Encoder, value: List<T>?) = encoder.encodeSerializableValue(list.nullable, value)
+
+    override fun deserialize(decoder: Decoder): List<T>? {
+        val json = decoder as? JsonDecoder ?: return decoder.decodeSerializableValue(list.nullable)
+        val element = json.decodeJsonElement() as? JsonArray ?: return null
+        return try {
+            json.json.decodeFromJsonElement(list, element)
+        } catch (error: IllegalArgumentException) {
+            null
+        }
+    }
+}
+
 /** Merges an array of objects into one object, as some servers send objects and maps. */
 private fun foldObjects(element: JsonElement): JsonElement = when (element) {
     is JsonArray -> JsonObject(element.filterIsInstance<JsonObject>().flatMap { it.entries }.associate { it.key to it.value })

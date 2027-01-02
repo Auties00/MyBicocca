@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.remote.easystaff.live
 
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffLanguage
+import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleSpan
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import java.time.LocalDate
@@ -32,7 +33,7 @@ class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
         val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
         val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
         val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope = listOf("celle")) {
-            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.Italian)
+            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.French)
         } ?: return@case
         fingerprint { list(result) { writeEasyStaffScheduleCell(it) } }
     }
@@ -45,7 +46,7 @@ class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
         val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
         val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
         val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope = listOf("celle")) {
-            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.English)
+            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, span = EasyStaffScheduleSpan.AcademicYear)
         } ?: return@case
         fingerprint { list(result) { writeEasyStaffScheduleCell(it) } }
     }
@@ -58,7 +59,7 @@ class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
         val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
         val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
         val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope = listOf("celle")) {
-            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.Spanish)
+            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, span = EasyStaffScheduleSpan.Week)
         } ?: return@case
         fingerprint { list(result) { writeEasyStaffScheduleCell(it) } }
     }
@@ -71,7 +72,7 @@ class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
         val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
         val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
         val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope = listOf("celle")) {
-            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.German)
+            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, span = EasyStaffScheduleSpan.AcademicYear, language = EasyStaffLanguage.German)
         } ?: return@case
         fingerprint { list(result) { writeEasyStaffScheduleCell(it) } }
     }
@@ -84,9 +85,87 @@ class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
         val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
         val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
         val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope = listOf("celle")) {
-            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.French)
+            api.schedule.getScheduleByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.Spanish)
         } ?: return@case
         fingerprint { list(result) { writeEasyStaffScheduleCell(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#1")
+    fun getScheduleSlotsByProgram1() = case("Schedule.getScheduleSlotsByProgram#1") {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#2")
+    fun getScheduleSlotsByProgram2() = case("Schedule.getScheduleSlotsByProgram#2", index = 1) {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.Italian)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#3")
+    fun getScheduleSlotsByProgram3() = case("Schedule.getScheduleSlotsByProgram#3", index = 2) {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.English)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#4")
+    fun getScheduleSlotsByProgram4() = case("Schedule.getScheduleSlotsByProgram#4", index = 3) {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.Spanish)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#5")
+    fun getScheduleSlotsByProgram5() = case("Schedule.getScheduleSlotsByProgram#5", index = 4) {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.German)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
+    }
+
+    @Test
+    @DisplayName("Schedule.getScheduleSlotsByProgram#6")
+    fun getScheduleSlotsByProgram6() = case("Schedule.getScheduleSlotsByProgram#6", index = 5) {
+        val academicYear = choose("academicYear", listOf(coreGetAcademicYears()).flatMap { it.values }.mapNotNull { it.startYear }.map { it.toString() })
+        val program = choose("program", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.code })
+        val years = listOf(choose("years", listOf(coreGetStudyPrograms()).flatten().mapNotNull { it.years }.flatten().mapNotNull { it.code }))
+        val week = LocalDate.parse(LiveTemplates.resolve("{today}"))
+        val result = call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope = listOf("celle")) {
+            api.schedule.getScheduleSlotsByProgram(academicYear = academicYear, program = program, years = years, week = week, language = EasyStaffLanguage.French)
+        } ?: return@case
+        fingerprint { list(result) { writeEasyStaffScheduleSlot(it) } }
     }
 
     @Test

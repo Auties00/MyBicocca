@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Lines a picture of the page must show</title>
+<!-- One case at a time (?case=...): text under what lets it show through or covers it, and the page's
+     own text below the view, visible or clipped to a pixel. -->
+<style>
+	body { margin: 0; font: 20px sans-serif; }
+	.row { position: relative; margin: 20px; padding: 10px; }
+	.row > * { margin: 0; }
+	.stretched { position: absolute; inset: 0; }
+	a.card::after { content: ''; position: absolute; inset: 0; }
+	.sheet { position: absolute; inset: 0; background: #fff; }
+	.white::before { content: ''; position: absolute; inset: 0; background: #fff; }
+	img.over { position: absolute; inset: 0; width: 100%; height: 100%; }
+	.spacer { height: 3000px; }
+	.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<script>
+	const cases = {
+		label: '<div class="row"><p>Row under a label</p><label class="stretched" for="pick"></label><input id="pick" type="radio" style="position:absolute;opacity:0"></div>',
+		link: '<div class="row"><p>Card under a link</p><a class="card" href="#x"><span>Open</span></a></div>',
+		sheet: '<div class="row"><p>Row under a sheet</p><div class="sheet"></div></div>',
+		'sheet-words': '<div class="row" style="height: 120px"><p>Row under a sheet with words</p><div class="sheet"><p style="margin: 0; padding-top: 12px">Words of the sheet</p></div></div>',
+		before: '<div class="row"><p>Row under a white before</p><span class="stretched white"></span></div>',
+		image: '<div class="row"><p>Row under an image</p><img class="over" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23eee%22/%3E%3C/svg%3E"></div>',
+		below: '<div class="spacer"></div><p>Own text below the view</p><p>And more of it</p>',
+		'hidden-below': '<div class="spacer"></div><h2 class="hidden">A heading clipped to a pixel</h2>',
+		// A phone's page heading, hidden on purpose for screen readers only (the app's PageHeader `.bare`) and a screen reader's words (`.sr-only`), and a line its box cuts short, as a fault would.
+		'hidden-heading': '<div class="row"><h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">A heading only read aloud</h1><p>A line shown<span style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">, words only read aloud</span></p><p style="height:14px;overflow:hidden;margin:0">A line its box cuts short</p></div>',
+		// What the browser does not show of a line, and so no picture must: a closed details' content, a preview clamped
+		// to two lines, a label cut to an ellipsis (the forum and the week's cards, CI run 52685429484).
+		cut: '<div class="row"><details><summary>About the forum</summary><p>Words of a closed details</p></details>' +
+			'<p style="width:300px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:24px">First line of a preview that goes on and on, its second line, then a third line nobody sees and a fourth</p>' +
+			'<p style="width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A label far longer than its box</p>' +
+			'<div style="width:300px;height:24px;line-height:24px;overflow:hidden"><span>A box one line high</span><br><span>Its second line hidden</span><br><span>Its third line hidden</span></div>' +
+			'<details open><summary>Open details</summary><p>Words of an open details</p></details></div>',
+		// A sheet that ends above a line its clip-path cuts (the month's folded agenda): one line whole, one cut to 10 px, one gone.
+		inset: '<div class="row" style="padding:0;line-height:30px;clip-path:inset(0 0 50px)"><p>A line above the cut</p><p>A line the cut shortens</p><p>A line below the cut</p></div>',
+		// What a box round a line does not clip: a box fallen to nothing one way (a fault: its words still count), a fixed
+		// line laid out beyond the box, a modal dialog opened from inside it (the top layer).
+		escaped: '<div class="row"><div style="height:0;overflow:hidden"><p>Words of a box fallen to nothing</p></div>' +
+			'<div style="height:40px;overflow:hidden"><p style="position:fixed;top:300px;left:20px;margin:0">Words of a fixed line beyond its box</p>' +
+			'<dialog id="inside"><p>Words of a dialog opened from a small box</p></dialog></div></div>',
+		// Parts closed until found, as a course's sections are (CI run 52815158968): of a list with the second chosen, and
+		// under a button that says closed, a closed one within it among them.
+		parts: '<div class="row"><ol><li hidden="until-found"><h2>Words of the first part, not chosen</h2></li><li><h2>Words of the chosen part</h2></li>' +
+			'<li hidden="until-found"><h2>Words of the third part, not chosen</h2></li></ol>' +
+			'<button aria-expanded="false" aria-controls="folded">Closed</button><div id="folded" hidden="until-found"><p>Words under a button that says closed</p>' +
+			'<button aria-expanded="true" aria-controls="within">Open</button><div id="within" hidden="until-found"><p>Words within a closed part</p></div></div></div>',
+		// The same gone wrong: words that ought to show and are skipped by the browser all the same (each with room
+		// under it: skipped words lie under what follows them).
+		'parts-broken': '<div class="row" style="padding-bottom:100px"><button aria-expanded="true" aria-controls="open">Open</button><div id="open" hidden="until-found"><p>Under a button saying open</p></div></div>' +
+			'<ol class="row" style="padding-bottom:100px"><li hidden="until-found"><h2>First of a list, none open</h2></li><li hidden="until-found"><h2>Second of a list, none open</h2></li></ol>' +
+			'<ol class="row" style="padding-bottom:100px"><li style="list-style:none"></li><li hidden="until-found"><h2>Beside an open part, empty</h2></li></ol>' +
+			'<div class="row"><p>A row that shows</p><div style="content-visibility:hidden"><p>Skipped by a style alone</p></div></div>',
+		pane: '<div class="row"><p>Calendar under the pane</p></div>',
+		error: '<div class="row"><p>A page under an error</p></div>',
+		'open-dialog': '<div class="row"><p>Row beside a dialog</p></div>'
+	};
+	const which = new URLSearchParams(location.search).get('case');
+	document.getElementById('main').innerHTML = cases[which] ?? '';
+	// A pane its address opens over the page (the Profile beside the rail), modal; another modal over it; or a dialog only shown, not modal.
+	if (which === 'pane' || which === 'open-dialog' || which === 'error') {
+		const dialog = document.createElement('dialog');
+		dialog.innerHTML = `<div class="${which === 'pane' ? 'profile' : 'message'}"><h2>The pane over the page</h2><p>Its own text</p></div>`;
+		// The pane over all of the window's right side; the dialog only shown well below the row.
+		dialog.style.cssText =
+			which !== 'open-dialog'
+				? 'margin:0 0 0 auto;width:300px;height:100vh;max-height:none;border:0;background:#fff'
+				: 'position:absolute;inset:auto;left:0;top:300px;margin:0;width:300px;border:0;background:#fff';
+		document.body.append(dialog);
+		if (which !== 'open-dialog') dialog.showModal();
+		else dialog.show();
+	}
+</script>
+</body>
+</html>

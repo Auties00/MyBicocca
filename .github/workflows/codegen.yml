@@ -10,12 +10,12 @@ on:
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
-      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
-      - 'web/web-app/src/lib/telemetry/catalog.ts'
-      - 'web/web-app/data-api/**'
-      - 'web/web-app/package.json'
-      - 'web/web-app/package-lock.json'
-      - 'web/web-app/tsconfig.base.json'
+      - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'web/packages/telemetry/src/catalog.ts'
+      - 'web/packages/data-api/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
@@ -25,12 +25,12 @@ on:
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
-      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
-      - 'web/web-app/src/lib/telemetry/catalog.ts'
-      - 'web/web-app/data-api/**'
-      - 'web/web-app/package.json'
-      - 'web/web-app/package-lock.json'
-      - 'web/web-app/tsconfig.base.json'
+      - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'web/packages/telemetry/src/catalog.ts'
+      - 'web/packages/data-api/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
   workflow_dispatch:
 
@@ -62,6 +62,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
@@ -73,6 +75,15 @@ jobs:
       - name: Check that all generated SDKs and telemetry types are up to date
         working-directory: common/codegen
         run: ../../android/gradlew :cli:run --args="--check" --stacktrace
+
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen-generator-test-results
+          path: common/codegen/**/build/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   kotlin:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
@@ -91,6 +102,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
@@ -98,6 +111,15 @@ jobs:
       - name: Build and test the Kotlin SDK (live suites excluded)
         working-directory: android
         run: ./gradlew -p data-api test --stacktrace
+
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen-kotlin-test-results
+          path: android/data-api/build/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   swift:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
@@ -126,14 +148,56 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
-        run: npm ci
+        working-directory: web
+        run: node compatibility/src/setup/steadily.ts npm ci
 
       # The generated SDK and its live tests, which need Vitest's and Node's types.
       - name: Type-check the TypeScript SDK and its live tests
-        working-directory: web/web-app
-        run: npx tsc -p data-api && npx tsc -p data-api/test
+        working-directory: web
+        run: npx tsc -p packages/data-api && npx tsc -p packages/data-api/test && npx tsc -p packages/telemetry
+
+  # Hands this workflow's results to the pull request's checks page (.github/actions/pr-page): each
+  # part's state, and what its reports say, read here; no secret reaches the jobs that test.
+  results:
+    name: Hand in the results
+    needs: [generator, kotlin, swift, typescript]
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+            web/apps/consumer/static
+      - name: Download the test reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'codegen-*-test-results'
+          path: reports
+      - name: Hand in the results
+        uses: ./.github/actions/pr-page
+        with:
+          name: results
+          results: |
+            {"part":"codegen-generator","state":"${{ needs.generator.result }}","format":"junit","files":"reports/codegen-generator-test-results"}
+            {"part":"codegen-kotlin","state":"${{ needs.kotlin.result }}","format":"junit","files":"reports/codegen-kotlin-test-results"}
+            {"part":"codegen-swift","state":"${{ needs.swift.result }}"}
+            {"part":"codegen-typescript","state":"${{ needs.typescript.result }}"}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}

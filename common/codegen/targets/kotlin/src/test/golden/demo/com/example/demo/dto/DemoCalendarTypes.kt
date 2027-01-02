@@ -24,6 +24,11 @@ data class DemoCalendar(
     @SerialName("posti")
     val seats: Map<@Serializable(with = DemoIsoDateSerializer::class) LocalDate, @Serializable(with = DemoMapSerializer::class) Map<DemoSlot, Int>> = emptyMap(),
 
+    /** When it is closed, or null when that isn't known. */
+    @Serializable(with = DemoListOrNullSerializer::class)
+    @SerialName("chiusure")
+    val closures: List<DemoSlot>? = null,
+
     @Serializable(with = DemoMapSerializer::class)
     @SerialName("etichette")
     val labels: Map<String, String> = emptyMap(),
