@@ -16,11 +16,12 @@
 // No command blocks the event loop: this process also serves the page to the emulator through
 // `adb reverse`, over the same adb connection.
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
+import { untilSeen } from '../../core/wait.ts';
 import { freePort } from '../../net.ts';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
@@ -67,7 +68,8 @@ export class Emulator {
 	/** Set once `screencap` said it found several displays (a foldable's inner and outer ones). */
 	#severalDisplays = false;
 
-	private constructor(adb: ADB, serial: string) {
+	/** `connect` finds the emulator; the tests give an adb of their own. */
+	constructor(adb: ADB, serial: string) {
 		this.adb = adb;
 		this.serial = serial;
 	}
@@ -145,7 +147,7 @@ export class Emulator {
 
 	async #capture(again = false): Promise<Buffer> {
 		const display = this.#severalDisplays ? await this.#shownDisplay() : undefined;
-		const out = await screencap(this.adb.executable.path, this.serial, 60_000, display);
+		const out = await this.bytes(['screencap', '-p', ...(display ? ['-d', display] : [])], 60_000);
 		if (isPng(out)) {
 			if (isWhole(out)) return out;
 			// adb ended well with the picture's end missing (android-30-tablet-chrome-1, CI run 52878852159: one of
@@ -161,6 +163,11 @@ export class Emulator {
 		}
 		const text = out.subarray(0, 300).toString('latin1').replace(/[^\x20-\x7e\n]/g, '.').trim();
 		throw Error(`screencap${display ? ` -d ${display}` : ''} gave no PNG (${out.length} bytes)${text ? `: ${text}` : ''}`);
+	}
+
+	/** What a command on the device writes, byte for byte: `adb exec-out`, past appium-adb, which gives text alone. Killed with SIGKILL after `timeout` ms. */
+	bytes(command: readonly string[], timeout: number): Promise<Buffer> {
+		return execOut(this.adb.executable.path, this.serial, command, timeout);
 	}
 
 	/** The physical display the default display is on now (`dumpsys display`), for `screencap -d`. */
@@ -249,11 +256,11 @@ export class Emulator {
 	async reboot(): Promise<void> {
 		await this.exec(['reboot'], 60_000).catch(() => {});
 		await bounded('Waiting for the device', 400_000, () => this.adb.waitForDevice(400));
-		const end = Date.now() + 400_000;
-		while (!(await this.alive())) {
-			if (Date.now() > end) throw Error('The emulator did not boot again.\n' + (await this.crashes()));
-			await delay(2000);
-		}
+		await untilSeen(async () => (await this.alive()) || undefined, {
+			limit: 400_000,
+			every: 2000,
+			late: async () => Error('The emulator did not boot again.\n' + (await this.crashes()))
+		});
 		await this.ready();
 	}
 
@@ -267,24 +274,20 @@ export class Emulator {
 		await bounded(`reverse ${port}`, 30_000, () => this.adb.reversePort(port, port));
 	}
 
-	/** Forwards a host port to an abstract socket on the device (a DevTools socket). */
-	async forward(port: number, socket: string) {
+	/** Forwards a free port here to an abstract socket on the device (a DevTools socket), for as long as it is held. */
+	async forward(socket: string): Promise<{ readonly port: number } & AsyncDisposable> {
+		const port = await freePort();
 		await bounded(`forward ${port}`, 30_000, () => this.adb.forwardAbstractPort(port, socket));
-	}
-
-	async unforward(port: number) {
-		await bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).catch(() => {});
+		return {
+			port,
+			[Symbol.asyncDispose]: () => bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).then(() => {}, () => {})
+		};
 	}
 
 	/** What a DevTools socket answers on an HTTP path (`/json/version`, `/json/list`), forwarded for the one call. */
 	async devtools(socket: string, path: string): Promise<unknown> {
-		const port = await freePort();
-		try {
-			await this.forward(port, socket);
-			return await (await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(10_000) })).json();
-		} finally {
-			await this.unforward(port);
-		}
+		await using forwarded = await this.forward(socket);
+		return await (await fetch(`http://127.0.0.1:${forwarded.port}${path}`, { signal: AbortSignal.timeout(10_000) })).json();
 	}
 
 	async pidof(pkg: string): Promise<string> {
@@ -318,15 +321,11 @@ export class Emulator {
 
 	/** Writes a text file on the device (pushed from a temporary file, so no quoting is involved). */
 	async write(path: string, text: string) {
-		const dir = await mkdtemp(join(tmpdir(), 'mybicocca-'));
-		try {
-			const file = join(dir, 'file');
-			await writeFile(file, text);
-			await bounded(`push ${path}`, 120_000, () => this.adb.push(file, path, { timeout: 120_000 }));
-			await this.sh(['chmod', '644', path]);
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
+		await using dir = await mkdtempDisposable(join(tmpdir(), 'mybicocca-'));
+		const file = join(dir.path, 'file');
+		await writeFile(file, text);
+		await bounded(`push ${path}`, 120_000, () => this.adb.push(file, path, { timeout: 120_000 }));
+		await this.sh(['chmod', '644', path]);
 	}
 
 	/**
@@ -447,17 +446,16 @@ const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 /** Whether a PNG holds its last chunk. One cut short ends anywhere, and its reader says only "read requests waitng on finished stream". */
 export const isWhole = (png: Buffer) => png.subarray(-64).includes(PNG_END);
 
-/** `adb exec-out screencap -p [-d display]`, killed with SIGKILL after `timeout` ms. */
-function screencap(adb: string, serial: string, timeout: number, display?: string): Promise<Buffer> {
+function execOut(adb: string, serial: string, command: readonly string[], timeout: number): Promise<Buffer> {
 	return new Promise((done, fail) => {
 		execFile(
 			adb,
-			['-s', serial, 'exec-out', 'screencap', '-p', ...(display ? ['-d', display] : [])],
+			['-s', serial, 'exec-out', ...command],
 			{ timeout, killSignal: 'SIGKILL', maxBuffer: 128 * 1024 * 1024, encoding: 'buffer', windowsHide: true },
 			(error, stdout, stderr) => {
 				if (!error) return done(stdout);
 				const killed = (error as NodeJS.ErrnoException & { killed?: boolean }).killed;
-				fail(Error(`screencap: ${killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0]} ${String(stderr).trim().slice(0, 300)}`, { cause: error }));
+				fail(Error(`${command[0]}: ${killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0]} ${String(stderr).trim().slice(0, 300)}`, { cause: error }));
 			}
 		);
 	});

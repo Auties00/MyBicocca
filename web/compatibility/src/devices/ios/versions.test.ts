@@ -4,13 +4,10 @@ import {
 	barEdge,
 	barsPlan,
 	barsProvenUpright,
-	cameraSchemaOk,
 	capsuleLayout,
 	defaultsEqual,
 	stageManager,
 	windowFits,
-	bodySize,
-	contentSize,
 	defaultsArgs,
 	describeScreen,
 	answersWithin,
@@ -26,6 +23,7 @@ import {
 	FIREFOX_PREVENT,
 	type IosTarget
 } from './versions.ts';
+import { bodySize, contentSize } from '../../config/iosText.ts';
 import { dividerDrag, noStageManager } from './ui.ts';
 import { FIREFOX_ARGUMENTS } from './capabilities.ts';
 
@@ -174,12 +172,6 @@ test('what defaults read prints is compared with what was written', () => {
 	assert.equal(defaultsEqual('3', 3), true);
 	assert.equal(defaultsEqual('bottom', 'bottom'), true);
 	assert.equal(defaultsEqual(undefined, 1), false);
-});
-
-test("Safari's default_preferences table must have the columns written", () => {
-	assert.equal(cameraSchemaOk('0|id|INTEGER|0||1\n1|preference|TEXT|1||0\n2|default_value|INTEGER|0||0\n'), true);
-	assert.equal(cameraSchemaOk('0|preference|TEXT|1||0\n1|value|INTEGER|0||0'), false);
-	assert.equal(cameraSchemaOk(''), false);
 });
 
 test('a window mode is proven by the window it gives', () => {

@@ -3,9 +3,11 @@
 // No simulator. A menu left open is used as it is, and one that does not close is an error (CI run
 // 51320866412, iOS 15.5: a menu left open after "page zoom 50%" was pressed shut by every later
 // restore, and 537 scenarios failed on "no Page Zoom").
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { readXml, type XmlElement } from '../xml.ts';
 import { closePageMenu, desktopSite, Untouched, zoom, type Native } from './ui.ts';
 
 const STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
@@ -131,6 +133,8 @@ function safari18(state: { open: boolean; percent: number }) {
 		if (predicate.includes('"Hide Distracting Items"')) return state.open ? ['hide'] : [];
 		if (predicate.includes('textformat.size.smaller')) return state.open ? ['smaller'] : [];
 		if (predicate.includes('textformat.size.larger')) return state.open ? ['larger'] : [];
+		// Only by the names iOS 26.5 gave them: this Safari has none of these.
+		if (/(?:De|In)crease text size/.test(predicate)) return [];
 		if (predicate.includes('XCUIElementTypeButton') || predicate.includes('XCUIElementTypeStaticText')) return shown();
 		return [];
 	};
@@ -230,12 +234,18 @@ for (const button of ['opens the menu', 'does nothing'] as const)
 		assert.ok(state.done.length >= 2 && state.done.length <= 5, state.done.join());
 	});
 
+/** The attributes of every button of a page source, in its order. */
+const buttonsOf = (xml: string) => {
+	const all = (elements: readonly XmlElement[]): readonly XmlElement[] => elements.flatMap((e) => [e, ...all(e.children)]);
+	return all(readXml(xml)).filter((e) => e.name === 'XCUIElementTypeButton').map((e) => e.attributes);
+};
+
 /** iOS 27's menu as it was read (fixtures/ios-27-page-menu.xml); a press on its "Page Zoom" leaves a bar with the two buttons, named as on iOS 26.5. */
 function safari27(state: { at: 'page' | 'menu' | 'bar'; percent: number }, bar = ['Decrease text size', 'Increase text size']) {
 	const clicks: string[] = [];
 	const tree = readFileSync(new URL('./fixtures/ios-27-page-menu.xml', import.meta.url), 'utf8');
-	const items = [...tree.matchAll(/<XCUIElementTypeButton [^>]*>/g)].map(([tag]) => {
-		const at = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)![1].replaceAll('&amp;', '&');
+	const items = buttonsOf(tree).map((attributes) => {
+		const at = (name: string) => attributes[name]!;
 		return { name: at('name'), label: at('label'), visible: at('visible') === 'true', y: Number(at('y')) };
 	});
 	const button = { ...items.find((i) => i.name === 'MoreMenuButton')!, visible: true };
@@ -289,8 +299,8 @@ test('iOS 27: buttons of other names behind Page Zoom are an error that names th
 function ipad27(state: { at: 'page' | 'menu' | 'steps'; percent: number }, closes: boolean, works = true) {
 	const clicks: string[] = [];
 	const read = (file: string) =>
-		[...readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').matchAll(/<XCUIElementTypeButton [^>]*>/g)].map(([tag]) => {
-			const of = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)![1].replaceAll('&amp;', '&');
+		buttonsOf(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8')).map((attributes) => {
+			const of = (name: string) => attributes[name]!;
 			return { id: of('name'), label: of('label'), visible: of('visible') === 'true', rect: { x: Number(of('x')), y: Number(of('y')), width: Number(of('width')), height: Number(of('height')) } };
 		});
 	const [menu, steps] = [read('ipados-27-page-menu.xml'), read('ipados-27-page-zoom.xml')];

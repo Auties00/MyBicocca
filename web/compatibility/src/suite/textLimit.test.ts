@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bodyFactor } from '../devices/ios/versions.ts';
+import { bodyFactor } from '../config/iosText.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, steadyRead, unchanged, untouched, widthGrowth, type Text } from './textLimit.ts';
 
 test("the limit is the app's own (app.html)", () => {

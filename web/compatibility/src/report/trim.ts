@@ -15,9 +15,8 @@ import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { CTRFReport } from 'ctrf';
 import { firstLine } from '../errors.ts';
-import { ffmpegPath, smallFilm } from '../ffmpeg.ts';
-import { needsTurn, videoSize } from '../devices/ios/film.ts';
-import { type DeviceExtra, ScenarioExtra } from './contract.ts';
+import { ffmpegPath, needsTurn, smallFilm, videoSize } from '../ffmpeg.ts';
+import { type DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { REPORT_FILE, posix, slug } from './names.ts';
 
 /** Once a target's films take this many bytes, no further one is kept. */
@@ -169,7 +168,7 @@ export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTIN
 				if (!t.attachments?.length) delete t.attachments;
 			};
 			// An interrupted scenario (`other`) keeps its film too: what the stop cut into. Of a scenario that was not run, or was over at once, there is nothing to see.
-			const failed = (t.status === 'failed' || t.status === 'other') && !/^Not run\b/.test(t.message ?? '');
+			const failed = (t.status === 'failed' || t.status === 'other') && extra.outcome?.state !== 'not-run';
 			let film = join(dir, name);
 			if (failed && bytes >= limit) {
 				left++;

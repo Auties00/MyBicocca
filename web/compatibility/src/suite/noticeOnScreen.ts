@@ -9,9 +9,11 @@
 // Where the tree held other words of the page at any reading, it names them. Never a second try.
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
-import { fatal, until } from './steps.ts';
+import { fatal, until } from './wait.ts';
+import { TimedOut } from '../core/errors.ts';
 import { messageOf } from '../errors.ts';
 
 type ScreenText = { text: string; inPage: boolean };
@@ -65,7 +67,7 @@ export async function noticeShown(d: Device, url: string, notice: (text: string)
 		() => true,
 		(error: unknown) => {
 			// Not one reading of the tree: its own failure, not an empty tree.
-			if (!(error instanceof Error) || !error.message.startsWith('Timed out') || last === undefined) throw error;
+			if (!(error instanceof TimedOut) || last === undefined) throw error;
 			return false;
 		}
 	);
@@ -112,7 +114,7 @@ export async function stillTexts(d: Device): Promise<Awaited<ReturnType<NonNulla
 	let before = await read();
 	let held = before;
 	for (const end = Date.now() + 5000; Date.now() < end; ) {
-		await new Promise((r) => setTimeout(r, 500));
+		await delay(500);
 		const now = await read();
 		if (now) held = now;
 		if (now && before && key(now) === key(before)) return now;

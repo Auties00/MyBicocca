@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { before, describe, test, type TestContext } from 'node:test';
+import { getCallSites } from 'node:util';
+import { machineWork } from '../../core/errors.ts';
 import { DeviceDied, type Device } from '../../devices/device.ts';
 import { context, hooks } from '../../suite/context.ts';
 import { callerLocation, remember } from '../../suite/locations.ts';
@@ -11,9 +13,8 @@ import { callerLocation, remember } from '../../suite/locations.ts';
 function scenario(name: string, run: (t: TestContext) => Promise<void> | void) {
 	// As suite/context.ts will: where the scenario is written, not where test() is called. Here the
 	// helper itself is a frame to skip.
-	const stack = (new Error().stack ?? '').split('\n');
-	stack.splice(1, 1);
-	remember(name, callerLocation(stack.join('\n')));
+	const callers = getCallSites().slice(1);
+	remember(name, callerLocation(callers));
 	test(name, async (t) => {
 		const c = context();
 		await hooks.start(name, c);
@@ -57,7 +58,10 @@ scenario('the browser survives the map', () => {
 scenario('the driver is gone', () => {
 	const error = Error('chrome not reachable');
 	error.stack = 'Error: chrome not reachable\n    at Browser.url (/runner/node_modules/webdriverio/build/commands/url.js:10:5)';
-	throw error;
+	// As it comes out of a device's lease.
+	machineWork(() => {
+		throw error;
+	});
 });
 scenario('the network check', () => {
 	throw Error('The page shows a raw error: connect ECONNREFUSED 127.0.0.1:9');
@@ -97,3 +101,5 @@ test('a parent', async (t) => {
 test('a parent that passes', async (t) => {
 	await t.test('its only child', () => {});
 });
+// Registered, and no test of it ever ran.
+remember('lost on the way', { file: import.meta.filename, line: 1 });

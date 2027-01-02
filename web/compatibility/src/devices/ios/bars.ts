@@ -3,14 +3,14 @@
 // at launch, starting it again, and proving the position on the screen.
 import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, Unsupported } from '../device.ts';
-import type { IosDevice } from './device.ts';
+import type { View as Whole } from './view.ts';
 import { readDefault, writeBars } from './provision.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
 import { barEdge, barsPlan, barsProvenUpright, defaultsEqual, isTablet, LISTED_WITHIN, safariStarts } from './versions.ts';
 
 /** What the bars need of the device. */
-type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'doc' | 'open' | 'reopenNow' | 'screenPoints' | 'sim' | 'contexts' | 'orientation'>;
+type View = Pick<Whole, 'core' | 'native' | 'doc' | 'open' | 'reopenNow' | 'screenPoints' | 'sim' | 'contexts' | 'orientation'>;
 
 /** How much taller Safari's separate tab bar is than its compact one on iPad, with two tabs open, at least (points). */
 const SEPARATE_TAB_ROW = 20;
@@ -59,7 +59,7 @@ export async function place(d: View, where: 'top' | 'bottom' | 'compact') {
 		measured = await twoTabsTop(d);
 	}
 	core.state.bars = where;
-	const written = await writeBars(core.sim.udid, core.configured, where, d.token);
+	const written = await writeBars(core.sim.udid, core.configured, where);
 	if ('unsupported' in written) throw new Unsupported(written.unsupported);
 	await d.reopenNow(core.blank);
 	await proveBars(d, where, written);
@@ -132,7 +132,7 @@ async function twoTabsTop(d: View): Promise<number> {
 async function proveKept(d: View, written: Written) {
 	const { core } = d;
 	for (const [key, value] of Object.entries(written.values)) {
-		const read = await readDefault(core.sim.udid, written.plist, key, d.token);
+		const read = await readDefault(core.sim.udid, written.plist, key);
 		if (!defaultsEqual(read, value)) throw Error(`${core.target.browser} did not keep ${key} = ${value} at launch (it reads ${read ?? 'nothing'})`);
 	}
 }
@@ -176,7 +176,7 @@ export async function prepareBars(d: View) {
 	if (!where) return;
 	const plan = barsPlan(core.target, core.sim.version, where);
 	if ('unsupported' in plan) throw Error(`The configuration's bar position: ${plan.unsupported}`);
-	const written = await writeBars(core.sim.udid, core.configured, where, d.token);
+	const written = await writeBars(core.sim.udid, core.configured, where);
 	if ('unsupported' in written) throw Error(written.unsupported);
 	await d.reopenNow(core.blank);
 	await proveBars(d, where, written);
@@ -184,12 +184,12 @@ export async function prepareBars(d: View) {
 		// Proven against the other layout: Safari started with each in turn, two tabs open.
 		const top = await twoTabsTop(d);
 		const other = where === 'top' ? 'compact' : 'top';
-		const switched = await writeBars(core.sim.udid, core.configured, other, d.token);
+		const switched = await writeBars(core.sim.udid, core.configured, other);
 		if ('unsupported' in switched) throw Error(switched.unsupported);
 		await d.reopenNow(core.blank);
 		await proveBars(d, other, switched);
 		const otherTop = await twoTabsTop(d);
-		const back = await writeBars(core.sim.udid, core.configured, where, d.token);
+		const back = await writeBars(core.sim.udid, core.configured, where);
 		if ('unsupported' in back) throw Error(back.unsupported);
 		await d.reopenNow(core.blank);
 		await proveKept(d, back);

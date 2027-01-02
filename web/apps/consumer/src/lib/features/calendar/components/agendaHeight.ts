@@ -32,7 +32,31 @@ export interface Button {
 	up: number;
 }
 
+/** What the open agenda rises by at the least: less, and there would be nothing to open. */
+export const LEAST_TRAVEL = 40;
+
 const fitsBeside = (line: Line, button: Button) => line.end + BESIDE <= button.start;
+
+/** What the whole date asks of the folded agenda over what covers its foot, in px. */
+function dateHeight(covered: number, date: Line, button?: Button): number {
+	const over = button && !fitsBeside(date, button) ? Math.max(covered, button.up) : covered;
+	return Math.ceil(date.bottom + GAP + over);
+}
+
+/**
+ * The lowest window, in px, in which the folded agenda shows the whole date and can still be opened. In
+ * a lower one, a tablet on its side with large letters (209 px), the tab bar lay over the date.
+ */
+export function agendaWindow(
+	above: number,
+	under: number,
+	covered: number,
+	date: Line,
+	button?: Button
+): number {
+	const open = dateHeight(covered, date, button) + LEAST_TRAVEL;
+	return Math.ceil(Math.max(open / SHARE, open + above + under));
+}
 
 /**
  * The folded agenda's height, in px: the room the month leaves, and always enough for the whole date
@@ -40,12 +64,7 @@ const fitsBeside = (line: Line, button: Button) => line.end + BESIDE <= button.s
  * stands above it.
  */
 export function foldedHeight(room: number, covered: number, date?: Line, button?: Button): number {
-	let height = Math.max(LEAST, room);
-	if (!date) return height;
-	height = Math.max(height, Math.ceil(date.bottom + GAP + covered));
-	if (button && !fitsBeside(date, button))
-		height = Math.max(height, Math.ceil(date.bottom + GAP + button.up));
-	return height;
+	return Math.max(LEAST, room, date ? dateHeight(covered, date, button) : 0);
 }
 
 /**

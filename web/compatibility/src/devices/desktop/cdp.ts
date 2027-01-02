@@ -5,9 +5,18 @@
 // Node's own WebSocket client; the address comes from the session's `debuggerAddress`.
 
 /** A DevTools error, named by the method that failed (`Runtime.evaluate: Execution context was destroyed.`). */
-class CdpError extends Error {
+export class CdpError extends Error {
 	override name = 'CdpError';
+	/** DevTools' number for it (JSON-RPC's), where the browser answered with an error. */
+	readonly code: number | undefined;
+	constructor(message: string, code?: number) {
+		super(message);
+		this.code = code;
+	}
 }
+
+/** A command the browser did not answer in the time it was given. */
+export class CdpNoAnswer extends CdpError {}
 
 /**
  * The DevTools target id of a chromedriver window handle: chromedriver up to 110 prefixes it with
@@ -22,7 +31,7 @@ export class CdpTarget {
 	#next = 1;
 	#pending = new Map<
 		number,
-		{ resolve: (value: unknown) => void; reject: (error: Error) => void }
+		{ resolve: (value: unknown) => void; reject: (error: CdpError) => void }
 	>();
 	#closed = false;
 	#listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>();
@@ -35,7 +44,7 @@ export class CdpTarget {
 				method?: string;
 				params?: Record<string, unknown>;
 				result?: unknown;
-				error?: { message: string };
+				error?: { code: number; message: string };
 			};
 			if (message.method)
 				for (const listener of this.#listeners.get(message.method) ?? [])
@@ -43,7 +52,7 @@ export class CdpTarget {
 			const waiting = message.id === undefined ? undefined : this.#pending.get(message.id);
 			if (!waiting) return;
 			this.#pending.delete(message.id!);
-			if (message.error) waiting.reject(new CdpError(message.error.message));
+			if (message.error) waiting.reject(new CdpError(message.error.message, message.error.code));
 			else waiting.resolve(message.result);
 		});
 		socket.addEventListener('close', () => this.#end());
@@ -114,11 +123,11 @@ export class CdpTarget {
 			if (timeout !== undefined)
 				setTimeout(() => {
 					if (!this.#pending.delete(id)) return;
-					reject(new CdpError(`${method}: no answer in ${timeout} ms`));
+					reject(new CdpNoAnswer(`${method}: no answer in ${timeout} ms`));
 				}, timeout).unref();
 			this.#pending.set(id, {
 				resolve: resolve as (value: unknown) => void,
-				reject: (error) => reject(new CdpError(`${method}: ${error.message}`))
+				reject: (error) => reject(new CdpError(`${method}: ${error.message}`, error.code))
 			});
 			this.#socket.send(JSON.stringify({ id, method, params }));
 		});
@@ -128,4 +137,27 @@ export class CdpTarget {
 		if (!this.#closed) this.#socket.close();
 		this.#end();
 	}
+}
+
+/** Where the driver's Chromium takes DevTools connections. */
+export function debuggerAddress(s: WebdriverIO.Browser, browser: string): string {
+	const options = (s.capabilities[
+		(browser === 'msedge'
+			? 'ms:edgeOptions'
+			: 'goog:chromeOptions') as keyof typeof s.capabilities
+	] ?? {}) as { debuggerAddress?: string };
+	if (!options.debuggerAddress) throw Error('The driver gave no DevTools address');
+	return options.debuggerAddress;
+}
+
+/** Questions about targets' windows, through one target's DevTools connection (TabStrips). */
+export function askWindows(address: string) {
+	return async (through: string, ask: (ask: (targetId: string) => Promise<unknown>) => Promise<void>) => {
+		const page = await CdpTarget.connect(address, through);
+		try {
+			await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
+		} finally {
+			page.close();
+		}
+	};
 }

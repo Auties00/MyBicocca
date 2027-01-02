@@ -402,12 +402,11 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 		const routes = new Set(p.places.map((at) => causeOf(at.scenario.test.name, at.scenario.test.message ?? '').route));
 		const cause = causeOf(p.check, p.message);
 		const first = p.places[0];
-		const known = /^Known red until (\d{4}-\d{2}-\d{2}): (.*?)( \(run |$)/.exec(first.scenario.test.message ?? '');
 		const flake = input.history ? stats(input.history.checks[checkKey(first.job.id, first.configuration, first.scenario)]) : undefined;
 		const flaky = !!flake && flake.runs >= 4 && flake.flakeRate >= 0.2;
 		// A check that did not run (its browser did not start, the job's time ran out) is no failure of the app.
 		const notRun = /^Not run: /.test(cause.text);
-		const state: ProblemState = known ? 'known' : notRun ? 'not run' : flaky ? 'flaky' : input.previous && before.has(id) ? 'again' : 'new';
+		const state: ProblemState = notRun ? 'not run' : flaky ? 'flaky' : input.previous && before.has(id) ? 'again' : 'new';
 		const kinds = [...p.kinds];
 		const names = new Set(p.places.map((at) => at.scenario.test.name));
 		return {
@@ -418,7 +417,6 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			area: areaOf(first.scenario),
 			kind: kinds.includes('product') ? 'product' : kinds.includes('unknown') ? 'unknown' : 'infrastructure',
 			state,
-			...(known ? { known: { reason: shorten(known[2], 300), until: known[1] } } : {}),
 			...(flake ? { flakeRate: Math.round(flake.flakeRate * 100) / 100 } : {}),
 			places: p.places.slice(0, maxPlaces).map((at) => place(input, at.job, at.configuration, at.scenario)),
 			devices: new Set(p.places.map((at) => at.job.id)).size

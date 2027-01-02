@@ -1,37 +1,36 @@
-// A configuration's CTRF report (src/report/contract.ts), built with npm `ctrf` from the tests the
+// A configuration's CTRF report (src/contracts/report.ts), built with npm `ctrf` from the tests the
 // reporter saw and what the hooks recorded, and saved atomically to `<results>/ctrf.json`.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join, relative } from 'node:path';
-import { type Attachment, type CTRFReport, type Test, type TestStatus, calculateSummary, generateReportId, generateTestId } from 'ctrf';
+import { type Attachment, type CTRFReport, type Test, calculateSummary, generateReportId, generateTestId } from 'ctrf';
+import { notRunLine } from '../contracts/outcome.ts';
+import { DeviceDied } from '../devices/device.ts';
 import type { Context } from '../suite/context.ts';
-import { cascadeEnded } from './cascade.ts';
-import { DeviceExtra, ScenarioExtra } from './contract.ts';
+import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { internal, type Location } from '../suite/locations.ts';
 import type { Entry, Recorder } from './evidence.ts';
 import { classify } from './kind.ts';
+import { type Ended, outcomeOf } from './outcome.ts';
 import { provider } from '../config/runners.ts';
 import { REPORT_FILE, browserLabel, posix, targetPlatform, targetSystem } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
 import { messageOf } from '../errors.ts';
 
 /** A test as the events told it, before the hooks' records are joined in. */
-export interface Raw {
+export interface Raw extends Ended {
 	name: string;
 	suite: string[];
 	file?: string;
 	line?: number;
 	column?: number;
-	status: TestStatus;
 	/** node:test's own word: pass, fail, skip, todo, cancelled, hook, suite. */
 	rawStatus: string;
 	duration: number;
 	/** When its result was reported (ms since the epoch). */
 	reported: number;
-	message?: string;
 	trace?: string;
-	errorName?: string;
 	failureType?: string;
 	/** The error came from the device layer or a driver (src/report/kind.ts). */
 	machinery?: boolean;
@@ -71,36 +70,41 @@ export function match<T extends { name: string }, U>(raws: T[], items: Map<strin
 	return raws.map((raw) => queues.get(raw.name)?.shift());
 }
 
+/** Each scenario registered, by name, as often as it has no test of its own. */
+function* withoutResult(registered: ReadonlyMap<string, readonly unknown[]>, tests: readonly { name: string }[]) {
+	const had = Map.groupBy(tests, (one) => one.name);
+	for (const [name, places] of registered) for (let i = had.get(name)?.length ?? 0; i < places.length; i++) yield name;
+}
+
 export function buildReport(
 	c: Context,
 	recorder: Recorder,
 	raws: Raw[],
 	options: { ended?: number; locations?: Map<string, Location[]>; errors?: string[] } = {}
 ): CTRFReport {
-	const device = deviceExtra(c, recorder, options.ended);
+	const registered = options.locations ?? new Map<string, Location[]>();
+	const device: DeviceExtra = {
+		...deviceExtra(c, recorder, options.ended),
+		...(options.ended !== undefined ? { lost: [...withoutResult(registered, raws)] } : {})
+	};
 	const browser = browserLabel(device.browser, device.browserVersion);
 	const entries = match<Raw, Entry>(raws, recorder.entries, (e) => e.name);
-	const places = match<Raw, Location>(raws, options.locations ?? new Map());
+	const places = match<Raw, Location>(raws, registered);
 	const tests: Test[] = raws.map((raw, i) => {
 		const entry = entries[i];
 		const place = places[i] ?? (raw.file && !internal(raw.file) ? { file: raw.file, line: raw.line } : undefined);
-		const died = !!entry?.died || raw.errorName === 'DeviceDied';
+		const died = !!entry?.died || raw.error instanceof DeviceDied;
+		const told = c.tells?.get(raw.name);
+		const facts = { died, timedOut: raw.failureType === 'testTimeoutFailure', cancelled: raw.rawStatus === 'cancelled' };
 		const extra = ScenarioExtra.parse({
 			...(entry?.filmAt !== undefined ? { filmAt: entry.filmAt } : {}),
 			...(entry?.film ? { film: entry.film } : {}),
 			...(entry?.screenshot ? { screenshot: entry.screenshot } : {}),
 			notes: [...raw.notes, ...(entry?.notes ?? [])],
 			...(c.left?.has(raw.name) ? { left: true } : {}),
-			...(raw.status === 'failed'
-				? {
-						kind: classify(raw.message ?? '', {
-							machinery: raw.machinery,
-							died,
-							timedOut: raw.failureType === 'testTimeoutFailure',
-							cancelled: raw.rawStatus === 'cancelled'
-						})
-					}
-				: {})
+			...(raw.status === 'failed' ? { kind: classify(raw.message ?? '', { ...facts, machinery: raw.machinery }) } : {}),
+			outcome: outcomeOf(raw, { ...facts, told }),
+			events: told?.events ?? []
 		});
 		const attachments: Attachment[] = [];
 		if (entry?.screenshot) attachments.push({ name: 'screenshot', contentType: 'image/png', path: entry.screenshot });
@@ -132,9 +136,10 @@ export function buildReport(
 	const parsed = DeviceExtra.safeParse(device);
 	const errors = (options.errors ?? []).map((message) => ({ message }));
 	if (!parsed.success) errors.push({ message: `The device's details are not valid: ${parsed.error.message}` });
-	if (c.stopped) errors.push({ message: c.stopped });
+	if (c.stopped) errors.push({ message: c.stopped.says });
 	// First of all: what ended the rest of the run, so that its "Not run" failures are read as one.
-	if (c.cascade?.ended) errors.unshift({ message: cascadeEnded(c.cascade) });
+	const spent = device.cascade;
+	if (spent) errors.unshift({ message: notRunLine({ why: 'cascade', ...spent }) });
 	const env = process.env;
 	const repository = env.GITHUB_REPOSITORY;
 	const server = env.GITHUB_SERVER_URL ?? 'https://github.com';

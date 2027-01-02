@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { run, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import type { Told } from '../contracts/outcome.ts';
 import { deletionUnanswered, restart, type Context } from './context.ts';
 import { KNOWN_LIMIT } from './safariShift.ts';
 
@@ -56,7 +57,9 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 			return undefined;
 		}
 	})();
-	return { results, lines, left, notes, by: (name: string) => results.find((r) => r.name === name) };
+	const all = new Map(JSON.parse(lines.find((l) => l.startsWith('told '))?.slice('told '.length) ?? '[]') as [string, Told][]);
+	const told = Object.assign((name: string) => all.get(name), { all });
+	return { results, lines, left, notes, told, by: (name: string) => results.find((r) => r.name === name) };
 }
 
 test('Safari left at the keyboard\u2019s height is started afresh after the scenario was judged: its picture and its findings stay', async () => {
@@ -90,6 +93,14 @@ test('a deletion Firefox never answers fails its scenario, named, and the browse
 	assert.equal(by('forgets again')?.status, 'pass');
 	assert.ok(lines.indexOf('restart ends') < lines.lastIndexOf('call forget'), lines.join('\n'));
 	assert.equal(left, 2);
+});
+
+test('a deletion Firefox never answers after a known finding is told with it, and is no known red', async () => {
+	const { by } = await runCase('deletion-found');
+	const failed = by('finds, then forgets')!;
+	assert.equal(failed.status, 'fail');
+	assert.equal(failed.todo, undefined);
+	assert.match(failed.error!, / \|\| window\.__ci\.forget did not answer in 30000 ms: Firefox never answered/);
 });
 
 test('with no restart left, scenarios whose deletion is not answered fail one by one, as they came, and none is left out', async () => {
@@ -133,11 +144,11 @@ test('a restart that fails after its time is over is not tried again: the rest i
 		throw Error('its window is gone');
 	};
 	const c = { target: { id: 'a target' }, device: { restart: failsLate }, results: mkdtempSync(join(tmpdir(), 'suite-late-')), restartsLeft: 3 } as unknown as Context;
-	await restart(c, 'dies', 'dead', [], 50);
+	await restart(c, 'dies', 'dead', [], { limit: 50 });
 	await delay(400);
 	assert.equal(tries, 1);
 	assert.equal(readFileSync(join(c.results, 'restarts-left'), 'utf8'), '2');
-	assert.match(c.stopped!, /^The browser could not be restarted after dies: dead: The restart took longer than/);
+	assert.match(c.stopped!.says, /^The browser could not be restarted after dies: dead: The restart took longer than/);
 	assert.deepEqual([...c.left!], ['dies']);
 });
 
@@ -257,10 +268,11 @@ test("the page's exceptions fail the scenario, and the next one starts clean", a
 	assert.equal(by('clean')?.status, 'pass');
 });
 
-test('a device lacking something skips with the reason; so does a skip decided before', async () => {
-	const { by } = await runCase('skip');
+test('a device lacking something skips with the reason; so does a scenario that needs it, before its first step', async () => {
+	const { by, lines } = await runCase('skip');
 	assert.deepEqual(by('lacks something'), { name: 'lacks something', status: 'skip', reason: 'no hinge to fold' });
-	assert.equal(by('skipped before')?.status, 'skip');
+	assert.deepEqual(by('needs something'), { name: 'needs something', status: 'skip', reason: 'chrome on test has no hinge' });
+	assert.ok(!lines.includes('went on'));
 });
 
 test('a scenario to end as skipped runs on, and fails with whatever else is wrong', async () => {
@@ -298,10 +310,28 @@ test('a scenario given up can change neither the site nor the context of the nex
 const said = (notes: string[]) => notes.filter((n) => /^(fails|not here|passes|hides|hangs|last)\b/.test(n)).map((n) => n.replace(/\d+ s/, 'N s'));
 const opened = (lines: string[]) => lines.filter((l) => /^open (fails|not here|passes|hides|hangs|last)$/.test(l)).map((l) => l.slice('open '.length));
 
+test('what the device did again is told with the scenario it did it in, also of one given up', async () => {
+	const { told, lines, notes, by } = await runCase('events');
+	const events = (name: string) => told(name)?.events;
+	assert.deepEqual(events('presses again'), [{ event: 'pressed-again', why: 'moved' }]);
+	assert.match(by('presses again and hangs')!.error!, /given up/);
+	assert.deepEqual(events('presses again and hangs'), [{ event: 'pressed-again', why: 'menu' }]);
+	assert.deepEqual(events('presses once'), [], 'not what was put back after the one before it');
+	assert.deepEqual(notes.filter((n) => /pressed once more/.test(n)), [
+		'moved: pressed once more',
+		'menu: pressed once more',
+		'before this scenario: moved: pressed once more'
+	]);
+	assert.deepEqual(lines.filter((l) => l.startsWith('nobody took')), []);
+});
+
 test('flows in turn: each once, whatever the one before gave, until one stands in the way of the rest', async () => {
-	const { by, lines, notes } = await runCase('in-turn');
+	const { by, lines, notes, told } = await runCase('in-turn');
+	assert.equal(told('flows in turn')?.findings.length, 2);
 	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hides']);
 	assert.equal(by('flows in turn')?.error, 'fails: no button "Continua" || a tab in front; not judged: hides, last');
+	assert.ok(notes.includes('Pressed #go'), 'what a step says of itself');
+	assert.ok(notes.includes('the week: Narrow, reached by its free strip: button.card "Analisi", 7 px wide'), 'what the audit notes');
 	assert.deepEqual(said(notes), [
 		'fails: failed after N s: no button "Continua"',
 		'not here not run: no camera',
@@ -312,7 +342,7 @@ test('flows in turn: each once, whatever the one before gave, until one stands i
 
 test('a scenario of flows given up still says which had run, and the failure of one before', async () => {
 	const { by, lines, notes } = await runCase('in-turn-hangs');
-	assert.match(by('flows in turn')!.error!, /^The scenario took longer than/);
+	assert.match(by('flows in turn')!.error!, /^fails: no button "Continua" \|\| The scenario took longer than/);
 	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hangs']);
 	assert.deepEqual(said(notes), ['fails: failed after N s: no button "Continua"', 'not here not run: no camera', 'passes: N s']);
 });
@@ -331,7 +361,8 @@ const ios = { MYBICOCCA_FIXTURE_KIND: 'ios' };
 const begun = (lines: string[], name: string) => lines.filter((l) => l.startsWith(`${name}: attempt`));
 
 test('a scenario whose simulator stood still runs once more after the restart, and says so', async () => {
-	const { by, lines, notes } = await runCase('still', ios);
+	const { by, lines, notes, told } = await runCase('still', ios);
+	assert.ok([...told.all.values()].some((one) => one.events.some((e) => e.event === 'ran-again' && e.stillFor === 80)), 'and told as an event');
 	assert.equal(by('stands still once')?.status, 'pass');
 	assert.deepEqual(begun(lines, 'stands still once'), ['stands still once: attempt 1 after 0 restarts', 'stands still once: attempt 2 after 1 restarts']);
 	assert.ok(lines.some((l) => l.startsWith('hook failed stands still once: mobile: dragFromToWithVelocity: XCTest gave no answer in 60 s')), "the first attempt's evidence is taken");
@@ -376,11 +407,65 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 	}
 });
 
+test('what the checks of a scenario found is told with whatever ends it, and no check takes a dead browser or a skip for a finding', async () => {
+	const { by, lines, told } = await runCase('found', { MYBICOCCA_FIXTURE_RESTARTS: '5' });
+	// Each finding once, and never what ended the scenario among them.
+	const [first, third] = ['the first page overflows', 'the third page overflows'].map((says) => ({ says }));
+	assert.deepEqual(told('told at its end')?.findings, [first, third]);
+	assert.equal(told('fails between its checks')?.endedBy !== undefined, true, 'what ended it is kept apart');
+	for (const name of ['told at its end', 'skips after a finding']) assert.equal(told(name)?.endedBy, undefined, name);
+	for (const name of ['forgets to tell', 'dies in a check', 'fails between its checks', 'skips after a finding', 'hangs after a finding']) assert.deepEqual(told(name)?.findings, [first], name);
+	assert.equal(by('told at its end')?.error, 'the first page overflows || the third page overflows');
+	assert.ok(lines.includes('open the second page'), 'each check runs whatever the one before gave');
+	assert.equal(by('forgets to tell')?.error, 'the first page overflows');
+	assert.equal(by('dies in a check')?.error, 'the first page overflows || dead');
+	assert.ok(lines.includes('hook failed dies in a check: DeviceDied: the first page overflows || dead'), 'the evidence has both, and a dead browser stays one');
+	assert.ok(lines.some((l) => l.startsWith('hook failed hangs after a finding: GivenUp: the first page overflows')), lines.join('\n'));
+	assert.equal(by('fails between its checks')?.error, 'the first page overflows | the dialog did not open');
+	assert.deepEqual(by('skips in a check'), { name: 'skips in a check', status: 'skip', reason: 'no hinge to fold' });
+	assert.equal(by('skips after a finding')?.error, 'the first page overflows || no hinge to fold');
+	assert.match(by('hangs after a finding')?.error ?? '', /^the first page overflows \|\| The scenario took longer than/);
+	assert.ok(!lines.includes('the hung check went on as if it had failed'), lines.join('\n'));
+	// Two restarts: the browser that died, and the scenario given up.
+	assert.equal(lines.filter((l) => l === 'restart ends').length, 2, lines.join('\n'));
+});
+
+test('the scenario the device was lost in is left to the next wave, but not where something was found before', async () => {
+	const lost = await runCase('lost');
+	assert.ok(lost.lines.includes('left: loses the browser, after'), lost.lines.join('\n'));
+	const found = await runCase('lost-found');
+	assert.equal(found.by('loses the browser')?.error, 'the first page overflows || dead');
+	assert.ok(found.lines.includes('left: after'), found.lines.join('\n'));
+});
+
+test('a simulator that stood still in a check runs its scenario once more, but not where something was found before', async () => {
+	const { by, lines } = await runCase('found-still', ios);
+	assert.equal(by('stands still in a check')?.status, 'pass');
+	assert.equal(begun(lines, 'stands still in a check').length, 2);
+	assert.equal(begun(lines, 'stands still after a finding').length, 1);
+	assert.match(
+		by('stands still after a finding')?.error ?? '',
+		/^The simulator stood still after the scenario had found something: not run again: the first page overflows \|\| mobile: dragFromToWithVelocity: XCTest gave no answer/
+	);
+});
+
 test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
-	const { by, notes } = await runCase('known');
+	const { by, notes, told } = await runCase('known');
+	assert.equal(told('known fails')?.known?.until, '9999-12-31');
+	assert.equal(told('known fails otherwise')?.known, undefined);
+	assert.deepEqual([told('known, and the page threw')?.known, told('known, and the page threw')?.findings], [undefined, [{ rule: 'exception', says: 'TypeError: the app threw meanwhile' }]]);
 	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
 	assert.match(String(by('known fails')?.todo), /^Known red until 9999-12-31: a reason /);
 	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);
+	assert.match(String(by('known found by a check')?.todo), /^Known red until /);
+	// Found, and then something else ended the scenario: that is not known.
+	for (const [name, error] of [
+		['known found, then another failure', /^the marks are not drawn: 1 of 3 \|\| the dialog did not open$/],
+		['known found, then no end', /^the marks are not drawn: 1 of 3 \|\| The scenario took longer than/]
+	] as const) {
+		assert.deepEqual([by(name)?.status, by(name)?.todo], ['fail', undefined], name);
+		assert.match(by(name)!.error!, error);
+	}
 	assert.deepEqual([by('in no entry')?.status, by('in no entry')?.todo], ['fail', undefined]);
 	assert.equal(by('known passes')?.status, 'pass');
 	// What the page threw meanwhile keeps it red: a known red hides no fault of the app's.

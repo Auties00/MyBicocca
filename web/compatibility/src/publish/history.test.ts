@@ -26,6 +26,18 @@ describe('the check history', () => {
 		assert.deepEqual(record(h, jobs, { run: '1', sha: 'a', at: 0 }), h, 'a run is recorded once');
 	});
 
+	test('takes nothing from a job that did not run to its end, though GitHub has its times and its report some checks', () => {
+		const chrome = jobs.find((j) => j.id === 'ubuntu-24.04-chrome')!;
+		assert.ok(chrome.job?.completed_at && chrome.configurations[0].scenarios.length, 'there is something to take');
+		const previous = { measured: '2026-12-01T00:00:00.000Z', minutes: { 'ubuntu-24.04-chrome': 99 } };
+		for (const status of ['broken', 'cancelled', 'not run'] as const) {
+			const h = record(empty(), [{ ...chrome, status }], { run: '1', sha: 'a', at: 0 });
+			assert.deepEqual([h.checks, h.targets], [{}, {}], status);
+			assert.deepEqual(durations([{ ...chrome, status }], { previous }).minutes, previous.minutes, `${status}: the minutes measured before stay`);
+		}
+		assert.deepEqual(durations([chrome], { previous }).minutes, { 'ubuntu-24.04-chrome': 31 });
+	});
+
 	test('keeps one result a run of a check that every part of its target runs, the failed one', () => {
 		const chrome = jobs.find((j) => j.id === 'ubuntu-24.04-chrome')!;
 		const configuration = chrome.configurations[0];

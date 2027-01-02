@@ -2,7 +2,7 @@
 // control that opened the layer when it closes, and wherever it is, its ring shows.
 import { TARGET } from './contract.ts';
 import { describe, documents, drawnElsewhere, popped, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
-import { depth } from './state.ts';
+import { depth } from './layers.ts';
 
 const OPENER = 'data-ci-opener';
 /** A control pressed on the way to the opener, valued by how many layers were open before it. */

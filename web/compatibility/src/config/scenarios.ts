@@ -1279,11 +1279,18 @@ export const layerParts = (() => {
 })();
 
 /**
- * The flows in two parts, in their order, about even in time (on an open foldable 11 and 13 of 24 minutes):
- * "reduced motion: flows" is a scenario for each, as a slow device does not get through all in one limit.
+ * The flows in three parts, in their order: "reduced motion: flows" is a scenario for each, as a slow device does not
+ * get through all in one limit of 30 minutes. The second holds the sign-ins in the page's own tab, the third what comes
+ * after them (on tablets and foldables with Firefox about 18, 14 and 12 minutes). The last two in one had grown to 27
+ * minutes on one Android 9 tablet and past the limit on the other, with no fault in any flow (CI run 53129632384).
+ * Time is not steps: the first part has the most steps and took 17 minutes there. Cut by the time of a slow device.
  */
 export const flowParts = (() => {
-	const second = flows.findIndex((flow) => flow.name === 'sign-in-same-tab');
-	if (second < 1) throw Error('No flow "sign-in-same-tab" to start the second part with');
-	return [flows.slice(0, second), flows.slice(second)] as const;
+	const start = (name: string) => {
+		const at = flows.findIndex((flow) => flow.name === name);
+		if (at < 1) throw Error(`No flow "${name}" to start a part with`);
+		return at;
+	};
+	const [second, third] = [start('sign-in-same-tab'), start('exam-booking')];
+	return [flows.slice(0, second), flows.slice(second, third), flows.slice(third)] as const;
 })();

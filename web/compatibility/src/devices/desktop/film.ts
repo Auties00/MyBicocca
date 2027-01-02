@@ -1,11 +1,14 @@
 // Films and stills of the desktop as the student sees it, the browser's own bars included: ffmpeg
 // (ffmpeg-static) grabs the X display on Linux and the desktop on Windows; macOS has screencapture.
 // The report module writes the scenarios' chapters into the film once it is stopped.
-import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { MachineError, messageOf } from '../../core/errors.ts';
+import { run } from '../../core/process.ts';
+import { tempFolder } from '../../core/temp.ts';
 import { ffmpegPath, recordingStays, smallFilm } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
 import { onExit } from './processes.ts';
@@ -62,45 +65,39 @@ export function grabInput(system: 'linux' | 'win32', display: string, region?: R
 }
 
 /** One still of the screen (or a part of it) as PNG. */
-export function grabStill(region?: Region): Buffer {
+export async function grabStill(region?: Region): Promise<Buffer> {
 	if (!screenMayBeFilmed()) throw Error("No picture of the real screen off GitHub's runners");
-	const folder = mkdtempSync(join(tmpdir(), 'ci-still-'));
-	const file = join(folder, 'still.png');
-	try {
-		const [program, args] =
-			process.platform === 'darwin'
-				? [
-						'screencapture',
-						[
-							'-x',
-							...(region ? ['-R', `${region.x},${region.y},${region.width},${region.height}`] : []),
-							file
-						]
+	await using folder = await tempFolder('still');
+	const file = join(folder.path, 'still.png');
+	const [program, args] =
+		process.platform === 'darwin'
+			? [
+					'screencapture',
+					[
+						'-x',
+						...(region ? ['-R', `${region.x},${region.y},${region.width},${region.height}`] : []),
+						file
 					]
-				: [
-						ffmpegPath(),
-						[
-							'-y',
-							'-loglevel',
-							'error',
-							...grabInput(
-								process.platform as 'linux' | 'win32',
-								process.env.DISPLAY ?? ':0',
-								region
-							),
-							'-frames:v',
-							'1',
-							file
-						]
-					];
-		const done = spawnSync(program, args, { encoding: 'utf8', timeout: 30000 });
-		if (done.error) throw done.error;
-		if (done.status !== 0 || !existsSync(file))
-			throw Error(`${program} could not grab the screen: ${done.stderr?.trim()}`);
-		return readFileSync(file);
-	} finally {
-		rmSync(folder, { recursive: true, force: true });
-	}
+				]
+			: [
+					ffmpegPath(),
+					[
+						'-y',
+						'-loglevel',
+						'error',
+						...grabInput(
+							process.platform as 'linux' | 'win32',
+							process.env.DISPLAY ?? ':0',
+							region
+						),
+						'-frames:v',
+						'1',
+						file
+					]
+				];
+	const { stderr } = await run(program, args, { limit: 30_000 });
+	if (!existsSync(file)) throw new MachineError(`${program} could not grab the screen: ${stderr.trim()}`);
+	return await readFile(file);
 }
 
 type Recorder = ChildProcessByStdio<Writable, null, Readable>;
@@ -185,11 +182,11 @@ export class Film {
 			return;
 		}
 		if (!this.input && recordingStays()) return;
-		const done = spawnSync(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', this.#raw, ...smallFilm(), this.#file], {
-			encoding: 'utf8',
-			timeout: 900000
-		});
-		if (done.status) console.warn('The film was not converted:', done.stderr?.slice(-600));
-		else rmSync(this.#raw, { force: true });
+		try {
+			await run(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', this.#raw, ...smallFilm(), this.#file], { limit: 900_000 });
+			await rm(this.#raw, { force: true });
+		} catch (error) {
+			console.warn('The film was not converted:', messageOf(error).slice(-600));
+		}
 	}
 }

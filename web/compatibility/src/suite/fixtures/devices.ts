@@ -6,8 +6,7 @@ import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Screen, Target } from '../../config/schema.ts';
 import { DeviceDied, DeviceFault, SimulatorStill, type Device } from '../../devices/device.ts';
-import { lease } from '../../devices/desktop/lease.ts';
-import { onExit } from '../../devices/desktop/processes.ts';
+import { onDesktop as lease, onExit } from '../../devices/fixtures/platforms.ts';
 import { SetupStopped } from '../../setup/steadily.ts';
 import type { Site } from '../../site/contract.ts';
 

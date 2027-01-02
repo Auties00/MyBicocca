@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Viewport } from '../page/contract.ts';
-import { barsAstray, withTheWindow } from './otherBar.ts';
+import type { DialogPlaces } from '../page/layers.ts';
+import { barsAstray, placesTold, withTheWindow } from './otherBar.ts';
 
 const seen = (height: number, more: Partial<Viewport> = {}): Viewport => ({
 	innerWidth: 402,
@@ -13,15 +14,15 @@ const seen = (height: number, more: Partial<Viewport> = {}): Viewport => ({
 	...more
 });
 /** `dialogPlaces` of the PIN dialog on an iPhone with iOS 27.2 (CI run 51976516744), its parts moved down by `down`. */
-const places = (down = 0, change: (parts: string[][]) => void = () => {}, state: unknown[] = [null, false, false, false, 0, 225]) => {
+const places = (down = 0, change: (parts: DialogPlaces['parts']) => void = () => {}, state: DialogPlaces['state'] = [null, false, false, false, 0, 225]): DialogPlaces => {
 	const parts = [
 		['16.00', '81.30', '370.00', '486.73'],
 		['40.00', '105.30', '277.50', '42.25'],
 		['329.50', '103.30', '40.50', '40.50'],
 		['212.36', '497.03', '149.64', '47.00']
-	].map(([x, y, ...size]) => [x, (Number(y) + down).toFixed(2), ...size]);
+	].map(([x, y, width, height]): DialogPlaces['parts'][number] => [x, (Number(y) + down).toFixed(2), width, height]);
 	change(parts);
-	return JSON.stringify([parts, state, false]);
+	return { parts, state, enlarged: false };
 };
 
 test('a dialog that moved with the middle of a window of another height is known by how far', () => {
@@ -31,8 +32,12 @@ test('a dialog that moved with the middle of a window of another height is known
 	assert.equal(withTheWindow(places(), places(4.5), seen(640), seen(649))?.toFixed(2), '4.50');
 });
 
+test('a failure names the places in the same words each time', () => {
+	assert.equal(placesTold(places(0, (parts) => parts.splice(1))), '[[["16.00","81.30","370.00","486.73"]],[null,false,false,false,0,225],false]');
+});
+
 test('any other move of the dialog is none of the window', () => {
-	const none = (moved: string, before = seen(649), after = seen(640)) => assert.equal(withTheWindow(places(), moved, before, after), undefined);
+	const none = (moved: DialogPlaces, before = seen(649), after = seen(640)) => assert.equal(withTheWindow(places(), moved, before, after), undefined);
 	// It stayed where it was, moved the other way, by all of the change, or a pixel of the page too far.
 	for (const down of [0, 4.5, -9, -5.5, -3.5]) none(places(down));
 	// The same window: nothing explains a move.
@@ -44,6 +49,7 @@ test('any other move of the dialog is none of the window', () => {
 	none(places(-4.5, (parts) => parts.pop()));
 	// Something within it scrolled, or the page did.
 	none(places(-4.5, undefined, [null, false, false, false, 0, 200]));
+	none({ ...places(-4.5), enlarged: true });
 	// The window is as high as with neither bar: a keyboard, or a bar folded away.
 	none(places(-20), seen(680), seen(640));
 	// More than the height changed: the width, the zoom, what the screen shows of it, the scroll.

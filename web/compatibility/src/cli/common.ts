@@ -1,12 +1,8 @@
-// What src/cli/run.ts and src/cli/screen.ts share: the target by id, its screen configurations, where
-// each one's results go, and which of the suite's files it runs.
+// What src/cli/run.ts and src/cli/screen.ts share: the target by id, its screen configurations, and where
+// each one's results go.
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { targets } from '../config/matrix.ts';
 import { CheckedTarget, type Screen, type Target } from '../config/schema.ts';
-import { lowest } from '../config/support.ts';
-import { below } from '../config/ios.ts';
-import { imageChromeBelow } from '../config/android.ts';
 import { whole } from '../config/parts.ts';
 
 /** Targets the process tests add (MYBICOCCA_TEST_TARGETS), checked as the matrix's are. */
@@ -46,51 +42,4 @@ export function screenOf(target: Target, index: number): Screen | undefined {
 /** A configuration's results: `<root>/<target>`, or `<root>/<target>/screen-<n>` on Android. */
 export function resultsFor(root: string, target: Target, index: number) {
 	return target.kind === 'android' ? join(resolve(root), target.id, `screen-${index + 1}`) : join(resolve(root), target.id);
-}
-
-const suite = (name: string) => fileURLToPath(new URL(`../suite/areas/${name}.ts`, import.meta.url));
-
-/** Every area, in the order a configuration runs them. The popup safety net comes last. */
-export const AREAS = [
-	'start',
-	// Before any page of the app loads: the interrupted network needs code no worker has cached yet.
-	'network',
-	'pages',
-	'layers',
-	'flows',
-	'dialogs',
-	'keyboard',
-	'obscured',
-	'turning',
-	'bars',
-	'text',
-	'windows',
-	'desktop-site',
-	'media',
-	'storage',
-	'time',
-	'states',
-	'axe',
-	'shift',
-	'paint',
-	'performance',
-	'print',
-	'app',
-	'english',
-	'warm',
-	'hover',
-	'translate',
-	'popups'
-] as const;
-
-/**
- * The suite's files a target runs: the width sweep alone for sweep targets; the "unsupported" page
- * alone below the oldest supported Safari, and for an Android image's own Chrome below the oldest
- * supported Chrome (config/android.ts `imageChromeBelow`); every other area elsewhere.
- */
-export function suiteFiles(target: Target): string[] {
-	if (target.kind === 'sweep') return ['start', 'sweep', 'popups'].map(suite);
-	if ((target.kind === 'ios' && below(target.version, lowest.safari)) || imageChromeBelow(target))
-		return ['start', 'unsupported', 'popups'].map(suite);
-	return AREAS.map(suite);
 }

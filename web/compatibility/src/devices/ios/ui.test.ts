@@ -1,10 +1,11 @@
 // The iOS helpers that read the accessibility tree, against a stand-in session: an element found and
 // gone before it is read is not shown (CI run 51478606835, iPadOS 15.5: the outside region of a menu
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { appWindow, atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { appWindow, atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, resizeWindow, settings, ZOOM_LARGER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -123,6 +124,38 @@ test('the list of Settings in a small window is scrolled inside it, and by less 
 	}
 });
 
+test('a press on the page\u2019s row that Settings did not take is made once more, and no more', { timeout: 60_000 }, async (t) => {
+	const log = t.mock.method(console, 'log', () => {});
+	for (const [untaken, works] of [[1, true], [2, false]] as const) {
+		const app = settingsApp(['General', 'Multitasking & Gestures']);
+		const { elementClick, findElements } = app.ui.browser as unknown as { elementClick: (id: string) => Promise<void>; findElements: (using: string, predicate: string) => Promise<unknown[]> };
+		let rows = 0;
+		Object.assign(app.ui.browser, {
+			elementClick: async (id: string) => void (id === 'Multitasking & Gestures' && ++rows <= untaken ? app.pressed.push(id) : await elementClick(id)),
+			// The search finds nothing more either.
+			findElements
+		});
+		log.mock.resetCalls();
+		const asked = settings(app.ui, 'Multitasking & Gestures', ['Windowed Apps'], true);
+		if (works) await asked;
+		else await assert.rejects(asked, /Windowed Apps is not on the screen/);
+		assert.equal(app.pressed.filter((id) => id === 'Multitasking & Gestures').length, 2);
+		assert.match(String(log.mock.calls[0]?.arguments[0]), /after the press on Multitasking & Gestures: pressed once more/);
+	}
+});
+
+test('an option missing where the page\u2019s row is out of sight is an error at once, by its own name', { timeout: 60_000 }, async () => {
+	const app = settingsApp(['General', 'Multitasking & Gestures']);
+	const { elementClick, findElements } = app.ui.browser as unknown as { elementClick: (id: string) => Promise<void>; findElements: (using: string, predicate: string) => Promise<unknown[]> };
+	let gone = false;
+	Object.assign(app.ui.browser, {
+		elementClick: async (id: string) => void (id === 'Multitasking & Gestures' ? ((gone = true), app.pressed.push(id)) : await elementClick(id)),
+		findElements: async (using: string, predicate: string) => (gone ? [] : findElements(using, predicate))
+	});
+	await assert.rejects(settings(app.ui, 'Multitasking & Gestures', ['Stage Manager'], true), /Settings' Stage Manager is not on the screen/);
+	assert.deepEqual(app.pressed, ['Multitasking & Gestures']);
+});
+
 test('Settings from its own list: the page as a row there, then the option by its 26.5 name, never the search', { timeout: 60_000 }, async () => {
 	const app = settingsApp(['General', 'Multitasking & Gestures']);
 	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
@@ -163,19 +196,6 @@ test("Settings is waited for as long as XCTest does by itself, the browser for a
 		{ defaultActiveApplication: 'com.apple.Preferences', waitForIdleTimeout: 10 },
 		{ defaultActiveApplication: 'auto', waitForIdleTimeout: IDLE_WAIT }
 	]);
-});
-
-test('an option by any of its names, whole or before the comma of a longer label', () => {
-	assert.equal(named(['Full-Screen Apps', 'Full Screen Apps']), '(label == "Full-Screen Apps" OR label BEGINSWITH "Full-Screen Apps," OR label == "Full Screen Apps" OR label BEGINSWITH "Full Screen Apps,")');
-});
-
-test("iOS 26.5's page menu is known by its own words: its first item and its text size buttons", () => {
-	assert.match(SITE_ITEM, /"Hide Distracting Items"/);
-	assert.match(ZOOM_SMALLER, /"Decrease text size"/);
-	assert.match(ZOOM_LARGER, /"Increase text size"/);
-	// The older names stay.
-	assert.match(ZOOM_SMALLER, /textformat\.size\.smaller/);
-	assert.match(ZOOM_LARGER, /textformat\.size\.larger/);
 });
 
 test("iOS 26.5's text size bar, which has no menu button, is closed by a touch on the page beside it", async () => {

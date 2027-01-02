@@ -14,8 +14,6 @@ import { messageOf } from '../errors.ts';
 
 /** In the body of the PR comment publish writes, and how the gate finds it. */
 export const MARKER = '<!-- mybicocca-web-compatibility -->';
-/** GitHub's limit on a comment, in characters. */
-export const GITHUB_LIMIT = 65_536;
 
 const User = z.object({ login: z.string(), type: z.string() });
 

@@ -1,0 +1,25 @@
+// Whatever comes out of a device, on each platform, is known for the machine's: a library's own error thrown under it is
+// no class of the suite's, and its words alone do not say whose failure it is (core/errors.ts `sideOf`).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sideOf } from '../core/errors.ts';
+import { lease } from './lease.ts';
+import type { Device } from './device.ts';
+import { IosDevice } from './ios/device.ts';
+
+const lost = () => Error('The request was refused', { cause: Error('connect ECONNREFUSED 127.0.0.1:4723') });
+const throwing = { open: () => Promise.reject(lost()), bars: { measure: () => Promise.reject(lost()) } } as unknown as Device;
+const ios = Object.create(IosDevice.prototype) as { guard(what: string, work: () => Promise<never>): Promise<never>; gpuWatch: unknown };
+ios.gpuWatch = () => undefined;
+
+for (const [platform, call] of [
+	['a lease', () => lease(throwing).open('home')],
+	['a lease, a member of a member', () => lease(throwing).bars!.measure()],
+	['ios', () => ios.guard('open', () => Promise.reject(lost()))]
+] as [string, () => Promise<unknown>][])
+	test(`an error out of a device: ${platform}`, async () => {
+		const error = await call().then(() => undefined, (e: unknown) => e);
+		assert.ok(error instanceof Error);
+		assert.equal(sideOf(error), 'infrastructure', error.message);
+		assert.equal(sideOf(lost()), 'product', 'the same words of a check');
+	});

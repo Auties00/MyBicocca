@@ -11,18 +11,25 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
-import type { Viewport } from '../../page/contract.ts';
-import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
-import { barsAstray, withTheWindow } from '../otherBar.ts';
+import { asWide, movedAside, movedBehind, restored, restoredNear } from '../pixels.ts';
+import { barsAstray, placesTold, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
-import { fits, PHONE, resize, type Box } from '../boxes.ts';
+import { browserHere } from '../define.ts';
+import { type Box, fits, PHONE, resize } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
-import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
+import { Problems } from '../problems.ts';
+import { audit, inspect } from '../check.ts';
+import { fatal, settled, sheetUp, until, untilSaying } from '../wait.ts';
+import { keyboardHidden, keyboardUp, onceFree } from '../press.ts';
+import { runSteps } from '../steps.ts';
+import { shown, visit } from '../visit.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
-import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
+import { messageShows, noMessage, staysUpright, TURNED_BY, turn as turnUpright } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
 import { keyboardGone } from '../keyboardGone.ts';
+import { pressShowing } from '../playerControls.ts';
 import { afreshIfStuck, heightComesBack, keysAreHeard } from '../keyboardStuck.ts';
+import { onScreen, still } from '../dialogPicture.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
 async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
@@ -35,90 +42,6 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
 }
 
 /**
- * A still picture of the dialog: once its parts hold still, and once the picture is as wide as the part
- * of the page the screen shows, in the screen's pixels (a window or screen can lag behind what the page
- * already knows of a turn). That width is the visual viewport's, at its scale: `innerWidth` is rounded
- * to whole CSS pixels (392 for the 392.7 of a 1080-pixel screen at 2.75), and on a screen narrower than
- * 320 CSS pixels the app lays a 320-pixel page out at a smaller scale (app.html), so `innerWidth` times
- * the pixel ratio missed the picture by 2 to 4 pixels, or by the page's scale, on 35 phones of CI run
- * 51320866412. A desktop's scroll bar beside the page is in the picture too (`pictured`).
- *
- * Two pictures in a row must be alike: Firefox on Android 10 had drawn only the upper left of the screen
- * after its zoom on the field, before any turn (CI run 51976516744). Five looks at most: a page that stays
- * so is compared as it is.
- */
-async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
-	let last: string | undefined;
-	await until(
-		async () => {
-			const now = await d.call('dialogPlaces', []);
-			const same = now === last;
-			last = now;
-			if (!same) await delay(300);
-			return same;
-		},
-		(same) => same,
-		'a still dialog',
-		30_000
-	);
-	const viewport = await d.call('viewport', []);
-	const { devicePixelRatio } = viewport;
-	const shown = pictured(viewport, d.info.platform === 'desktop');
-	const wide = Math.round(shown * devicePixelRatio);
-	const look = () =>
-		until(
-			() => d.screenshot('viewport'),
-			(png) => asWide(png, shown, devicePixelRatio).fits,
-			`a picture as wide as the page (${wide} pixels)`,
-			20_000,
-			300
-		);
-	let picture = await look();
-	for (let looks = 1; looks < 5; looks++) {
-		await delay(300);
-		const next = await look();
-		const same = restored(picture, next).same;
-		picture = next;
-		if (same) break;
-	}
-	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
-	const { rect } = await d.call('inspect', [PIN.dialog]);
-	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
-}
-
-/**
- * The whole screen and the dialog in it, the page found by its marks: on an iPhone with iOS 27 the page starts
- * 8 pt below the status bar's end, where a picture of the viewport takes it to start, and the dialog compared
- * by that lay 24 px off: a strip of the page above it counted as the dialog's (CI run 52878852159, 0.25%).
- */
-async function onScreen(d: Device): Promise<[Buffer, Part] | undefined> {
-	const { rect } = await d.call('inspect', [PIN.dialog]);
-	const { visual } = await d.call('viewport', []);
-	const seen = await d.pagePlace?.();
-	return rect && seen?.place && [seen.png, partAt(rect, visual, seen.place.scale, seen.place)];
-}
-
-/** The open dialog in a picture of what the screen shows, by its edges in the page. */
-function dialogIn(picture: Buffer, rect: number[], { visual, devicePixelRatio }: Viewport): Part {
-	return partAt(rect, visual, asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale);
-}
-
-/** What has these edges in the page, in a picture where the page starts at `start`. */
-function partAt([left, top, right, bottom]: number[], visual: Viewport['visual'], scale: number, start = { left: 0, top: 0 }): Part {
-	const at = (n: number) => Math.round(n * scale);
-	return {
-		left: Math.round(start.left + (left - visual.offsetLeft) * scale),
-		top: Math.round(start.top + (top - visual.offsetTop) * scale),
-		width: at(right - left),
-		height: at(bottom - top),
-		corner: at(ROUND)
-	};
-}
-
-/** How round a dialog's corners are at most, in CSS pixels. */
-const ROUND = 32;
-
-/**
  * Android's one-time hint over a page shown full screen, answered as a person does where it stands (its
  * "Ok"): while it stands, Back goes to it, not to the page. Said in the report; nothing where none came,
  * as on every later full screen of the same install.
@@ -129,40 +52,10 @@ async function answerFullScreenHint(t: { diagnostic(message: string): void }, d:
 	else if (d.info.platform === 'android') t.diagnostic(`${when}: no full-screen hint of Android's: it is confirmed ahead in the emulator's setup`);
 }
 
-/**
- * Presses a control of the player's, whose controls step aside after 3 s of playing: at once `pointer-events:
- * none` while still fading, so a press at a control meets the picture (`.surface`) instead (Chrome 159, turned,
- * CI run 51880505847, "meets div.surface"). They can go between the search for the control and the press, so
- * the press is made, and where it fails for just that, with the picture under the control now, one real tap on
- * the picture's upper middle, where no control stands, brings the controls back fresh, as a person does, and the
- * press is made again: two rounds at most, each said in the report with how long it took. Only the picture is
- * tapped away: anything else over the control fails the press as it is. Never a click from the page.
- */
-async function pressShowing(t: { diagnostic(message: string): void }, d: Device, css: string): Promise<void> {
-	const stepped = (error: unknown) => /meets div\.surface|pointer-events none/.test(messageOf(error));
-	for (let round = 0; ; round++) {
-		const started = Date.now();
-		if ((await d.call('pressMeets', [css], { again: true })) === 'picture') {
-			const view = await d.call('viewport', []);
-			const bars = (await d.bars?.measure().catch(() => undefined)) ?? { top: 0, bottom: 0 };
-			const at = { x: Math.round((view.innerWidth / 2) * view.devicePixelRatio), y: Math.round(bars.top + view.innerHeight * 0.25 * view.devicePixelRatio) };
-			await d.swipe(at, at, 60);
-			await until(() => d.call('pressMeets', [css], { again: true }), (meets) => meets === 'control', `${css} to take a press after a tap on the picture`, 5000);
-			t.diagnostic(`${css}: the player's controls had stepped aside; one tap on the picture brought them back`);
-		}
-		try {
-			await onceFree(() => d.press({ css }));
-			if (round > 0) t.diagnostic(`${css}: pressed in round ${round + 1}, ${Date.now() - started} ms after it began`);
-			return;
-		} catch (error) {
-			if (round >= 1 || !stepped(error) || (await d.call('pressMeets', [css], { again: true })) !== 'picture') throw error;
-			t.diagnostic(`${css}: the controls stepped aside during the press (${Date.now() - started} ms after it began): once more`);
-		}
-	}
-}
-
 const FULL_SCREEN = 'button[aria-label="Schermo intero"]';
+
 const NO_FULL_SCREEN = `The suite's own app has no full screen for its pages ("the player's full-screen button")`;
+
 /** Whether the target is the suite's own app, which has no full screen for its pages. */
 const hasNoFullScreen = (target: Target) => target.kind === 'android' && target.browser === 'webview';
 
@@ -191,8 +84,8 @@ area(() => {
 		await delay(500);
 		const [after, moved, seenAfter, boxAfter] = await still(d);
 		const screenAfter = safari27 ? await onScreen(d) : undefined;
-		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
-		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
+		// Where Firefox enlarged the page, both are places within the part it shows (page/layers.ts).
+		const { enlarged } = placed;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
 		// Accepted as Safari's own, on iPhones with iOS 27 only: its bar came back in its other look, the window is a few
 		// pixels higher or lower for it, and the whole dialog stands in its middle as before (suite/otherBar.ts). The
@@ -204,7 +97,7 @@ area(() => {
 			t.diagnostic(
 				`known limit: Safari on iOS 27 drew its bar the other way after the phone was turned and turned back: the window went from ${seenBefore.innerHeight} to ${seenAfter.innerHeight} CSS px and the dialog, in its middle, ${Math.abs(bar).toFixed(2)} px ${bar < 0 ? 'up' : 'down'}; the app's bars stand where they belong in it, of the pictures the dialog alone was compared`
 			);
-		} else if (moved !== placed) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placed} became ${moved}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
+		} else if (placesTold(moved) !== placesTold(placed)) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placesTold(placed)} became ${placesTold(moved)}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
 		// pixelmatch (suite/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
 		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
 		// of the dialog, whose places are compared to the hundredth of a pixel above. iOS 15 draws the
@@ -227,7 +120,7 @@ area(() => {
 		const onTheScreen = bar !== undefined && screenBefore && screenAfter;
 		const [[picture, part], [pictureAfter, partAfter]] = onTheScreen ? [screenBefore, screenAfter] : ([[before, box], [after, boxAfter]] as const);
 		const within = other ? part : undefined;
-		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
+		// The fraction of a pixel the app isn't told of (page/layers.ts) can be one of the screen's or two.
 		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
 		const how = { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, anyHeight: bar !== undefined };
 		const same = onTheScreen && shift ? restoredNear(picture, pictureAfter, shift, how) : restored(picture, pictureAfter, { ...how, shift });
@@ -284,7 +177,7 @@ area(() => {
 			const d = c.device;
 			if (d.orientation && staysUpright(c.target, c.screen)) skip('A phone stays upright: "a turned phone asks to be turned back"');
 			const what = c.target.kind === 'ios' ? 'the iPad' : d.orientation ? 'the tablet' : 'the window';
-			const problems: string[] = [];
+			const problems = new Problems();
 			for (const route of routes) {
 				const start = Date.now();
 				await turn(d, 'portrait', [800, 1120]);
@@ -299,36 +192,36 @@ area(() => {
 						await d.call('pending', [], { timeout: 20_000 });
 					})();
 					const limit = c.target.kind === 'ios' ? 20 : 70;
-					const failed: unknown = await Promise.race([turned.then(() => undefined, (e: unknown) => e), delay(limit * 1000, Error(`nothing within ${limit} s`), { ref: false })]);
-					if (failed !== undefined) {
+					const late = delay(limit * 1000, undefined, { ref: false }).then(() => Promise.reject(Error(`nothing within ${limit} s`)));
+					await Promise.race([turned, late]).catch((failed: unknown) => {
 						if (fatal(failed)) throw failed;
 						const why = `${route}: the page did not answer after ${what} was turned ${to === 'landscape' ? 'to the side' : 'upright'} (${messageOf(failed)})`;
-						throw Error([...problems, why].join(' || '), { cause: failed });
-					}
+						throw Error(why, { cause: failed });
+					});
 					await settled(d);
-					await audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`).catch((e: unknown) => problems.push(messageOf(e)));
+					await problems.of(() => audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`));
 					// The map's list ends in its sheet, which is lowered: in a low window the page scrolls too, and the
 					// end of both is to come clear of the tab bar. Raised in two steps, and lowered again for the next turn.
-					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.push('map: the sheet over the map was up before it was opened');
+					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.add('map: the sheet over the map was up before it was opened');
 					else if (route === 'map' && to === 'landscape' && (await d.call('openSheet', []))) {
 						await delay(700);
 						await d.call('openSheet', []);
-						await sheetUp(d)
-							.then(() => audit(d, 'map, turned to the side, with the sheet raised'))
-							.catch((e: unknown) => problems.push(messageOf(e)));
+						await problems.of(async () => {
+							await sheetUp(d);
+							await audit(d, 'map, turned to the side, with the sheet raised');
+						});
 						await d.call('lowerSheet', []);
 						await delay(700);
-						if (!(await d.call('exists', ['.sheet.peek']))) problems.push('map: the sheet over the map is not lowered again');
+						if (!(await d.call('exists', ['.sheet.peek']))) problems.add('map: the sheet over the map is not lowered again');
 					}
 				}
 				t.diagnostic(`${route}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
 			}
-			if (problems.length) throw Error(problems.join(' || '));
+			problems.judge();
 		});
 
 	scenario('turning while typing', async (_t, c) => {
 		const d = c.device;
-		if (!d.orientation || !d.keyboard) skip('Only phones and tablets turn with an on-screen keyboard up');
 		if (staysUpright(c.target, c.screen)) skip(TURNED_BY);
 		await d.orientation.set('portrait');
 		await openPin(d, c.site);
@@ -347,13 +240,13 @@ area(() => {
 		await inspect(d, PIN.submit);
 		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
-	});
+	}, { needs: { orientation: 'Only phones and tablets turn with an on-screen keyboard up', keyboard: 'Only phones and tablets turn with an on-screen keyboard up' } });
 
 	scenario('swiping behind a dialog', async (_t, c) => {
 		const d = c.device;
 		if (!d.info.touch) skip('A mouse does not swipe the page behind a dialog');
 		await openPin(d, c.site);
-		if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+		await keyboardHidden(d);
 		await settled(d);
 		const png = await d.screenshot('screen');
 		const width = png.readUInt32BE(16);
@@ -521,7 +414,6 @@ area(() => {
 	// turn message or not.
 	scenario('Back leaves a full-screen video', async (t, c) => {
 		const d = c.device;
-		if (!d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key`);
 		if (hasNoFullScreen(c.target)) skip(NO_FULL_SCREEN);
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
@@ -570,7 +462,7 @@ area(() => {
 			if (now !== at) throw Error(`Back with the video full screen, ${how}, left the lesson: from ${at} to ${now}`);
 		}
 		await turnUpright(d, 'portrait');
-	});
+	}, { needs: { backKey: browserHere('has no Back key') } });
 
 	// Back while turned, once and then twice, with the PIN sheet open beneath the message and digits typed in
 	// it. What Back does upright it may do turned as well, closing the sheet included (the sheet has no

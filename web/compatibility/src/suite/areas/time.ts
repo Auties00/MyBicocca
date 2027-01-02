@@ -10,9 +10,12 @@
 //   now-line shows within the day's hours and must read 10:15 in every zone.
 import { NOW } from '../../site/contract.ts';
 import { area, scenario } from '../context.ts';
+import { Problems } from '../problems.ts';
 import { apply } from '../settings.ts';
-import { audit, fatal, sought, until, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
+import { audit } from '../check.ts';
+import { sought } from '../press.ts';
+import { until } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 interface Moment {
 	name: string;
@@ -48,11 +51,11 @@ area(() => {
 		scenario(`time in ${place}`, async (_t, c) => {
 			const d = c.device;
 			await apply(d, { timeZone });
-			const problems: string[] = [];
+			const problems = new Problems();
 			for (const moment of MOMENTS) {
 				c.site.now = moment.at;
 				const where = `${moment.name} Rome (${dateIn(moment.at, timeZone)} in ${place})`;
-				try {
+				await problems.of(async () => {
 					await visit(d, c.site, 'calendar?view=week');
 					await sought(d, { css: '[aria-current="date"]', text: String(moment.day) }, 10_000).catch(() => {
 						throw Error(`the week does not mark the ${moment.day}th, Rome's day, as today`);
@@ -69,11 +72,8 @@ area(() => {
 						await visit(d, c.site, route);
 						await audit(d, route);
 					}
-				} catch (error) {
-					if (fatal(error)) throw error;
-					problems.push(`${where}: ${messageOf(error)}`);
-				}
+				}, (said) => `${where}: ${said}`);
 			}
-			if (problems.length) throw Error(problems.join(' || '));
+			problems.judge();
 		}, { timeout: 20 * 60_000 });
 });

@@ -7,9 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Timeout, within } from '../../time.ts';
 import { DeviceDied, type CallOptions } from '../device.ts';
 import type { Engine } from './capabilities.ts';
-import { targetIdOf, type CdpTarget } from './cdp.ts';
+import { CdpNoAnswer, targetIdOf, type CdpTarget } from './cdp.ts';
 import { isDead, isUnloaded } from './errors.ts';
-import { checkpoint } from './lease.ts';
+import { Abandoned, checkpoint } from '../../core/lease.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { CALL, ORIGIN, POLL, START } from './scripts.ts';
 import { firstLine } from '../../errors.ts';
 
@@ -113,7 +114,8 @@ export class PageCalls {
 			try {
 				result = await this.#once(w, name, args, left, again);
 			} catch (error) {
-				if (error instanceof DialogOpen) throw error;
+				// A scenario given up says so itself, in words ("timed out") that are a page's below.
+				if (error instanceof DialogOpen || error instanceof Abandoned) throw error;
 				const alert = String(error).match(
 					/unexpected alert open:?\s*(?:\{Alert text\s*:\s*)?([^}\n]*)/i
 				);
@@ -202,7 +204,7 @@ export class PageCalls {
 					)
 				).catch(async (error: unknown) => {
 					// No answer: a dialog the events missed, or a browser that stopped answering.
-					if (!/no answer in/.test(String(error))) throw error;
+					if (!(error instanceof CdpNoAnswer)) throw error;
 					const dialog = await dialogText(() => w.live());
 					if (dialog !== undefined) throw new DialogOpen(dialog);
 					throw hung();
@@ -222,15 +224,15 @@ export class PageCalls {
 		if (s.isBidi) {
 			// The document's realm: the call runs there or nowhere, and its end is an unload.
 			// A document a call saw unload stays current until the next one commits: wait for that one.
-			let realm: string | undefined;
-			for (const until = Date.now() + timeout; ;) {
-				checkpoint();
-				const { realms } = await s.scriptGetRealms({ context: w.handle, type: 'window' });
-				realm = realms.find((r) => !(r as { sandbox?: string }).sandbox)?.realm;
-				if (realm && !this.#endedRealms.has(realm)) break;
-				if (Date.now() > until) throw Error('no such realm: the next document never came');
-				await delay(100);
-			}
+			const realm = await untilSeen(
+				async () => {
+					checkpoint();
+					const { realms } = await s.scriptGetRealms({ context: w.handle, type: 'window' });
+					const current = realms.find((r) => !(r as { sandbox?: string }).sandbox)?.realm;
+					return current && !this.#endedRealms.has(current) ? current : undefined;
+				},
+				{ limit: timeout, every: 100, late: () => Error('no such realm: the next document never came') }
+			);
 			const since = this.#navigationSeq;
 			try {
 				const call = s.scriptCallFunction({
@@ -268,8 +270,7 @@ export class PageCalls {
 		const started = (await s.executeScript(START, [name, args as object, timeout, id])) as
 			{ started: true; origin: string } | Answer | null;
 		if (!started || !('started' in started)) return started as Answer;
-		const deadline = Date.now() + timeout + 30_000;
-		for (;;) {
+		const look = async (): Promise<Answer | undefined> => {
 			checkpoint();
 			const on = await w.on();
 			const poll = (await on.executeScript(POLL, [id, started.origin]).catch((error: unknown) => {
@@ -285,9 +286,9 @@ export class PageCalls {
 				if ('moved' in poll) return { moved: true, reached: true };
 				if (!('pending' in poll)) return poll;
 			}
-			if (Date.now() > deadline) throw hung();
-			await delay(100);
-		}
+			return undefined;
+		};
+		return untilSeen(look, { limit: timeout + 30_000, every: 100, late: hung });
 	}
 
 	/**

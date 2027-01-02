@@ -1,6 +1,7 @@
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from './clicked.ts';
+import { armClick, clicked, ClickedElsewhere, pressEnded } from './clicked.ts';
 import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
@@ -28,12 +29,13 @@ function device(answers: (PressSeen | null | Error | { lateBy: number; then: Err
 	};
 }
 
-test('a tap the browser took for itself, no finger on the page, ends early as TapTaken; else as before', async () => {
+test('a tap the browser took for itself, no finger on the page, ends early as taken; else as before', async () => {
 	// Safari brought its folded bars back with the tap: said after the click's own time, not after 20 s.
 	let asked = 0;
 	const away = async () => (asked++, "the page's visible height changed (844 px, then 722): Safari's bars or the keyboard");
 	const started = Date.now();
-	await assert.rejects(clicked(device([none]), what, 'a', { wait: 100, busyWait: 5000, away }), (e: unknown) => e instanceof TapTaken && /the finger never reached the page: the page's visible height changed/.test(e.message));
+	const ended = await pressEnded(device([none]), what, 'a', { wait: 100, busyWait: 5000, away });
+	assert.ok(ended.kind === 'taken' && /the finger never reached the page: the page's visible height changed/.test(ended.why), JSON.stringify(ended));
 	assert.ok(Date.now() - started < 2000, 'ended at the click\'s time');
 	assert.equal(asked, 1);
 	// Nothing of the browser's: the long wait and its words, as before.
@@ -59,6 +61,16 @@ test('a tap the browser took for itself, no finger on the page, ends early as Ta
 	const long = device([...Array<PressSeen>(8).fill(downOnly), { ...up, click: 'BUTTON "Avanti"' }]);
 	assert.equal(await clicked(long, what, 'a', { wait: 100, busyWait: 5000, away: async () => (pressed++, 'moved') }), undefined);
 	assert.equal(pressed, 0, 'not asked while a finger was down');
+});
+
+test('a page that cannot be asked before a press costs it 5 s', async () => {
+	const limits: unknown[] = [];
+	const call = (async (_name: string, _args: unknown[], options: { timeout?: number }) => {
+		limits.push(options.timeout);
+		throw Error('no answer');
+	}) as never;
+	assert.equal(await armClick({ call }), null);
+	assert.deepEqual(limits, [5000]);
 });
 
 test('a press ends at its click, also one that comes late', async () => {
@@ -112,12 +124,14 @@ test('a tab that closed itself at its press ends the press, also with the page m
 });
 
 test('a press the browser cancelled, or whose click never came, fails at that step', async () => {
-	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), Cancelled);
+	assert.equal((await pressEnded(device([{ ...up, up: null, cancelled: true }]), what, 'a')).kind, 'cancelled');
 	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), /main button "Avanti": the browser cancelled the press \(finger down on BUTTON "Avanti", up on nothing\): no click/);
 	await assert.rejects(clicked(device([up]), what, 'a', { wait: 200 }), /main button "Avanti": no click reached the page in 0.2 s after the finger was up, the page idle \(finger down on BUTTON "Avanti", up on BUTTON "Avanti"\)/);
 	// The page's sign of a mouseup before the lift goes with it, for the device to judge.
-	await assert.rejects(clicked(device([{ ...up, mouseBeforeUp: true }]), what, 'a', { wait: 100 }), (error: unknown) => error instanceof NoClick && error.mouseBeforeUp === true);
-	await assert.rejects(clicked(device([up]), what, 'a', { wait: 100 }), (error: unknown) => error instanceof NoClick && error.mouseBeforeUp === false);
+	for (const mouseBeforeUp of [true, false])
+		assert.partialDeepStrictEqual(await pressEnded(device([{ ...up, mouseBeforeUp }]), what, 'a', { wait: 100 }), { kind: 'noClick', down: up.down, up: up.up, mouseBeforeUp });
+	// Thrown for a device with no explanations of its own, named as the report knows it.
+	await assert.rejects(clicked(device([up]), what, 'a', { wait: 100 }), { name: 'NoClick' });
 	await assert.rejects(clicked(device([none]), what, 'a', { busyWait: 100 }), /main button "Avanti": the finger never reached the page in 0.1 s \(finger down on nothing, up on nothing\)/);
 });
 

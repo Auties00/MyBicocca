@@ -1,16 +1,8 @@
-// Every pinned download, from the places that hold them: the desktop lockfile, the Windows virtual
+// Every pinned download, from what the command gives (cli/pins.ts): the desktop lockfile, the Windows virtual
 // display's pins, the Android and iOS pin tables, and the Gradle wrapper of the in-app test apps.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { Browser, BrowserPlatform, getDownloadUrl } from '@puppeteer/browsers';
-import { allPins, GECKODRIVER, type Pin } from '../devices/android/pins.ts';
-import { isPuppeteer, readLock, type Artifact, type Lock, type PuppeteerArtifact } from '../devices/desktop/releases.ts';
-import { VIRTUAL_DISPLAY } from '../devices/desktop/pins.ts';
-import { PACKAGES } from '../devices/ios/versions.ts';
-
-export const GRADLE_WRAPPER = fileURLToPath(
-	new URL('../devices/android/apps/gradle/wrapper/gradle-wrapper.properties', import.meta.url)
-);
+import type { AndroidPin } from '../config/pins.ts';
+import { isPuppeteer, type Artifact, type Lock, type PuppeteerArtifact } from '../config/releases.ts';
 
 /** Something published that confirms a pin, small enough to fetch whole. */
 export type Evidence =
@@ -31,22 +23,12 @@ export type Pinned =
 	| (Common & { kind: 'url'; url: string; sha256?: string; size?: number; evidence?: Evidence })
 	/** APKMirror signs a fresh link per visit: the page is what is pinned, with the hash it shows. */
 	| (Common & { kind: 'apkmirror'; page: string; sha256: string })
-	/**
-	 * A Google Play release: its base APK and splits, which only the R2 mirror serves to the jobs
-	 * (Google Play's token dispenser refuses GitHub's runners).
-	 */
-	| (Common & {
-			kind: 'play';
-			package: string;
-			versionCode: number;
-			files: ReadonlyArray<{ name: string; sha256: string; size: number }>;
-	  })
 	/** A Docker image by digest, asked of the registry. */
 	| (Common & { kind: 'image'; repository: string; digest: string });
 
 const LOCK_SOURCE = 'devices/desktop/releases.lock.json';
 export const WINDOWS_SOURCE = 'devices/desktop/pins.ts';
-export const ANDROID_SOURCE = 'devices/android/pins.ts';
+export const ANDROID_SOURCE = 'config/android.lock.json';
 export const IOS_SOURCE = 'devices/ios/versions.ts';
 export const GRADLE_SOURCE = 'devices/android/apps/gradle/wrapper/gradle-wrapper.properties';
 
@@ -124,7 +106,7 @@ export function desktopPins(lock: Lock): Pinned[] {
 }
 
 /** The virtual display Windows provisioning installs: nefcon, the driver of each architecture, its settings. */
-function windowsPins(pins: typeof VIRTUAL_DISPLAY): Pinned[] {
+function windowsPins(pins: Sources['windows']): Pinned[] {
 	return [
 		urlPin('windows nefcon', WINDOWS_SOURCE, pins.nefcon.url, pins.nefcon.sha256),
 		...Object.entries(pins.driver).map(([arch, pin]) =>
@@ -136,23 +118,14 @@ function windowsPins(pins: typeof VIRTUAL_DISPLAY): Pinned[] {
 
 /** Every APK the Android jobs install, and their geckodrivers. */
 function androidPins(
-	pins: readonly Pin[],
-	geckodrivers: Readonly<Record<string, { url: string; sha256: string }>>
+	pins: readonly AndroidPin[],
+	geckodrivers: Sources['geckodrivers']
 ): Pinned[] {
 	const out: Pinned[] = pins.map((pin): Pinned => {
 		const id = `android ${pin.what}`;
 		switch (pin.source.kind) {
 			case 'apkmirror':
-				return { kind: 'apkmirror', id, source: ANDROID_SOURCE, page: pin.source.page, sha256: pin.sha256.toLowerCase() };
-			case 'play':
-				return {
-					kind: 'play',
-					id,
-					source: ANDROID_SOURCE,
-					package: pin.source.package,
-					versionCode: pin.source.versionCode,
-					files: (pin.files ?? []).map(({ name, sha256, size }) => ({ name, sha256: sha256.toLowerCase(), size }))
-				};
+				return { kind: 'apkmirror', id, source: ANDROID_SOURCE, page: pin.source.page, sha256: pin.sha256 };
 			case 'direct':
 				return urlPin(id, ANDROID_SOURCE, pin.source.url, pin.sha256);
 		}
@@ -163,7 +136,7 @@ function androidPins(
 }
 
 /** The iOS runtimes downloaded as disk images: their size is pinned, their signature checked on use. */
-function iosPins(packages: Readonly<Record<string, { url: string; size: number }>>): Pinned[] {
+function iosPins(packages: Sources['ios']): Pinned[] {
 	return Object.entries(packages).map(([version, pkg]) =>
 		urlPin(`ios runtime ${version}`, IOS_SOURCE, pkg.url, undefined, pkg.size)
 	);
@@ -191,27 +164,22 @@ export function gradlePin(properties: string): Pinned {
 	return urlPin('gradle wrapper distribution', GRADLE_SOURCE, url, values.distributionSha256Sum);
 }
 
-interface Sources {
+interface FilePin {
+	readonly url: string;
+	readonly sha256: string;
+}
+
+export interface Sources {
 	lock: Lock;
-	windows: typeof VIRTUAL_DISPLAY;
-	android: readonly Pin[];
-	geckodrivers: Readonly<Record<string, { url: string; sha256: string }>>;
+	windows: { readonly nefcon: FilePin; readonly driver: Readonly<Record<string, FilePin>>; readonly settings: FilePin };
+	android: readonly AndroidPin[];
+	geckodrivers: Readonly<Record<string, FilePin>>;
 	ios: Readonly<Record<string, { url: string; size: number }>>;
+	/** The Gradle wrapper's properties. */
 	gradle: string;
 }
 
-export function readSources(): Sources {
-	return {
-		lock: readLock(),
-		windows: VIRTUAL_DISPLAY,
-		android: allPins(),
-		geckodrivers: GECKODRIVER,
-		ios: PACKAGES,
-		gradle: readFileSync(GRADLE_WRAPPER, 'utf8')
-	};
-}
-
-export function collectPins(sources: Sources = readSources()): Pinned[] {
+export function collectPins(sources: Sources): Pinned[] {
 	return [
 		...desktopPins(sources.lock),
 		...windowsPins(sources.windows),

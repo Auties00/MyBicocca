@@ -23,11 +23,10 @@ import {
 	targetsText
 } from './capabilities.ts';
 import { geckodriverArgs } from './drivers.ts';
-import { basename } from 'node:path';
-import { AREAS, suiteFiles } from '../../cli/common.ts';
 import { IMAGE_CHROME } from '../../config/android.ts';
 import { lowest } from '../../config/support.ts';
-import { readLock, resolveChromedriver } from '../desktop/releases.ts';
+import { readLock } from '../../config/releases.ts';
+import { resolveChromedriver } from '../releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
 import { CHROMIUM_POLICIES, missingPolicies, ownerIn, POLICY_PREFS, policiesNotApplied, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 
@@ -52,6 +51,8 @@ test('Chrome: a session that attaches chromedriver to the running browser on its
 	assert.equal(caps['appium:automationName'], 'UiAutomator2');
 	assert.equal(caps['appium:udid'], 'emulator-5554');
 	assert.equal(caps['appium:noReset'], true);
+	// No shorter than our own adb commands have (adb.ts `connect`).
+	assert.ok(Number(caps['appium:adbExecTimeout']) >= 90_000);
 	assert.equal(caps['appium:disableWindowAnimation'], false);
 	assert.equal(caps.browserName, undefined, 'a browserName session would start Chrome itself');
 	assert.equal(caps['appium:androidDeviceSocket'], 'chrome_devtools_remote');
@@ -201,17 +202,12 @@ test('Firefox keeps the probe until the prototype proves geckodriver', () => {
 	assert.equal(driving(target({ browser: 'customtabs', host: 'chrome' }), {}), 'chromedriver');
 });
 
-test("the API 28 image's Chrome 69 is driven by nothing, and runs only the notice's areas", () => {
+test("the API 28 image's Chrome 69 is driven by nothing", () => {
 	const image = target({ browser: 'chrome', chrome: 'image', image: 'playstore', api: '28' });
 	assert.equal(driving(image, {}), 'native');
-	assert.deepEqual(
-		suiteFiles(image).map((f) => basename(f, '.ts')),
-		['start', 'unsupported', 'popups']
-	);
-	// A Chrome at or above the app's oldest runs everything, however it came on the phone.
+	// A Chrome at or above the app's oldest is driven, however it came on the phone.
 	const pinned = target({ browser: 'chrome', chrome: 'pinned', image: 'playstore', api: '28' });
 	assert.equal(driving(pinned, {}), 'chromedriver');
-	assert.equal(suiteFiles(pinned).length, AREAS.length);
 	assert.ok(Number.parseInt(IMAGE_CHROME['28'], 10) < lowest.chrome, 'the image declares a Chrome older than the app supports');
 });
 
@@ -266,6 +262,7 @@ test("android-emulator-runner's inputs per target", () => {
 	assert.equal(inputs.target, 'google_apis');
 	assert.equal(inputs.profile, 'pixel_fold');
 	assert.equal(inputs['disable-animations'], 'false');
+	assert.equal(inputs['ram-size'], '4096M');
 	assert.match(inputs['emulator-options'], /-no-snapshot\b/);
 	assert.equal(runnerInputs(target({})).target, 'google_apis_playstore');
 	assert.equal(systemImage(target({ api: '36' })), 'system-images;android-36;google_apis_playstore;x86_64');

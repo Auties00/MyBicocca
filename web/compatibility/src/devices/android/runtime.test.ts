@@ -17,17 +17,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
-import { checkLease, guarded, lease, sameLease } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
+import { lease } from '../lease.ts';
+import { guarded, inside } from './lease.ts';
 import type { Point } from '../device.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers, unfitOff } from './markers.ts';
-import { BROWSER_PAGE_TEXT } from './device.ts';
+import { BROWSER_PAGE_TEXT } from './page/navigation.ts';
 import { orientationOf } from './posture.ts';
 import { unsupported } from './screen.ts';
 import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, NO_PASSWORDS, declineNightMode, declinePasswords, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, NO_PASSWORDS, declineNightMode, declinePasswords, setTimeZone, staticLibraries } from './provision.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 
 after(stopMarkers);
@@ -54,7 +56,7 @@ test('the marker search runs in a worker and answers as on the main thread', asy
 	const png = screen(1080, 2340, [[400, 1200]]);
 	// A screenshot sent to the worker is moved there: each call gets its own copy here.
 	assert.deepEqual(await findMarkersOff(Buffer.from(png)), { markers: findMarkers(png), current: true });
-	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { markers: { found: { x: 400, y: 1200 } }, current: true });
+	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { markers: { kind: 'found', at: { x: 400, y: 1200 } }, current: true });
 	assert.equal(await markersGoneOff(Buffer.from(png), { at: { x: 400, y: 1200 }, radius: 140 }), false);
 	// A copy elsewhere says nothing about whether this control's markers are gone.
 	assert.equal(await markersGoneOff(screen(1080, 2340, [[400, 300]]), { at: { x: 400, y: 1800 }, radius: 140 }), true);
@@ -74,9 +76,11 @@ test('the event loop keeps running while a screenshot is searched', async () => 
 		gap = Math.max(gap, now - last);
 		last = now;
 	}, 5);
-	const start = performance.now();
+	const start = (last = performance.now());
 	await findMarkersOff(png);
 	const took = performance.now() - start;
+	// Up to the answer itself: a loop held for the whole search runs no timer at all before it.
+	gap = Math.max(gap, performance.now() - last);
 	clearInterval(timer);
 	// On the main thread the search would hold the loop for all of it; here timers still fire.
 	assert.ok(
@@ -97,7 +101,7 @@ test('an abandoned lease stops work already running, at its next step', async ()
 		},
 		async wait() {
 			await delay(50);
-			checkLease('wait');
+			checkpoint();
 		}
 	} as unknown as Device & { wait(): Promise<void> };
 	const copy = lease(device) as Device & { abandon(): void; wait(): Promise<void> };
@@ -113,6 +117,19 @@ test('an abandoned lease stops work already running, at its next step', async ()
 	assert.equal(steps, 3);
 });
 
+test('a command that comes to the emulator after its scenario was given up does not run', async () => {
+	let ran = 0;
+	const emulator = guarded({ tap: async () => void ran++ });
+	let go = () => {};
+	const waited = new Promise<void>((done) => (go = done));
+	const copy = lease({ info: {}, press: () => waited.then(() => emulator.tap()) } as unknown as Device);
+	const pressing = copy.press({ css: 'a' });
+	copy.abandon();
+	go();
+	await assert.rejects(pressing, Abandoned);
+	assert.equal(ran, 0);
+});
+
 test('an abandoned lease throws on every member, nested ones included', async () => {
 	const device = {
 		info: { platform: 'android' },
@@ -126,7 +143,7 @@ test('an abandoned lease throws on every member, nested ones included', async ()
 	const pressing = copy.press({ css: 'a' });
 	assert.ok(pressing instanceof Promise);
 	await assert.rejects(pressing, /abandoned/);
-	await assert.rejects(copy.bars!.measure(), /bars\.measure: this scenario was abandoned/);
+	await assert.rejects(copy.bars!.measure(), Abandoned);
 	assert.equal(copy.info.platform, 'android');
 });
 
@@ -177,8 +194,8 @@ test("a picture of the panel gives a control's place on the display drawn on it 
 	// 1440x3200 fitted into 1080x2340: drawn at 0.73125, with 13.5 px of black at each side. A control
 	// at 1200,800 stands at 891,585 of the panel, where a tap would land 308 px short of it.
 	const png = screen(1080, 2340, [[891, 585]]);
-	assert.deepEqual((await findMarkersOff(Buffer.from(png))).markers, { found: { x: 891, y: 585 } });
-	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))).markers as { found: Point };
+	assert.deepEqual((await findMarkersOff(Buffer.from(png))).markers, { kind: 'found', at: { x: 891, y: 585 } });
+	const { at: found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))).markers as { at: Point };
 	assert.ok(Math.abs(found.x - 1200) <= 2 && Math.abs(found.y - 800) <= 2, JSON.stringify(found));
 	const own = screen(720, 1280, []);
 	assert.deepEqual(await unfitOff(Buffer.from(own), { width: 720, height: 1280 }), own);
@@ -206,20 +223,6 @@ test('a Trichrome build is told from its manifest', () => {
       A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.window.extensions" (Raw: "androidx.window.extensions")`;
 	assert.deepEqual(staticLibraries(trichrome), ['com.google.android.trichromelibrary']);
 	assert.deepEqual(staticLibraries(trichrome.replace(/uses-static-library/, 'uses-library')), []);
-});
-
-test("aapt2's badging: the package, version and lowest API level of a Play release's base APK", () => {
-	// Edge 159.0.4402.56 from Google Play (variant 05), as aapt2 36 prints it.
-	const edge = [
-		"package: name='com.microsoft.emmx' versionCode='440205605' versionName='159.0.4402.56' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'",
-		"minSdkVersion:'29'",
-		"targetSdkVersion:'37'",
-		"native-code: 'arm64-v8a'"
-	].join('\n');
-	assert.deepEqual(badging(edge), { package: 'com.microsoft.emmx', versionCode: 440205605, versionName: '159.0.4402.56', minSdk: 29 });
-	// Older aapt2 names the lowest level sdkVersion.
-	assert.equal(badging(edge.replace('minSdkVersion', 'sdkVersion')).minSdk, 29);
-	assert.throws(() => badging("targetSdkVersion:'37'"), /names no package/);
 });
 
 test('a film recorded in parts (a restart in the middle) is joined into the one file, parts deleted', async () => {
@@ -300,20 +303,22 @@ test("a tab a leased device opened runs in its own context and stops with the sc
 	const { AsyncLocalStorage } = await import('node:async_hooks');
 	const tab = new AsyncLocalStorage<string>();
 	let lastTab: string | undefined;
-	let child: Device | undefined;
 	const device = {
 		info: {},
 		press: async () => void (lastTab = tab.getStore()),
-		opened: async () => (child = sameLease(device, (work) => tab.run('tab-2', work)))
+		bars: { measure: async () => void (lastTab = tab.getStore()) },
+		opened: async () => inside(device, (work) => tab.run('tab-2', work))
 	} as unknown as Device;
 	const copy = lease(device);
-	await copy.opened!();
-	await child!.press({ css: 'a' });
+	const child = await copy.opened!();
+	await child.press({ css: 'a' });
 	assert.equal(lastTab, 'tab-2', 'the new tab\'s calls run in its context');
 	await copy.press({ css: 'a' });
 	assert.equal(lastTab, undefined, 'the device\'s own calls do not');
+	await child.bars!.measure();
+	assert.equal(lastTab, 'tab-2', 'nor does a member of a member leave it');
 	copy.abandon();
-	await assert.rejects(child!.press({ css: 'a' }), Abandoned);
+	await assert.rejects(child.press({ css: 'a' }), Abandoned);
 });
 
 /** A probe with documents that come and go, as site/probe.ts keeps them; calls answer with the document's id. */

@@ -3,11 +3,12 @@
 // turn the phone back, the page kept as it is beneath (the app's phoneTurned.ts). Tablets, unfolded
 // foldables and desktop windows turn as before, with no message. How the suite tells them apart, and what
 // the message must be.
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Device } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Screen, Target } from '../config/schema.ts';
 import { mayTurn } from '../config/android.ts';
-import { fatal, settled, until } from './steps.ts';
+import { fatal, settled, until } from './wait.ts';
 import { messageOf } from '../errors.ts';
 
 /** Whether the app keeps this screen upright: an Android phone, a closed foldable or an iPhone. */
@@ -58,11 +59,19 @@ export async function messageShows(d: Device, what: string) {
 	return last!;
 }
 
+/** Turns the phone with `what` on the screen: the message comes, and is gone once it is turned back. */
+export async function turnedAndBack(d: Device, what: string) {
+	await turn(d, 'landscape');
+	await messageShows(d, 'turned with ' + what);
+	await turn(d, 'portrait');
+	await noMessage(d, 'turned back with ' + what);
+}
+
 /** No message shows, now and a second later (it comes a frame after the screen's change). */
 export async function noMessage(d: Device, what: string) {
 	await settled(d);
 	for (const wait of [0, 1000]) {
-		if (wait) await new Promise((r) => setTimeout(r, wait));
+		if (wait) await delay(wait);
 		const m = await d.call('turnMessage', [], { again: true });
 		if (m.marked || m.message) throw Error(`${what}: the message to turn the phone shows ("${m.words}"; ${m.screen})`);
 	}

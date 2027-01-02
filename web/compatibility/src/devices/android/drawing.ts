@@ -4,9 +4,9 @@
 // instead, and the runs that showed both. A new exception is a row here, with its counts, never a condition
 // where the emulator is started. Only web-compatibility-prototypes.yml stands outside the table: it starts
 // its own emulator, always the usual way.
-import type { AndroidTarget } from './browsers.ts';
+import type { TargetOf } from '../../config/schema.ts';
 
-type Drawn = Pick<AndroidTarget, 'api' | 'family' | 'browser' | 'chrome'>;
+type Drawn = Pick<TargetOf<'android'>, 'api' | 'family' | 'browser' | 'chrome'>;
 
 /** The emulator's `-gpu`: SwiftShader behind the emulator's own GL, or behind ANGLE (`swangle`). */
 type Gpu = 'swiftshader_indirect' | 'swangle_indirect';

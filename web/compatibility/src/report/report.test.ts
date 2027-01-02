@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { type CTRFReport, validate } from 'ctrf';
+import { type CTRFReport, generateTestId, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
 import { save, saveSync } from './build.ts';
-import { DeviceExtra, ScenarioExtra } from './contract.ts';
+import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
 import { EVIDENCE_TIMEOUT, Recorder, filmStopLimit, install } from './evidence.ts';
-import { classify, fromMachinery } from './kind.ts';
+import { INFRASTRUCTURE, classify, fromMachinery } from './kind.ts';
 import { REPORT_FILE, clock, readable, slug } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
 import { github } from './summary.ts';
@@ -82,6 +82,7 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.ok(device.ended! >= device.started);
 		assert.deepEqual(device.died, ['the browser survives the map: The browser stopped answering']);
 		assert.deepEqual(device.unprevented, ['Translate this page?']);
+		assert.deepEqual(device.lost, ['lost on the way'], 'registered, and without a result');
 	});
 
 	test('films anew after the restart, and places each scenario in its part', () => {
@@ -115,10 +116,34 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.equal(byName('the network check').scenario.kind, 'product', 'a check’s own words are not the machine’s');
 	});
 
+	test('says as data how each ended, beside its words', () => {
+		const ended = Object.fromEntries(report.results.tests.map((t) => [t.name, byName(t.name).scenario.outcome]));
+		assert.deepEqual(ended['the home page loads'], { state: 'passed' });
+		assert.deepEqual(ended['the camera opens'], { state: 'skipped', lacks: 'This device has no camera' });
+		assert.deepEqual(ended['the dialog fits'], { state: 'failed', failure: { side: 'product', code: 'Error', says: 'The dialog overflows the viewport by 12 px', died: false, findings: [] } });
+		const map = ended['the browser survives the map'];
+		assert.ok(map?.state === 'failed' && map.failure.died && map.failure.code === 'device-died', JSON.stringify(map));
+		// Whose each failure is: here the same by the errors as by the words and the stack.
+		for (const t of report.results.tests) {
+			const one = ended[t.name];
+			if (one?.state === 'failed') assert.equal(one.failure.side, byName(t.name).scenario.kind, t.name);
+		}
+		// What the test's own status says, no outcome says otherwise; a todo no known red explains has none.
+		const states = { passed: 'passed', failed: 'failed', skipped: 'skipped', pending: undefined, other: 'interrupted' };
+		for (const t of report.results.tests) assert.equal(ended[t.name]?.state, states[t.status], t.name);
+	});
+
 	test('gives each scenario its own place, not suite/context.ts', () => {
 		assert.equal(byName('the dialog fits').filePath, 'src/report/fixtures/sample.ts');
-		assert.equal(byName('the dialog fits').line, 48);
-		assert.equal(byName('decided before the run').line, 65);
+		assert.equal(byName('the dialog fits').line, 49);
+		assert.equal(byName('decided before the run').line, 69);
+	});
+
+	test('gives each check an id of its own, the same in every run, by its name, suites and file', () => {
+		const { tests } = report.results;
+		assert.equal(new Set(tests.map((t) => t.testId)).size, tests.length);
+		for (const t of tests) assert.equal(t.testId, generateTestId({ name: t.name, suite: t.suite ?? [], filePath: t.filePath }), t.name);
+		assert.ok(tests.some((t) => t.suite?.length) && tests.some((t) => t.filePath), 'there are suites and files to tell apart');
 	});
 });
 
@@ -371,19 +396,33 @@ describe('failure kinds', () => {
 		return e;
 	};
 	test('infrastructure when the machinery fails in a known runner way', () => {
-		for (const message of [
+		const messages = [
 			'The runner has received a shutdown signal.',
+			'The runner has lost communication with the server',
+			'The hosted runner was lost',
+			'ENOSPC: no space left on device, write',
 			'SimMetalHost crashed (EXC_BAD_ACCESS)',
+			'simctl boot timed out after 120 s',
+			'Unable to boot the Simulator',
+			'CoreSimulatorService connection became invalid',
+			'xcodebuild failed with code 65',
+			'The emulator did not boot in 300 s',
+			'The instrumentation process cannot be initialized',
+			'Could not proxy command to the remote server',
+			'chromedriver exited unexpectedly with code 1',
 			'adb: device offline',
+			'adb: protocol fault (couldn\'t read status)',
 			"error: device 'emulator-5554' not found",
 			'chrome not reachable',
 			'invalid session id',
 			'connect ECONNREFUSED 127.0.0.1:4723',
 			'Remote debugger is not connected'
-		]) {
+		];
+		for (const message of messages) {
 			assert.ok(fromMachinery(machine(message)));
 			assert.equal(classify(message, { machinery: true }), 'infrastructure', message);
 		}
+		for (const sign of INFRASTRUCTURE) assert.ok(messages.some((m) => sign.test(m)), `no failure here shows what ${sign} is for`);
 		const died = Object.assign(Error('wrapped', { cause: Object.assign(Error('adb: device offline'), { name: 'DeviceDied' }) }));
 		assert.ok(fromMachinery(died));
 	});

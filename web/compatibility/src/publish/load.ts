@@ -10,7 +10,7 @@ import { jobsByTarget, neverReady } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
-import { DeviceExtra, INTERRUPTED, ScenarioExtra } from '../report/contract.ts';
+import { DeviceExtra, INTERRUPTED, ScenarioExtra } from '../contracts/report.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
 import type { Reused } from './earlier.ts';
 import { Job } from './github.ts';
@@ -187,10 +187,3 @@ export function filmOf(c: Configuration, s?: Scenario) {
 		label: at !== undefined && at >= 1000 ? `film at ${clock(at)}` : 'film'
 	};
 }
-
-/** How many checks ran (passed or failed) across the run. */
-export const checks = (jobs: JobResult[]) =>
-	jobs.reduce(
-		(n, j) => n + j.configurations.reduce((m, c) => m + c.scenarios.filter((s) => s.test.status === 'passed' || isFailure(s)).length, 0),
-		0
-	);

@@ -19,7 +19,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as core from '@actions/core';
 import { type Context, hooks } from '../suite/context.ts';
-import type { Device } from '../devices/device.ts';
+import { type Device, DeviceDied } from '../devices/device.ts';
 import { saveInitial } from './build.ts';
 import { firstLine } from '../errors.ts';
 import { type Chapter, embed, webvtt } from './chapters.ts';
@@ -60,6 +60,8 @@ export interface Entry {
 	source?: string;
 	notes: string[];
 	error?: string;
+	/** What was thrown. */
+	thrown?: unknown;
 	/** The error came from the device layer or a driver (src/report/kind.ts). */
 	machinery?: boolean;
 	/** Whether the browser died or was restarted after it. */
@@ -240,8 +242,8 @@ export class Recorder {
 		if (this.stopped) return;
 		const entry = this.entry(name);
 		const text = errorText(error) || 'failed';
-		if (entry) Object.assign(entry, { error: text, machinery: fromMachinery(error) });
-		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
+		if (entry) Object.assign(entry, { error: text, thrown: error, machinery: fromMachinery(error) });
+		if (error instanceof DeviceDied) this.declareDeath(name, text);
 		const device = c.active ?? c.device;
 		if (device && entry) {
 			// Through a lease of its own: what a step given up on still waits for would go on asking for the page

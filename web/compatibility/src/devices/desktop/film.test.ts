@@ -1,13 +1,13 @@
 // Films a synthetic source (ffmpeg's test pattern), never the screen: the parts that grab the
 // screen differ only in their input arguments, checked here as data.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ffmpegPath } from '../../ffmpeg.ts';
+import { run } from '../../core/process.ts';
+import { ffmpegPath, videoSize } from '../../ffmpeg.ts';
 import { Film, grabInput } from './film.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'ci-film-'));
@@ -26,15 +26,15 @@ describe('films', () => {
 			'-i',
 			':50+10,20'
 		]);
-		assert.deepEqual(grabInput('win32', '', { x: 0, y: 0, width: 640, height: 480 }), [
+		assert.deepEqual(grabInput('win32', '', { x: 40, y: 30, width: 640, height: 480 }), [
 			'-f',
 			'gdigrab',
 			'-framerate',
 			'8',
 			'-offset_x',
-			'0',
+			'40',
 			'-offset_y',
-			'0',
+			'30',
 			'-video_size',
 			'640x480',
 			'-i',
@@ -57,7 +57,9 @@ describe('films', () => {
 		await film.stop();
 		assert.ok(existsSync(file));
 		assert.ok(!existsSync(raw), 'the raw film is gone');
-		const probe = spawnSync(ffmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
+		// As iOS asks a film's size (ios/film.ts): with no film to make, ffmpeg says it and ends with 1, and no other code.
+		const { stderr: probe } = await run(ffmpegPath(), ['-hide_banner', '-i', file], { limit: 60_000, accept: [1] });
+		assert.deepEqual(videoSize(probe), { width: 320, height: 240 });
 		const [, s] = probe.match(/Duration: 00:00:(\d+(?:\.\d+)?)/) ?? [];
 		assert.ok(
 			Number(s) > 1 && Number(s) < 10,

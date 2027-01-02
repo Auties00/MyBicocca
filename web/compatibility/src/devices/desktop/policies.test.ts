@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	FIREFOX_POLICY_FILES,
-	LINUX_CHROMIUM_FOLDERS,
 	MAC_POLICY_FOLDER,
-	plist,
 	policySteps,
 	type Step
 } from './policies.ts';
+import { parse } from 'plist';
 import { CHROMIUM_POLICIES, chromiumPrefs, firefoxPrefs, firefoxSettingPrefs } from './prefs.ts';
 
 const writes = (steps: Step[]) =>
@@ -19,8 +18,11 @@ describe('policies', () => {
 	it('writes Chromium’s policies into every Linux build’s folder, and Firefox’s', () => {
 		const steps = policySteps('linux', ['/cache/firefox/linux-115/firefox/firefox']);
 		const files = writes(steps).map((s) => s.write);
-		for (const folder of LINUX_CHROMIUM_FOLDERS)
-			assert.ok(files.includes(`${folder}/policies/managed/ci.json`), folder);
+		// By name: each build reads its own folder alone, and one left out is a browser with its offers on.
+		assert.deepEqual(
+			files.filter((file) => file.endsWith('/policies/managed/ci.json')),
+			['/etc/opt/chrome', '/etc/opt/chrome_for_testing', '/etc/chromium', '/etc/opt/edge', '/etc/brave', '/etc/opera', '/etc/vivaldi'].map((folder) => `${folder}/policies/managed/ci.json`)
+		);
 		assert.ok(files.includes(FIREFOX_POLICY_FILES.linux));
 		assert.ok(files.includes('/cache/firefox/linux-115/firefox/distribution/policies.json'));
 		const chromium = writes(steps).find((s) => s.write.startsWith('/etc/opt/chrome/'))!;
@@ -42,15 +44,10 @@ describe('policies', () => {
 		);
 		for (const file of files) {
 			assert.equal(file.root, true);
-			assert.equal(file.content, plist(CHROMIUM_POLICIES));
-			assert.match(file.content, /\t<key>TranslateEnabled<\/key>\n\t<false\/>\n/);
-			assert.match(
-				file.content,
-				/\t<key>DefaultNotificationsSetting<\/key>\n\t<integer>2<\/integer>\n/
-			);
-			assert.match(file.content, /\t<key>SyncDisabled<\/key>\n\t<true\/>\n/);
-			for (const key of Object.keys(CHROMIUM_POLICIES))
-				assert.ok(file.content.includes(`<key>${key}</key>`), key);
+			// Each value of its own type: a flag written as a number or a text is no policy.
+			const written = parse(file.content);
+			assert.deepEqual(written, CHROMIUM_POLICIES);
+			assert.partialDeepStrictEqual(written, { TranslateEnabled: false, DefaultNotificationsSetting: 2, SyncDisabled: true });
 		}
 		assert.deepEqual(
 			runs(steps).map((s) => s.run),
@@ -68,21 +65,6 @@ describe('policies', () => {
 			firefox.when,
 			'/Applications/Firefox.app/Contents/Resources',
 			'only where Firefox is installed'
-		);
-	});
-
-	it('writes a property list with each value’s own type, its text escaped', () => {
-		assert.equal(
-			plist({ On: true, Off: false, Count: 2, Ratio: 1.5, Name: 'a<b&c' }),
-			'<?xml version="1.0" encoding="UTF-8"?>\n' +
-				'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
-				'<plist version="1.0">\n<dict>\n' +
-				'\t<key>On</key>\n\t<true/>\n' +
-				'\t<key>Off</key>\n\t<false/>\n' +
-				'\t<key>Count</key>\n\t<integer>2</integer>\n' +
-				'\t<key>Ratio</key>\n\t<real>1.5</real>\n' +
-				'\t<key>Name</key>\n\t<string>a&lt;b&amp;c</string>\n' +
-				'</dict>\n</plist>\n'
 		);
 	});
 

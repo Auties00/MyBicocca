@@ -1,6 +1,7 @@
 // A tab the page opened that the web inspector never lists (Safari on iOS 17): reached through the
 // window the page got for it, its scripts run as in the tab itself, and where that window is not the
 // one waited for the old failure stands.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';

@@ -1,4 +1,4 @@
-import { NoClick } from '../clicked.ts';
+import type { NoClick } from '../clicked.ts';
 import { isTablet, type IosTarget } from './versions.ts';
 
 /**
@@ -54,7 +54,7 @@ export class FirstTapArm {
 		if (where === 'compact') this.#compactBefore = true;
 	}
 
-	/** Whether this press is the armed one: asked once as each press begins, which uses the arm up. */
+	/** Whether this press is the armed one: asked as each press taps, which uses the arm up. */
 	take(): boolean {
 		const armed = this.#armed;
 		this.#armed = false;
@@ -67,10 +67,9 @@ export class FirstTapArm {
  * later, no keyboard up, the page idle, the finger down on the control itself and up on the same thing,
  * with no cancel. Only then is the tap made once more.
  */
-export function lostFirstTap(error: unknown, { system, keyboardUp }: { system: string; keyboardUp: boolean }): error is NoClick {
-	if (!(error instanceof NoClick) || keyboardUp) return false;
+export function lostFirstTap(missed: NoClick, { system, keyboardUp }: { system: string; keyboardUp: boolean }): boolean {
 	// On something over the control (a layer, a backdrop), a tap with no click is the page's doing.
-	return major(system) >= 26 && error.onControl === true && !!error.down && error.down === error.up;
+	return !keyboardUp && major(system) >= 26 && missed.onControl === true && !!missed.down && missed.down === missed.up;
 }
 
 /** A press of the page, as pressSeen gives it, read again before a lost click is made once more. */
@@ -92,9 +91,8 @@ interface SeenAgain {
  * every one with its click; the 3 with it before had none (ios-18.6-tablet-2 in CI run 52489105110,
  * ios-27.2-phone-2 in 52529692381, ios-26.0-tablet-1 in 52672200497).
  */
-export function lostClick(error: unknown, armed: string | null, again: SeenAgain | null): error is NoClick {
-	if (!(error instanceof NoClick) || !error.mouseBeforeUp) return false;
-	if (error.onControl !== true || !error.down || error.down !== error.up) return false;
+export function lostClick(missed: NoClick, armed: string | null, again: SeenAgain | null): boolean {
+	if (!missed.mouseBeforeUp || missed.onControl !== true || !missed.down || missed.down !== missed.up) return false;
 	if (!again || armed === null || again.doc !== armed) return false;
 	return !again.click && !again.cancelled && again.mouseBeforeUp === true && again.changedSinceMouseUp === false;
 }

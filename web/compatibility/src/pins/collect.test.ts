@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allPins, GECKODRIVER } from '../devices/android/pins.ts';
-import type { Lock } from '../devices/desktop/releases.ts';
+import type { Lock } from '../config/releases.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
-import { collectPins, desktopPins, evidenceFor, gradlePin, readSources, type Pinned } from './collect.ts';
+import { readSources } from '../cli/pins.ts';
+import { collectPins, desktopPins, evidenceFor, gradlePin, type Pinned } from './collect.ts';
 
 const HASH = 'a'.repeat(64);
 
@@ -25,7 +26,7 @@ test('every pin from the four sources is collected, once, with an address to che
 	assert.equal(pins.filter((p) => p.source.endsWith('releases.lock.json')).length, artifacts);
 	// Android: every APK (TestDPC among them) and every geckodriver.
 	assert.equal(
-		pins.filter((p) => p.source.endsWith('android/pins.ts')).length,
+		pins.filter((p) => p.source.endsWith('android.lock.json')).length,
 		allPins().length + Object.keys(GECKODRIVER).length
 	);
 	assert.ok(ids.includes('android TestDPC 9.0.12'));
@@ -46,13 +47,7 @@ test('every pin from the four sources is collected, once, with an address to che
 			assert.ok(pin.sha256 || pin.size, `${pin.id} pins a hash or a size`);
 			if (pin.sha256) assert.match(pin.sha256, /^[0-9a-f]{64}$/, pin.id);
 		} else if (pin.kind === 'apkmirror') assert.match(pin.page, /^https:\/\/www\.apkmirror\.com\/apk\//, pin.id);
-		else if (pin.kind === 'play') {
-			assert.ok(pin.files.length > 0 && pin.files[0].name === 'base', `${pin.id} pins its base APK first`);
-			for (const file of pin.files) {
-				assert.match(file.sha256, /^[0-9a-f]{64}$/, pin.id);
-				assert.ok(file.size > 0, pin.id);
-			}
-		} else assert.match(pin.digest, /^sha256:[0-9a-f]{64}$/, pin.id);
+		else assert.match(pin.digest, /^sha256:[0-9a-f]{64}$/, pin.id);
 	}
 });
 

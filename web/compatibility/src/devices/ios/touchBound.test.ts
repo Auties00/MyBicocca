@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isDeath, ranAgainFor } from '../../suite/context.ts';
 import { DeviceDied, DeviceFault, isDeviceFault, SimulatorStill } from '../device.ts';
 import { askStill, bounded, noAnswer, touchBounded, touchOf, wdaProcesses, type StillAnswer } from './touchBound.ts';
 
@@ -21,7 +20,7 @@ test("XCUITest's touches are told from the driver's other commands", () => {
 
 test('the border: the simulator stood still only when its own screenshot did not answer either', () => {
 	const still = noAnswer('mobile: dragFromToWithVelocity', 60_000, silent);
-	assert.ok(still instanceof DeviceDied && isDeath(still), 'the browser is started again at once');
+	assert.ok(still instanceof DeviceDied);
 	assert.ok(still.cause instanceof SimulatorStill);
 	assert.equal((still.cause as SimulatorStill).stillFor, 80);
 	assert.match(still.message, /^mobile: dragFromToWithVelocity: XCTest gave no answer in 60 s, nor the simulator's own screenshot in 20 s: the simulator stood still/);
@@ -84,23 +83,6 @@ test("the driver's touches are bounded, its other commands not", async () => {
 	const begun = Date.now();
 	await assert.rejects(bound.execute('mobile: dragFromToForDuration', { duration: 0.05 }) as Promise<unknown>, DeviceDied);
 	assert.ok(Date.now() - begun >= 65, 'the hold counted');
-});
-
-test('only a stall on iOS, by its class, runs once more: once per scenario, three times per job', () => {
-	const still = noAnswer('mobile: tap', 60_000, silent);
-	assert.deepEqual(ranAgainFor(still, 'ios', 1, 0), { stillFor: 80 });
-	assert.deepEqual(ranAgainFor(still, 'ios', 1, 2), { stillFor: 80 });
-	assert.match((ranAgainFor(still, 'ios', 1, 3) as { refused: string }).refused, /fourth scenario of this job: only 3 run once more/);
-	assert.match((ranAgainFor(still, 'ios', 2, 0) as { refused: string }).refused, /stood still again in the scenario run once more/);
-	assert.equal(ranAgainFor(still, 'android', 1, 0), undefined);
-	assert.equal(ranAgainFor(still, 'desktop', 1, 0), undefined);
-	// The browser hung while the simulator answered; a fault of the device side; a scenario over its time; words alone.
-	assert.equal(ranAgainFor(noAnswer('mobile: tap', 60_000, { answered: 400 }), 'ios', 1, 0), undefined);
-	assert.equal(ranAgainFor(new DeviceFault('Safari\'s page menu shows no Page Zoom'), 'ios', 1, 0), undefined);
-	assert.equal(ranAgainFor(Object.assign(Error('The scenario took longer than 15 minutes: it was given up'), { name: 'GivenUp' }), 'ios', 1, 0), undefined);
-	assert.equal(ranAgainFor(Error('ran again: the simulator stood still for 80 s'), 'ios', 1, 0), undefined);
-	const named = Object.assign(Error('mobile: tap: XCTest gave no answer'), { name: 'SimulatorStill', stillFor: 80 });
-	assert.equal(ranAgainFor(named, 'ios', 1, 0), undefined, 'by its class, not its name');
 });
 
 test("the WebDriverAgent of this simulator is found among the machine's processes, another simulator's not", () => {

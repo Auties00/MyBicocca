@@ -19,8 +19,8 @@ const FIREFOX_OWN = /^(internal:\/\/local\/about\/|translations:)/;
 export const firefoxOwn = (url?: string) => !!url && FIREFOX_OWN.test(url);
 
 /** At least this many asks (the first send, then at most two more), and at least this long waited, before giving up. */
-export const ASKS = 3;
-export const WAIT_MS = 90_000;
+const ASKS = 3;
+const WAIT_MS = 90_000;
 /** How long a look waits, and how long after an ask the next one may come. */
 export const ASK_MS = 30_000;
 /** Between two looks that came back at once. */

@@ -3,18 +3,19 @@
 // site) and then proven in the page: what the page does not see as asked for throws. `reset` puts
 // back only what a scenario changed (State), per-site settings on their site.
 import { Abandoned, DeviceDied, DeviceFault, Unsupported, isDeviceFault, type Settings } from '../device.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { firstLine } from '../../errors.ts';
 import { place } from './bars.ts';
-import type { IosDevice } from './device.ts';
+import type { View as Whole } from './view.ts';
 import { forgetSitePreferences, unwriteBars } from './provision.ts';
 import { USER_AGENT, type Sees } from './scripts.ts';
 import { run, until } from './shell.ts';
 import { Env } from '../../config/env.ts';
 import * as ui from './ui.ts';
-import { bodySize, contentSize } from './versions.ts';
+import { bodySize, contentSize } from '../../config/iosText.ts';
 
 /** What settings need of the device: its session's state, simctl, the page's scripts and documents. */
-type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
+type View = Pick<Whole, 'core' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
 
 /** Whether a user agent is Safari's desktop one (it says Macintosh, and neither iPhone nor iPad). */
 export function desktopAgent(agent: string) {
@@ -165,13 +166,13 @@ async function proveSettings(d: View, settings: Partial<Settings>) {
  * the Mac's own zone did, at once (51415341818, iOS 18.6). It is the job's own Mac on CI, one target
  * at a time; on anyone else's it is not touched. `undefined` puts back the zone it had before.
  */
-export async function hostZone(d: Pick<View, 'core' | 'token'>, zone: string | undefined) {
+export async function hostZone(d: Pick<View, 'core'>, zone: string | undefined) {
 	const { core } = d;
 	if (Env.parse(process.env).CI !== 'true') throw new Unsupported("The simulator's time zone is the Mac's own: it is changed on CI only, where the Mac is the job's");
-	d.token.check('time zone');
+	checkpoint();
 	core.hostZone ??= /Time Zone: (\S+)/.exec(await run('sudo', ['systemsetup', '-gettimezone']))?.[1] ?? 'GMT';
 	const to = zone ?? core.hostZone;
-	d.token.check('time zone');
+	checkpoint();
 	const said = await run('sudo', ['systemsetup', '-settimezone', to]);
 	if (!said.includes(to)) throw new DeviceFault(`The Mac's time zone was not set to ${to}: ${said.trim()}`);
 }
@@ -194,7 +195,7 @@ export async function restore(d: View, forget = forgetSitePreferences) {
 			// The configuration names no position: the browser keeps its own layout.
 			const moved = state.bars;
 			state.bars = undefined;
-			if (await unwriteBars(core.sim.udid, core.configured, moved, d.token)) await d.reopenNow(core.blank);
+			if (await unwriteBars(core.sim.udid, core.configured, moved)) await d.reopenNow(core.blank);
 		}
 	}
 	await restoreSites(d).catch((error: unknown) => forgetSites(d, error, forget));
@@ -239,7 +240,7 @@ export async function forgetSites(d: View, error: unknown, forget = forgetSitePr
 	if (core.target.browser !== 'safari' || !isDeviceFault(error)) throw error;
 	const base = core.baseline();
 	await d.sim().terminateApp(core.bundle).catch(() => {});
-	const tables = await forget(core.sim.udid, d.token);
+	const tables = await forget(core.sim.udid);
 	console.log(`Safari's menu did not put its settings for this site back (${firstLine(error)}): ${tables.length ? `taken from ${tables.join(', ')}` : 'Safari keeps none in its database'}`);
 	await d.reopenNow(core.blank);
 	const { webView } = await d.screenPoints();

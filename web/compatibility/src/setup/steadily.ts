@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { MachineError } from '../core/errors.ts';
 
 /** How long a command may bring nothing. */
 export const QUIET = 3 * 60_000;
@@ -33,8 +34,9 @@ export const quietFor = (command: string) => (SILENT.has(command.split('/').at(-
 export const SETUP_STOPPED = "The machine's setup stopped";
 
 /** The setup stopped twice: nothing more is tried on this machine. */
-export class SetupStopped extends Error {
-	override name = 'SetupStopped';
+export class SetupStopped extends MachineError {
+	override readonly code = 'setup-stopped';
+	override readonly certain = true;
 	constructor(why: string) {
 		super(why.startsWith(SETUP_STOPPED) ? why : `${SETUP_STOPPED}: ${why}`);
 	}
@@ -153,8 +155,8 @@ function once(words: readonly string[], { quiet, longest, log, cwd }: Required<O
 			child.unref();
 			finish('ended');
 		};
-		const still = setTimeout(stop, quiet, `brought nothing for ${minutes(quiet)}`);
-		const whole = setTimeout(stop, longest, `was not through after ${minutes(longest)}`);
+		const still = setTimeout((why: string) => void stop(why), quiet, `brought nothing for ${minutes(quiet)}`);
+		const whole = setTimeout((why: string) => void stop(why), longest, `was not through after ${minutes(longest)}`);
 		for (const stream of [child.stdout, child.stderr]) {
 			let rest = '';
 			const line = (text: string) => {

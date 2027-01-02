@@ -30,53 +30,16 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, paint, repaintOver, target } from './marks.ts';
+import { fillWindow, inReach, liftFromBottom, panFrom, seek, unseen } from './seek.ts';
+import { holdToast, keepToast, letToastGo, toastOver } from './toasts.ts';
+import { onePlace, onePlaceStill } from './firefoxPlace.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
-import {
-	attach,
-	appearance,
-	blur,
-	canvasDrawn,
-	center,
-	click,
-	closeSheet,
-	closer,
-	depth,
-	destination,
-	dialogPlaces,
-	documentId,
-	exists,
-	saying,
-	fakeKeyboard,
-	focused,
-	focusOn,
-	forget,
-	frame,
-	go,
-	iconSize,
-	layer,
-	lineWidths,
-	lowerSheet,
-	lowest,
-	fullScreen,
-	media,
-	openSheet,
-	sheetRaised,
-	pending,
-	reachable,
-	rootSize,
-	smallTexts,
-	source,
-	standing,
-	store,
-	textSize,
-	trace,
-	lastGesture,
-	url,
-	written
-} from './state.ts';
+import { attach, appearance, blur, canvasDrawn, center, click, destination, documentId, exists, saying, fakeKeyboard, focused, focusOn, forget, frame, go, loadAgain, keyboardRaised, fullScreen, media, pending, reachable, source, store, trace, lastGesture, url, written, inSignIn } from './state.ts';
+import { closeSheet, closer, depth, dialogPlaces, layer, lowerSheet, lowest, openSheet, sheetRaised, standing } from './layers.ts';
+import { iconSize, lineWidths, rootSize, smallTexts, textSize } from './textSize.ts';
 import { screenful, textSpacing } from './spacing.ts';
 import { sweep } from './sweep.ts';
 import { translate } from './translate.ts';
@@ -93,7 +56,6 @@ export const api = {
 	target,
 	paint,
 	erase,
-	marksLeft,
 	repaintOver,
 	fillWindow,
 	aimed,
@@ -137,6 +99,7 @@ export const api = {
 	keepToast,
 	letToastGo,
 	written,
+	inSignIn,
 	attach,
 	focused,
 	keysSeen,
@@ -150,9 +113,11 @@ export const api = {
 	blur,
 	click,
 	go,
+	loadAgain,
 	frame,
 	forget,
 	trace,
+	keyboardRaised,
 	lastGesture,
 	source,
 

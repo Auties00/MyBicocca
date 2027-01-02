@@ -72,6 +72,9 @@ export async function sha256Of(file: string): Promise<string> {
 	return hash.digest('hex');
 }
 
+/** A file came whose SHA-256 is not the pinned one: never asked for again, never worked around. */
+export class WrongHash extends Error {}
+
 /** A download that brought nothing for a while, or took too long in all. */
 class Stalled extends Error {}
 
@@ -121,7 +124,7 @@ export async function downloadPinned(
 	const actual = await sha256Of(partial);
 	if (actual !== pinned) {
 		await rm(partial, { force: true });
-		throw Error(`${basename(dest)}: SHA-256 ${actual}, but ${sha256} is pinned`);
+		throw new WrongHash(`${basename(dest)}: SHA-256 ${actual}, but ${sha256} is pinned`);
 	}
 	await rename(partial, dest);
 	return dest;

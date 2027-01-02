@@ -4,7 +4,7 @@
 import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import { apply } from '../settings.ts';
-import { visit } from '../steps.ts';
+import { visit } from '../visit.ts';
 
 area(() => {
 	for (const route of pages)

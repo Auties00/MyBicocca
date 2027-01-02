@@ -53,7 +53,7 @@ describe('the policy', () => {
 		assert.equal((await sayAs(CHROME_91, icon)).status, 204);
 		assert.deepEqual(site.errors, [], 'the browser\u2019s own request');
 		assert.ok(site.requests.some((r) => /the browser asked the icon of the page that left, stopped by the blank page's policy: .*favicon-32\.png/.test(r)));
-		// The page says it too (page/setup.ts, `securitypolicyviolation`): the same note, once.
+		// The page says it too (page/elsewhere.ts, `securitypolicyviolation`): the same note, once.
 		const pageSays = { kind: 'outside', page: icon['document-uri'], message: icon['blocked-uri'], stack: 'img-src', at: 1 };
 		assert.equal((await ask(ERROR_PATH, { method: 'POST', headers: { 'User-Agent': CHROME_91 }, body: JSON.stringify(pageSays) })).status, 204);
 		assert.deepEqual(site.errors, [], 'said by the page as well');

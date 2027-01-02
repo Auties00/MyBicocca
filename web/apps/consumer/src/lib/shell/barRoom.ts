@@ -1,3 +1,4 @@
+import { leastWindow, onLeastWindow } from '#lib/ui/leastWindow.ts';
 import { barsTake, shellBars } from '#lib/ui/shellBars.ts';
 import { onStickyStrip, stickyStripHeight } from '#lib/ui/stickyStrip.ts';
 
@@ -13,20 +14,28 @@ export const REPIN_MARGIN = 24;
 /** How long the keyboard may take to go once a field loses the focus. */
 export const KEYBOARD_LEAVES_MS = 600;
 
-/** The page's height, what its bars take of it, and a line of its text, in px. */
+/**
+ * The page's height, what its bars take of it, a line of its text, and the height a sheet over it asks
+ * for, in px.
+ */
 export interface BarRoom {
 	page: number;
 	bars: number;
 	line: number;
+	sheet?: number;
 }
 
 /**
  * Whether the bars are to be unpinned, from whether they are now. By the room they leave, never by the
  * window's height alone: the top bar grows with a long title in large text, a course adds its tabs, and
  * the lines are taller. Zoomed to 300%, an iPhone SE on its side is 125 px high and its bars left 9.
+ * Or where a sheet over the page has no room for its heading (the month's agenda).
  */
-export function leaveTooLittle(unpinned: boolean, { page, bars, line }: BarRoom): boolean {
-	return page - bars < LEAST_LINES * line + (unpinned ? REPIN_MARGIN : 0);
+export function leaveTooLittle(
+	unpinned: boolean,
+	{ page, bars, line, sheet = 0 }: BarRoom
+): boolean {
+	return page - (unpinned ? REPIN_MARGIN : 0) < Math.max(bars + LEAST_LINES * line, sheet);
 }
 
 /**
@@ -37,7 +46,8 @@ function measure(): BarRoom {
 	return {
 		page: document.documentElement.clientHeight,
 		bars: barsTake() + stickyStripHeight(),
-		line: parseFloat(getComputedStyle(document.body).lineHeight) || 24
+		line: parseFloat(getComputedStyle(document.body).lineHeight) || 24,
+		sheet: leastWindow()
 	};
 }
 
@@ -85,12 +95,14 @@ export function followBarRoom(tell: (unpinned: boolean) => void) {
 	};
 	check();
 	const stopStrips = onStickyStrip(check);
+	const stopSheets = onLeastWindow(check);
 	window.addEventListener('resize', check);
 	document.addEventListener('focusout', left);
 	const stop = () => {
 		clearTimeout(leaving);
 		grown.disconnect();
 		stopStrips();
+		stopSheets();
 		window.removeEventListener('resize', check);
 		document.removeEventListener('focusout', left);
 	};

@@ -4,16 +4,17 @@
 // without motion, on denser screens, audited and checked with axe.
 import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
-import { boxes, DESKTOP, fits, resize } from '../boxes.ts';
+import { atDesktop, boxes, resize } from '../boxes.ts';
 import { apply, storeTheme } from '../settings.ts';
-import { audit, axeFailures, visit } from '../steps.ts';
+import { audit, axeFailures } from '../check.ts';
+import { visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['login', ...pages])
 		scenario(`english ${route}`, async (_t, c) => {
 			const d = c.device;
 			c.site.language = 'en';
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			await visit(d, c.site, route, { build: route === 'login' ? 'prod' : 'demo' });
 			const { lang, italian } = await d.call('englishUi', [], { timeout: 60_000 });
 			const problems: string[] = [];

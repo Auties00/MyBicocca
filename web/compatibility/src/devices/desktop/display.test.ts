@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { run } from '../../core/process.ts';
 import {
 	barsOf,
+	changeArgs,
 	changeMeaning,
 	chooseMode,
-	displayScript,
+	Display,
 	FRAME,
 	frameOf,
 	hostedMode,
@@ -12,8 +14,6 @@ import {
 	needsVirtual,
 	notSole,
 	ON_SCREEN,
-	parseDisplay,
-	parseVirtual,
 	readDisplay,
 	readVirtual,
 	reservedOf,
@@ -24,8 +24,8 @@ import {
 	TASKBAR,
 	unheld,
 	virtualModes,
-	virtualScript,
 	virtualSettings,
+	VirtualState,
 	WINDOW,
 	windowFor,
 	windowNeed
@@ -155,36 +155,22 @@ describe('the Windows display', () => {
 		assert.equal(needsVirtual(tall, 1), true);
 	});
 
-	it('reads what the script printed, the current mode among those offered', () => {
-		assert.deepEqual(parseDisplay('offered 800x600 1024x768\r\nset -2\r\ncurrent 1024x768\r\n'), {
-			offered: [size('800x600'), size('1024x768')],
-			current: size('1024x768'),
-			set: -2
-		});
-		assert.deepEqual(parseDisplay('offered \ncurrent 1024x768'), {
-			offered: [size('1024x768')],
-			current: size('1024x768')
-		});
-		assert.equal(parseDisplay('offered 800x600'), undefined);
-		const withWork = parseDisplay('offered 1024x768\ncurrent 1024x768\nwork 1024x728')!;
-		assert.deepEqual(withWork.work, size('1024x728'));
-		assert.deepEqual(reservedOf(withWork), size('0x40'));
-		assert.deepEqual(reservedOf(parseDisplay('current 1024x768')!), size('0x0'));
+	it('takes what the script says, the current mode among those offered', () => {
+		const said = { offered: [size('800x600'), size('1024x768')], current: size('1024x768'), work: size('1024x728'), set: -2 };
+		assert.deepEqual(Display.parse(said), said);
+		assert.deepEqual(reservedOf(Display.parse(said)), size('0x40'));
+		assert.deepEqual(Display.parse({ ...said, offered: [] }).offered, [size('1024x768')]);
+		assert.throws(() => Display.parse({ ...said, current: null }), /current/);
 		assert.match(changeMeaning(-2), /BADMODE: the display does not offer/);
 	});
 
-	it('changes the mode only when given a size, with user32 rather than a Server-only cmdlet', () => {
-		assert.match(displayScript(size('1920x1200')), /\[CiDisplay\]::Set\(1920, 1200\)/);
-		assert.doesNotMatch(displayScript(), /::Set\(/);
-		assert.doesNotMatch(displayScript(size('1920x1200')), /Set-DisplayResolution/);
-		assert.match(displayScript(), /"work \$\(\[CiDisplay\]::Work\(\)\)"/);
-	});
-
-	it('reads this machine’s modes (reading only)', { skip: process.platform !== 'win32' }, () => {
-		const display = readDisplay();
+	it('reads this machine’s modes (reading only)', { skip: process.platform !== 'win32' }, async () => {
+		const display = await readDisplay();
 		assert.equal(display.set, undefined);
-		assert.ok(display.work && display.work.height <= display.current.height, JSON.stringify(display));
-		assert.ok(display.offered.length > 0 && display.current.width > 0, JSON.stringify(display));
+		assert.ok(display.work.height <= display.current.height, JSON.stringify(display));
+		// Width and height as Windows itself has them, each in its place.
+		const { stdout } = await run('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_VideoController | Where-Object CurrentHorizontalResolution | ForEach-Object { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" }'], { limit: 60_000 });
+		assert.ok(stdout.trim().split(/\s+/).includes(`${display.current.width}x${display.current.height}`), `${JSON.stringify(display.current)}, not one of ${stdout}`);
 	});
 
 	it('gives the virtual display the smallest panel that holds the target, beside 1920×1080', () => {
@@ -229,48 +215,36 @@ describe('the Windows display', () => {
 	});
 
 	it('takes the virtual display as the desktop’s only once nothing else is part of it', () => {
-		const before = parseVirtual(String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|5|1024x768
-device \\.\DISPLAY2|Virtual Display Driver|1|1920x1080
-virtual \\.\DISPLAY2
-paths 2
-offered 1920x1080 2560x1440
-current 1920x1080
-dpi 96
-work 1024x720`);
-		assert.deepEqual(before.offered, [size('1920x1080'), size('2560x1440')]);
+		const [HOSTED, VIRTUAL] = [String.raw`\\.\DISPLAY1`, String.raw`\\.\DISPLAY2`];
+		const adapter = (name: string, flags: number, at: string | null) => ({ name, description: name === HOSTED ? 'Microsoft Hyper-V Video' : 'Virtual Display Driver', flags, size: at && size(at) });
+		const offered = [size('1920x1080'), size('2560x1440')];
+		// As scripts/virtualDisplay.ps1 says it: null for what there is not.
+		const before = VirtualState.parse({ adapters: [adapter(HOSTED, 5, '1024x768'), adapter(VIRTUAL, 1, '1920x1080')], virtual: VIRTUAL, paths: 2, offered, current: size('1920x1080'), dpi: 96, work: size('1024x720') });
 		assert.equal(before.scale, undefined);
 		assert.equal(
 			notSole(before),
 			String.raw`the virtual display is not the primary one, \\.\DISPLAY1 still part of the desktop, 2 active display paths`
 		);
-		const after = parseVirtual(String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|0|-
-device \\.\DISPLAY2|Virtual Display Driver|5|2560x1440
-virtual \\.\DISPLAY2
-scaled 0
-paths 1
-offered 1920x1080 2560x1440
-current 2560x1440
-scale -1 0 4
-dpi 120
-work 2560x1380`);
+		const after = VirtualState.parse({ adapters: [adapter(HOSTED, 0, null), adapter(VIRTUAL, 5, '2560x1440')], virtual: VIRTUAL, scaled: 0, paths: 1, offered, current: size('2560x1440'), scale: { min: -1, current: 0, max: 4 }, dpi: 120, work: size('2560x1380') });
 		assert.equal(notSole(after), undefined);
 		assert.deepEqual(after.scale, { min: -1, current: 0, max: 4 });
 		assert.equal(after.adapters[0]!.size, undefined);
 		assert.equal(after.scaled, 0);
-		const hosted = String.raw`device \\.\DISPLAY1|Microsoft Hyper-V Video|5|1024x768` + '\npaths 1';
-		assert.equal(notSole(parseVirtual(hosted)), 'there is no virtual display');
+		const hosted = VirtualState.parse({ adapters: [adapter(HOSTED, 5, '1024x768')], virtual: null, paths: 1, dpi: 96, work: size('1024x720') });
+		assert.deepEqual([hosted.virtual, hosted.current, hosted.offered], [undefined, undefined, []]);
+		assert.equal(notSole(hosted), 'there is no virtual display');
 	});
 
-	it('changes the virtual display only when given a mode or a step', () => {
-		assert.match(virtualScript({ mode: size('2560x1440') }), /\[CiVirtual\]::Set\(\$v, 2560, 1440\)/);
-		assert.match(virtualScript({ scale: -1 }), /\[CiVirtual\]::SetScale\(-1\)/);
-		assert.doesNotMatch(virtualScript().split("'@").at(-1)!, /::Set(Scale)?\(/);
+	it('asks for a change only when given one: a mode by its sides, or a step, the recommended one (0) too', () => {
+		assert.deepEqual(changeArgs(), {});
+		assert.deepEqual(changeArgs({ mode: size('2560x1440') }), { Width: 2560, Height: 1440 });
+		for (const scale of [-1, 0, 2]) assert.deepEqual(changeArgs({ scale }), { Step: scale });
 	});
 
-	it('reads this machine’s displays as the virtual display needs them (reading only)', { skip: process.platform !== 'win32' }, () => {
-		const state = readVirtual();
+	it('reads this machine’s displays as the virtual display needs them (reading only)', { skip: process.platform !== 'win32' }, async () => {
+		const state = await readVirtual();
 		assert.ok(state.adapters.some((a) => a.flags & 0x4), JSON.stringify(state));
-		assert.ok(state.paths > 0 && state.dpi! >= 96, JSON.stringify(state));
+		assert.ok(state.paths > 0 && state.dpi >= 96, JSON.stringify(state));
 		if (state.paths === 1) assert.ok(state.scale && scalePercent(state.scale), JSON.stringify(state));
 	});
 });

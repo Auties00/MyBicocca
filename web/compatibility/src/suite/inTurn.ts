@@ -1,21 +1,22 @@
 // Several things checked in one scenario, each whatever the others gave, and what each gave said as it
-// ends: a scenario given up, or whose browser dies, has no failure of its own to say it with.
-import type { TestContext } from 'node:test';
+// ends: with how long each took, and which had their turn before the scenario was given up or its browser died.
+import type { Notes } from './define.ts';
 import { Unsupported } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { Skip } from './context.ts';
-import { fatal } from './steps.ts';
+import { Problems } from './problems.ts';
+import { fatal } from './wait.ts';
 
 /** What stands in the way of one and of all after it: they are not run, and it names them. */
 export class NoneAfter extends Error {}
 
-/** Runs `run` on each, in order; what failed, each named. */
+/** Runs `run` on each, in order, and fails with what failed, each named. */
 export async function inTurn<T extends { name: string }>(
-	t: Pick<TestContext, 'diagnostic'>,
+	t: Notes,
 	all: readonly T[],
 	run: (one: T, index: number) => Promise<void>
-): Promise<string[]> {
-	const problems: string[] = [];
+): Promise<void> {
+	const problems = new Problems();
 	for (const [index, one] of all.entries()) {
 		const from = Date.now();
 		const took = () => `${Math.round((Date.now() - from) / 1000)} s`;
@@ -30,10 +31,10 @@ export async function inTurn<T extends { name: string }>(
 			}
 			if (fatal(error)) throw error;
 			const none = error instanceof NoneAfter;
-			problems.push(none ? messageOf(error) : `${one.name}: ${messageOf(error)}`);
+			problems.failed(error, (said) => (none ? said : `${one.name}: ${said}`));
 			t.diagnostic(`${one.name}: failed after ${took()}: ${messageOf(error)}`);
 			if (none) break;
 		}
 	}
-	return problems;
+	problems.judge();
 }

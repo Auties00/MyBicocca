@@ -11,7 +11,7 @@ import type { CdpTarget } from './cdp.ts';
 import { launch, policyCheck, type DesktopDevice, type DesktopTarget } from './device.ts';
 import { typeIntoMarked, type InputWindow } from './input.ts';
 import { serve, type TestSite } from './fixtures/site.ts';
-import { childDrivers, killTree, processAt } from './processes.ts';
+import { childDrivers, killTree, listProcesses, processAt } from './processes.ts';
 
 type State = {
 	path: string;
@@ -291,7 +291,8 @@ for (const browser of ['msedge', 'firefox'] as const)
 
 			if (browser === 'msedge') {
 				it('ends the driver of a start that fails', async (t) => {
-					const before = new Set(childDrivers());
+					const drivers = async () => childDrivers(await listProcesses()).map((p) => p.pid);
+					const before = new Set(await drivers());
 					// Kept out of the log, where they would read as a browser that did not start.
 					const warned = t.mock.method(console, 'warn', () => {});
 					await assert.rejects(
@@ -309,7 +310,7 @@ for (const browser of ['msedge', 'firefox'] as const)
 						[1, 2, 3].map((attempt) => `msedge did not start, attempt ${attempt}`)
 					);
 					assert.deepEqual(
-						childDrivers().filter((pid) => !before.has(pid)),
+						(await drivers()).filter((pid) => !before.has(pid)),
 						[]
 					);
 				});
@@ -523,7 +524,8 @@ for (const browser of ['msedge', 'firefox'] as const)
 				assert.equal((await state(device)).stored, 'kept');
 				const pid = await device.browserPid();
 				assert.ok(pid, 'the browser’s process is known');
-				killTree(processAt(pid));
+				const list = await listProcesses();
+				killTree(processAt(pid, list), () => true, list);
 				for (const until = Date.now() + 15_000; await device.alive(); ) {
 					assert.ok(Date.now() < until, 'the browser still answers 15 s after it was killed');
 					await delay(200);

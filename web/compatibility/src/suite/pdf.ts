@@ -1,4 +1,10 @@
 // What a PDF a browser printed holds, read without a PDF library: how many pages it has, and its text.
+//
+// unpdf (MIT, 3.1.1, on Mozilla's PDF.js) was held against this on 83 prints of 17 browsers (1 Jan 2027). It gives
+// the same pages, and the same letters in 69 of them. In the 14 others, of Chrome and Edge 91 to 109, it loses what
+// Skia drew in another shape and named beside it (`/ActualText`): the "fi" of "modificarlo" and the digits of the
+// tables, up to 54 signs a print. Those browsers are among the oldest supported, so this stays. Where a print keeps its
+// pages in another order than they are read (the quiz's review), this gives them in the file's order, unpdf in the reader's.
 import { inflateSync } from 'node:zlib';
 
 /** A page object's type, not the page tree's (`/Pages`). */

@@ -4,10 +4,18 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
 	import type { IconPlace, TextPlace } from '#lib/ui/labelRoom.ts';
+	import { askWindow } from '#lib/ui/leastWindow.ts';
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { barsUnpinned, onBarsUnpinned, onTabBar } from '#lib/ui/shellBars.ts';
 	import { agendaDrag } from './agendaDrag.ts';
-	import { foldedHeight, openHeight, wholeLines, type Line } from './agendaHeight.ts';
+	import {
+		agendaWindow,
+		foldedHeight,
+		LEAST_TRAVEL,
+		openHeight,
+		wholeLines,
+		type Line
+	} from './agendaHeight.ts';
 
 	interface Props {
 		/** The room left under the month grid, in px: the collapsed sheet takes it, or more if it must. */
@@ -49,7 +57,7 @@
 	const expandedHeight = $derived(openHeight(viewport, above, under));
 	const beside = $derived(button && { start: button.start, up: viewport - under - button.top });
 	const low = $derived(
-		Math.min(foldedHeight(room, covered, head?.date, beside), expandedHeight - 40)
+		Math.min(foldedHeight(room, covered, head?.date, beside), expandedHeight - LEAST_TRAVEL)
 	);
 	const travel = $derived(Math.max(1, expandedHeight - low));
 	const expanded = $derived(progress === 1);
@@ -155,6 +163,13 @@
 				bottom: top + seen.lines.at(-1)!.bottom
 			};
 	});
+
+	/* Measured over the page only: in it the sheet is another, and the bars cover nothing. */
+	$effect(() => {
+		const asked = head && agendaWindow(above, under, covered, head.date, beside);
+		if (asked && !barsUnpinned()) askWindow(asked);
+	});
+	$effect(() => () => askWindow(0));
 
 	$effect(() => {
 		collapsed = low;

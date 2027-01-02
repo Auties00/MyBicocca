@@ -5,6 +5,7 @@
 // top middle of the browser's own window). Every helper throws, naming what it did not find; the
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
+import { untilSeen } from '../../core/wait.ts';
 import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
 import { IDLE_WAIT } from './capabilities.ts';
 import { nativeElements } from './geometry.ts';
@@ -71,14 +72,8 @@ export async function press(ui: Native, predicate: string, what: string, timeout
 }
 
 /** The first element shown that a predicate finds, once there is one; `missing` says what is wrong without it. */
-async function appear(ui: Native, predicate: string, missing: string, timeout = 10000): Promise<string> {
-	const end = Date.now() + timeout;
-	for (;;) {
-		const [id] = await displayed(ui, predicate);
-		if (id) return id;
-		if (Date.now() > end) throw new DeviceFault(missing);
-		await delay(500);
-	}
+function appear(ui: Native, predicate: string, missing: string, timeout = 10000): Promise<string> {
+	return untilSeen(async () => (await displayed(ui, predicate))[0], { limit: timeout, every: 500, late: () => new DeviceFault(missing) });
 }
 
 /**
@@ -145,11 +140,12 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	try {
 		// A browser that comes to the front has none yet for a moment (after Windowed Apps was chosen in Settings:
 		// iPad Air on 26.5 and 27.2, CI run 52878852159).
-		for (const end = Date.now() + 20_000; ; await delay(500)) {
+		const look = async () => {
 			const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
 			for (const id of windows) if (await ui.browser.isElementDisplayed(id).catch(gone)) return await rectOf(ui, id);
-			if (Date.now() > end) throw new DeviceFault("The browser's window is not in the accessibility tree");
-		}
+			return undefined;
+		};
+		return await untilSeen(look, { limit: 20_000, every: 500, late: () => new DeviceFault("The browser's window is not in the accessibility tree") });
 	} finally {
 		await turnTo(ui, 'auto');
 	}
@@ -186,8 +182,18 @@ export async function settings(ui: Native, page: string, option: string | readon
 	try {
 		await delay(1600);
 		const small = await smallWindow(ui);
-		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
-		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
+		const toPage = async () => {
+			if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
+		};
+		await toPage();
+		if (!(await scrolledTo(ui, named(names), undefined, small))) {
+			// The press on the row was not taken: Settings stayed at "General" on two busy iPads with iPadOS 26.0 (CI run 53129632384).
+			// With no row to press the option is what is missing, and is said to be (windows.ts tells an iPad without Stage Manager by it).
+			if (!fromList || !(await displayed(ui, row(page))).length) throw new DeviceFault(`Settings' ${names.join(' or ')} is not on the screen`);
+			console.log(`Settings shows no ${names.join(' or ')} after the press on ${page}: pressed once more`);
+			await toPage();
+			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
+		}
 		if (!(await chosen(ui, named(names)))) {
 			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
 			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
@@ -211,7 +217,7 @@ const SIDEBAR = 160;
 const row = (label: string) => `label == ${quote(label)} AND type IN {"XCUIElementTypeCell", "XCUIElementTypeButton"}`;
 
 /** An element by any of its names, whole or before the comma of a label that says more. */
-export const named = (names: readonly string[]) =>
+const named = (names: readonly string[]) =>
 	'(' + names.flatMap((name) => [`label == ${quote(name)}`, `label BEGINSWITH ${quote(name + ',')}`]).join(' OR ') + ')';
 
 /** Settings' page by its search field. */
@@ -348,7 +354,7 @@ const TRANSLATION_ALERT = 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] 
  * still what it was, and the device records no change to put back.
  */
 export class Untouched extends DeviceFault {
-	override name = 'Untouched';
+	override readonly code = 'untouched';
 }
 
 async function openPageMenu(ui: Native) {
@@ -358,11 +364,11 @@ async function openPageMenu(ui: Native) {
 	const state = await menuState(ui);
 	if (state === 'steps') await closePageMenu(ui);
 	else if (state !== 'closed') return;
-	const end = Date.now() + 15000;
-	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
-		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
-		await delay(500);
-	}
+	await untilSeen(async () => !(await displayed(ui, TRANSLATION_OFFER)).length || undefined, {
+		limit: 15_000,
+		every: 500,
+		late: () => new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`)
+	});
 	await press(ui, (await displayed(ui, PAGE_MENU_NAMED)).length ? PAGE_MENU_NAMED : PAGE_MENU, "Safari's page menu").catch((error: Error) => {
 		throw new Untouched(error.message, { cause: error });
 	});
@@ -385,7 +391,7 @@ async function openPageMenu(ui: Native) {
  * What only the open page menu shows: its desktop or mobile site item, or on iOS 26 and later, whose
  * menu begins with Translate, the bookmarks and Find on Page (CI run 51411820906, iOS 27.2), those.
  */
-export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks", "Hide Distracting Items"}';
+const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks", "Hide Distracting Items"}';
 
 /**
  * Safari 18 and later's Page Zoom: two buttons named for the text, smaller and larger, with no
@@ -395,7 +401,7 @@ export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile W
  * Items": taken for a menu that did not open, five scenarios in a row ended ios-26.5-phone-1 (rented
  * Mac, 24 Dec 2026).
  */
-export const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
+const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
 export const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label IN {"textformat.size.larger", "Increase text size"})';
 
 /** iPadOS 27: the steps in the menu of its own behind the page menu's "Page Zoom, 100%". */
@@ -830,19 +836,22 @@ const BESIDE = ['Settings', 'Contacts', 'Messages'];
  */
 async function pressHomeIcon(ui: Native, names: readonly string[]) {
 	const { width, height } = await ui.window();
-	for (const end = Date.now() + 15000; ; await delay(500)) {
+	const touched = async () => {
 		for (const name of names)
 			for (const icon of await find(ui, '-ios predicate string', `type == "XCUIElementTypeIcon" AND (label == ${quote(name)} OR label ENDSWITH ${quote(` with ${name}`)})`)) {
 				const r = await rectOf(ui, icon).catch(gone);
 				if (!r || !r.width || r.x < 0 || r.y < 0 || r.x + r.width > width || r.y + r.height > height) continue;
 				console.log(`Beside the browser: ${name}, its icon at ${r.x},${r.y}`);
 				await ui.browser.execute('mobile: tap', { x: r.x + r.width / 2, y: r.y + r.height / 2 });
-				return;
+				return true;
 			}
-		if (Date.now() < end) continue;
+		return undefined;
+	};
+	const late = async () => {
 		const there = nativeElements(await ui.browser.getPageSource()).elements.filter((e) => /Icon/.test(e.type)).map((e) => `${e.label} at ${e.x},${e.y} ${e.width}x${e.height}`);
-		throw new DeviceFault(`The Home Screen has none of the icons of ${names.join(', ')}; it has: ${there.join('; ').slice(0, 1500) || 'none'}`);
-	}
+		return new DeviceFault(`The Home Screen has none of the icons of ${names.join(', ')}; it has: ${there.join('; ').slice(0, 1500) || 'none'}`);
+	};
+	await untilSeen(touched, { limit: 15_000, every: 500, late });
 }
 
 /** Touches the multitasking control of the browser's window, which opens its menu. */
@@ -1014,11 +1023,7 @@ export async function shutSidebar(ui: Native) {
 		await appear(ui, SIDEBAR_OPEN, "Safari's sidebar did not open for its button", 5000);
 	}
 	await press(ui, SIDEBAR_BUTTON, "The open sidebar's button");
-	const end = Date.now() + 5000;
-	while ((await displayed(ui, SIDEBAR_OPEN)).length) {
-		if (Date.now() > end) throw new DeviceFault("Safari's sidebar did not shut for its button");
-		await delay(250);
-	}
+	await untilSeen(async () => !(await displayed(ui, SIDEBAR_OPEN)).length || undefined, { limit: 5000, every: 250, late: () => new DeviceFault("Safari's sidebar did not shut for its button") });
 }
 
 /** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
@@ -1079,6 +1084,25 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
 	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
 	const box = sheet ? await rectOf(ui, sheet) : undefined;
+	// iPadOS 26.0 may show the sheet in its short form, two rows of buttons with a "More" at the end of each: with
+	// neither entry in it, ten swipes closed it (CI runs 53017330283 and 53129632384). The one of the actions opens the
+	// list; it is known by its name, as the apps' has another, and not by its place: the system gives what is in the
+	// sheet from the sheet's own corner there, x 274 in a sheet that begins at 786 (CI run 53173426485).
+	if (box && !(await displayed(ui, item)).length) {
+		const [actions] = await displayed(ui, 'name == "actionGroupCell" AND label == "More"');
+		if (actions) {
+			const r = await rectOf(ui, actions).catch(gone);
+			await ui.browser.elementClick(actions);
+			// Given from the screen, the button begins inside the sheet: the press was then at its place already.
+			const at = r && r.x < box.x ? { x: Math.round(box.x + r.x + r.width / 2), y: Math.round(box.y + r.y + r.height / 2) } : undefined;
+			const inSheet = at && at.x < box.x + box.width && at.y < box.y + box.height;
+			if (!(await entries()) && inSheet && (await displayed(ui, 'name == "actionGroupCell" AND label == "More"')).length) {
+				console.log('The press on "More" in the share sheet opened nothing: touched where the sheet shows it');
+				await ui.browser.execute('mobile: tap', at);
+				await entries();
+			}
+		}
+	}
 	await scrollTo(ui, item, 'Add to Home Screen', box ? box.x + box.width / 2 : undefined);
 	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026), and
 	// 12 to 20 s after the press on a busy one (iOS 27.0, CI run 52878852159). Safari's own address is a field too.

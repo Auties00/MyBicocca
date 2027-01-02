@@ -147,7 +147,7 @@ export function chromiumFlags(app: AppName | 'webview', camera = false, inSoftwa
 	if (app === 'chrome') flags.push('--enable-features=AndroidBottomToolbar');
 	// Opera opens its DevTools socket, which chromedriver attaches through, only when asked to. It
 	// names the socket itself, `com.opera.browser.devtools`, whatever `--remote-debugging-socket-name`
-	// says (CI run 50856409011): the name is found on the device (device.ts), and chromedriver attaches
+	// says (CI run 50856409011): the name is found on the device (start/start.ts), and chromedriver attaches
 	// to it in a session of its own, since Appium lists only `<name>_devtools_remote`.
 	if (app === 'opera') flags.push('--enable-remote-debugging');
 	// Pages painted in software, where the emulator's GPU loses their letters (drawing.ts).

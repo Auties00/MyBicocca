@@ -1,8 +1,8 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { DeviceDied, DeviceFault, isDeviceFault, type DeviceInfo } from '../device.ts';
-import { Token } from './lease.ts';
+import { DeviceDied, DeviceFault, isDeviceFault, type Device, type DeviceInfo } from '../device.ts';
 import { BLUR, TYPING_ROOM, type TypingRoom } from './scripts.ts';
 import { SheetKeys } from './sheetKeys.ts';
 import { internals } from './device.ts';
@@ -126,7 +126,7 @@ function session(browser: IosTarget['browser'], seen: boolean, late = 0) {
 			return { ...(up || Date.now() - gone < late ? keys : page), typing: focused };
 		}
 	} as unknown as WebdriverIO.Browser;
-	const device = new internals.IosDevice(core, info, () => true, new Token());
+	const device = new internals.IosDevice(core, info, () => true);
 	// The page is in reach: nothing of its web context is looked for.
 	device.toWeb = async () => {};
 	core.sheetKeys?.beforeTap(page);
@@ -150,7 +150,7 @@ test("the page is asked in Safari's in-app sheet alone, and only where the drive
 
 test("a scenario whose first tap is on a field focused already knows the page's room from the one before", async () => {
 	const { core, device } = session('sfsafariviewcontroller', false);
-	const next = device.lease() as typeof device;
+	const next = device.lease() as Device as typeof device;
 	next.toWeb = async () => {};
 	assert.notEqual(next, device);
 	core.sheetKeys!.beforeTap(keys);

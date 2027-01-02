@@ -1,4 +1,5 @@
 // The web app added to the Home Screen, against a stand-in Safari.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
@@ -95,6 +96,68 @@ for (const late of [0, 2000])
 		assert.deepEqual(done, ['Share', 'View More', 'Add to Home Screen', 'Add', 'MyBicocca']);
 		assert.equal(swipes, 1);
 	});
+
+/** A share sheet at 786, 90 whose elements are placed from its own corner, as iPadOS 26.0 gives them, or at `more`. */
+function sheetApp({ actionsMore, clickWorks = true, more = { x: 274, y: 232 } }: { actionsMore: boolean; clickWorks?: boolean; more?: { x: number; y: number } }) {
+	const done: string[] = [];
+	let swipes = 0;
+	const opened = () => done.includes(clickWorks ? 'actions More' : 'tap 1102, 389') || (!actionsMore && swipes > 0);
+	const browser = {
+		execute: async (command: string, at: { x: number; y: number }) => {
+			if (command === 'mobile: tap') done.push(`tap ${at.x}, ${at.y}`);
+			if (command !== 'mobile: dragFromToWithVelocity') return;
+			assert.ok(!actionsMore || opened(), 'a swipe closes the short sheet');
+			swipes++;
+		},
+		updateSettings: async () => {},
+		findElements: async (_using: string, predicate: string) => {
+			const open = done.includes('Share');
+			if (predicate.includes('"actionGroupCell"')) return open && actionsMore && !opened() ? [{ ELEMENT: 'actions More' }] : [];
+			assert.ok(!/"More"/.test(predicate) || predicate.includes('Tab Options'), "the apps' More is not asked for");
+			if (predicate.includes('XCUIElementTypePopover')) return open ? [{ ELEMENT: 'sheet' }] : [];
+			if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
+			if (predicate.includes('"Add to Home Screen"')) return opened() ? [{ ELEMENT: 'Add to Home Screen' }] : [];
+			const found = ['Share', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
+			return found ? [{ ELEMENT: found }] : [];
+		},
+		isElementDisplayed: async () => true,
+		getElementRect: async (id: string) => (id === 'sheet' ? { x: 786, y: 90, width: 375, height: 379 } : { ...more, width: 83, height: 134 }),
+		getElementAttribute: async (_id: string, name: string) => (name === 'hittable' ? 'false' : 'MyBicocca'),
+		elementClear: async () => {},
+		elementSendKeys: async () => {},
+		elementClick: async (id: string) => void done.push(id)
+	} as unknown as WebdriverIO.Browser;
+	return { done, add: () => addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca') };
+}
+
+test('the short sheet of iPadOS 26.0 is opened by the "More" of its actions, and not swiped before', { timeout: 60_000 }, async () => {
+	const { done, add } = sheetApp({ actionsMore: true });
+	await add();
+	assert.deepEqual(done, ['Share', 'actions More', 'Add to Home Screen', 'Add', 'MyBicocca']);
+});
+
+test('where the press on that "More" opens nothing it is touched where the sheet shows it', { timeout: 60_000 }, async (t) => {
+	t.mock.method(console, 'log', () => {});
+	const { done, add } = sheetApp({ actionsMore: true, clickWorks: false });
+	await add();
+	assert.deepEqual(done, ['Share', 'actions More', 'tap 1102, 389', 'Add to Home Screen', 'Add', 'MyBicocca']);
+});
+
+for (const [where, more] of [
+	['given from the screen', { x: 1060, y: 322 }],
+	['whose place would be under the sheet', { x: 274, y: 330 }]
+] as const)
+	test(`a "More" ${where} is not touched a second time`, { timeout: 60_000 }, async () => {
+		const { done, add } = sheetApp({ actionsMore: true, clickWorks: false, more });
+		await assert.rejects(add(), /a swipe closes the short sheet/);
+		assert.deepEqual(done, ['Share', 'actions More']);
+	});
+
+test('a full share sheet, whose "More" is the apps\u2019 alone, is swiped', { timeout: 60_000 }, async () => {
+	const { done, add } = sheetApp({ actionsMore: false });
+	await add();
+	assert.deepEqual(done, ['Share', 'Add to Home Screen', 'Add', 'MyBicocca']);
+});
 
 test('a Share button that opened no sheet, and is still within a finger\u2019s reach, is pressed once more, before anything is swiped', { timeout: 60_000 }, async () => {
 	const done: string[] = [];

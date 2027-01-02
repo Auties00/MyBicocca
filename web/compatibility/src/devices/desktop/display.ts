@@ -3,8 +3,9 @@
 // back. provision.ts sets it once per job (and processes.ts sizes Linux's virtual screen in the same
 // way, with more room for the bars: linuxScreen); device.ts names what does not fit when a
 // configuration's screen cannot hold it. The virtual display that takes the hosted one's place has
-// its modes, settings, scaling steps and scripts here; virtualDisplay.ts installs and sets it.
-import { spawnSync } from 'node:child_process';
+// its modes, settings and scaling steps here, and what its scripts say; virtualDisplay.ts installs and sets it.
+import { z } from 'zod';
+import { ask, type Args } from './powershell.ts';
 import { DESKTOP, LANDSCAPE, PHONE } from '../../config/boxes.ts';
 
 export interface Size {
@@ -74,7 +75,7 @@ export function windowFor(viewport: Size, frame: Size): Size {
  * measures 24 and 126 at start on Windows 11 (92 on a page, without the favourites bar of its new
  * tab page), Firefox 13 and 92; the rest is room for other browsers' and systems' own (Opera's
  * sidebar and Vivaldi's panel bar beside the page, Vivaldi's status bar below it). Each start
- * measures the browser's and checks that the screen holds what they take (Desktop.checkScreen).
+ * measures the browser's and checks that the screen holds what they take (screenCheck.ts).
  */
 export const FRAME: Size = { width: 80, height: 152 };
 
@@ -194,7 +195,7 @@ export function virtualModes(scale: number): Size[] {
  * strip and toolbar, with an information bar or two below them. A bookmarks bar, another information
  * bar, Vivaldi's status bar or Opera's and Vivaldi's side panels can each add some 30 to 50 more.
  * Each start still measures the browser's bars and checks that the screen holds what they take
- * (Desktop.checkScreen).
+ * (screenCheck.ts).
  */
 export const LINUX_FRAME: Size = { width: 2 * FRAME.width, height: 2 * FRAME.height };
 
@@ -272,148 +273,42 @@ export function changeMeaning(code: number): string {
 	return CHANGE[code] ?? 'an undocumented result';
 }
 
-/** user32's DEVMODE, for the display scripts' C#. */
-const DEVMODE = `	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-	struct DEVMODE {
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
-		public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
-		public int dmFields; public int dmPositionX; public int dmPositionY;
-		public int dmDisplayOrientation; public int dmDisplayFixedOutput;
-		public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
-		public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
-		public int dmDisplayFlags; public int dmDisplayFrequency; public int dmICMMethod; public int dmICMIntent;
-		public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2;
-		public int dmPanningWidth; public int dmPanningHeight;
-	}`;
+const SizeSaid = z.object({ width: z.int(), height: z.int() });
 
-/**
- * Makes the script's thread per-monitor DPI aware (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):
- * Windows scales what a process unaware of DPI reads of a scaled display down to 96 dpi, so that
- * the work area would come out in the scaled pixels rather than the screen's.
- */
-const AWARE = `	[DllImport("user32.dll")]
-	static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-	static void Aware() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }`;
+/** What scripts/display.ps1 says. */
+export const Display = z
+	.object({
+		/** Every size the display offers, the current one included. */
+		offered: z.array(SizeSaid),
+		/** Its resolution, after any change. */
+		current: SizeSaid,
+		/** What the taskbar leaves of it. */
+		work: SizeSaid,
+		/** ChangeDisplaySettingsEx's result, when a size was set. */
+		set: z.int().optional()
+	})
+	.transform((said) => {
+		const { offered, current } = said;
+		const listed = offered.some((s) => s.width === current.width && s.height === current.height);
+		return listed ? said : { ...said, offered: [...offered, current] };
+	});
+export type Display = z.infer<typeof Display>;
 
-/**
- * A PowerShell script that prints the modes the primary display offers (`offered WxH WxH …`), its
- * resolution (`current WxH`) and what the taskbar leaves of it (`work WxH`), last. Given a size, it first sets the offered mode of that size,
- * keeping the colour depth and refresh rate where it can, and prints ChangeDisplaySettingsEx's
- * result (`set N`). user32 through P/Invoke, which client Windows has too (Set-DisplayResolution is
- * Windows Server's alone, and windows-11-arm is a client system). The work is in C#: PowerShell
- * copies a struct where its fields are set.
- */
-export function displayScript(size?: Size): string {
-	return `$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-public static class CiDisplay {
-${DEVMODE}
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
-	[StructLayout(LayoutKind.Sequential)]
-	struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-	[DllImport("user32.dll")]
-	static extern bool SystemParametersInfo(int action, int param, ref RECT rect, int winIni);
-${AWARE}
-	const int ENUM_CURRENT_SETTINGS = -1;
-	static bool Mode(int index, out DEVMODE dm) {
-		dm = new DEVMODE();
-		dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
-		return EnumDisplaySettings(null, index, ref dm);
-	}
-	static string Text(DEVMODE dm) { return dm.dmPelsWidth + "x" + dm.dmPelsHeight; }
-	public static string Current() {
-		DEVMODE dm;
-		if (!Mode(ENUM_CURRENT_SETTINGS, out dm)) throw new InvalidOperationException("EnumDisplaySettings failed");
-		return Text(dm);
-	}
-	// SPI_GETWORKAREA: the primary screen less the taskbar.
-	public static string Work() {
-		Aware();
-		RECT r = new RECT();
-		if (!SystemParametersInfo(0x30, 0, ref r, 0)) throw new InvalidOperationException("SystemParametersInfo failed");
-		return (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
-	}
-	public static string Offered() {
-		List<string> seen = new List<string>();
-		DEVMODE dm;
-		for (int i = 0; Mode(i, out dm); i++) if (!seen.Contains(Text(dm))) seen.Add(Text(dm));
-		return string.Join(" ", seen.ToArray());
-	}
-	public static int Set(int width, int height) {
-		DEVMODE now, dm, best = new DEVMODE();
-		if (!Mode(ENUM_CURRENT_SETTINGS, out now)) throw new InvalidOperationException("EnumDisplaySettings failed");
-		int bestScore = -1;
-		for (int i = 0; Mode(i, out dm); i++) {
-			if (dm.dmPelsWidth != width || dm.dmPelsHeight != height) continue;
-			int score = (dm.dmBitsPerPel == now.dmBitsPerPel ? 2 : 0) + (dm.dmDisplayFrequency == now.dmDisplayFrequency ? 1 : 0);
-			if (score > bestScore) { best = dm; bestScore = score; }
-		}
-		// DISP_CHANGE_BADMODE: no such mode.
-		if (bestScore < 0) return -2;
-		// DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY
-		best.dmFields = 0x40000 | 0x80000 | 0x100000 | 0x400000;
-		// CDS_UPDATEREGISTRY | CDS_GLOBAL
-		return ChangeDisplaySettingsEx(null, ref best, IntPtr.Zero, 0x1 | 0x8, IntPtr.Zero);
-	}
-}
-'@
-"offered $([CiDisplay]::Offered())"
-${size ? `"set $([CiDisplay]::Set(${size.width}, ${size.height}))"\n` : ''}"current $([CiDisplay]::Current())"
-"work $([CiDisplay]::Work())"`;
-}
+/** How long a script of the displays may take: compiling its C# takes the Arm runners most of half a minute. */
+const SCRIPT_LIMIT = 300_000;
 
-export interface Display {
-	/** Every size the display offers, the current one included. */
-	offered: Size[];
-	/** Its resolution, after any change. */
-	current: Size;
-	/** What the taskbar leaves of it, when the script told. */
-	work?: Size;
-	/** ChangeDisplaySettingsEx's result, when a size was set. */
-	set?: number;
-}
+/** What a script is to change before it reads: a mode, or the scaling's step; nothing unless given. */
+export type Change = { mode: Size } | { scale: number };
+export const changeArgs = (change?: Change): Args => (!change ? {} : 'mode' in change ? { Width: change.mode.width, Height: change.mode.height } : { Step: change.scale });
 
-const SIZE = /^(\d+)x(\d+)$/;
+/** Reads the primary display; given a size, sets it first (scripts/display.ps1). */
+export const readDisplay = (size?: Size): Promise<Display> => ask('display', Display, SCRIPT_LIMIT, changeArgs(size && { mode: size }));
 
-/** What a display script printed. */
-export function parseDisplay(out: string): Display | undefined {
-	const lines = new Map(
-		out
-			.split(/\r?\n/)
-			.map((l) => l.trim().match(/^(offered|set|current|work)\b\s*(.*)$/))
-			.filter((m) => m !== null)
-			.map((m) => [m[1], m[2]])
-	);
-	const size = (text: string) => {
-		const m = text.match(SIZE);
-		return m ? { width: Number(m[1]), height: Number(m[2]) } : undefined;
-	};
-	const current = size(lines.get('current') ?? '');
-	if (!current) return undefined;
-	const offered = (lines.get('offered') ?? '')
-		.split(/\s+/)
-		.map(size)
-		.filter((s) => s !== undefined);
-	if (!offered.some((s) => s.width === current.width && s.height === current.height))
-		offered.push(current);
-	const set = lines.get('set');
-	const work = size(lines.get('work') ?? '');
-	return { offered, current, ...(set !== undefined && { set: Number(set) }), ...(work && { work }) };
-}
-
-/** What the system keeps of the screen for the taskbar, in its pixels: none when the script did not tell. */
-export function reservedOf(display: Display): Size {
-	const work = display.work ?? display.current;
+/** What the system keeps of the screen for the taskbar, in its pixels. */
+export function reservedOf({ current, work }: Pick<Display, 'current' | 'work'>): Size {
 	return {
-		width: Math.max(0, display.current.width - work.width),
-		height: Math.max(0, display.current.height - work.height)
+		width: Math.max(0, current.width - work.width),
+		height: Math.max(0, current.height - work.height)
 	};
 }
 
@@ -439,29 +334,13 @@ export function needsVirtual(display: Display, scale: number): boolean {
 	return scale !== 1 || !hostedMode(display, scale).fits;
 }
 
-/** Runs a display script: reading only, unless a size is given. */
-export function readDisplay(size?: Size): Display {
-	const done = spawnSync(
-		'powershell',
-		['-NoProfile', '-NonInteractive', '-Command', displayScript(size)],
-		{ encoding: 'utf8' }
-	);
-	if (done.error) throw done.error;
-	const display = parseDisplay(done.stdout);
-	if (done.status !== 0 || !display)
-		throw Error(
-			`The display script failed (${done.status}): ${(done.stderr || done.stdout).trim().slice(-800)}`
-		);
-	return display;
-}
-
 let offered: string | undefined;
 
 /** The modes this machine's display offers, in words, read once: for messages. */
-export function offeredModes(): string {
+export async function offeredModes(): Promise<string> {
 	if (offered === undefined) {
 		try {
-			offered = sizesText(readDisplay().offered);
+			offered = sizesText((await readDisplay()).offered);
 		} catch (error) {
 			offered = `unknown (${(error as Error).message})`;
 		}
@@ -469,257 +348,46 @@ export function offeredModes(): string {
 	return offered;
 }
 
-/** What a virtual display script does before reading the displays. */
-export type VirtualStep = { mode: Size } | { scale: number } | undefined;
+/** Absent, where a script says null of what there is not. */
+const absent = <T extends z.ZodType>(shape: T) => shape.nullish().transform((value): z.output<T> | undefined => value ?? undefined);
 
-/**
- * A PowerShell script that reads the displays as provisioning a virtual display needs them: every
- * adapter (`device name|description|StateFlags|WxH`), the virtual one (`virtual name`), the active
- * paths (`paths N`), the virtual one's modes (`offered`, `current`), and, with a single active path,
- * its scaling (`scale min current max`, steps from the recommended), the primary monitor's DPI as
- * a per-monitor aware thread reads it (`dpi N`) and the work area (`work WxH`). Given a mode, it
- * first sets it on the virtual display (`set N`, ChangeDisplaySettingsEx's result); given a step,
- * the scaling of the one active display (`scaled N`, DisplayConfigSetDeviceInfo's). The calls are
- * the ones hosted windows-2025 and windows-11-arm runners took in an experiment: the mode by device
- * name with CDS_UPDATEREGISTRY alone, the scaling through the undocumented DPI types -3 and -4,
- * which take effect at once, without signing out.
- */
-export function virtualScript(step?: VirtualStep): string {
-	const before =
-		step && 'mode' in step
-			? `"set $([CiVirtual]::Set($v, ${step.mode.width}, ${step.mode.height}))"\n`
-			: step && 'scale' in step
-				? `"scaled $([CiVirtual]::SetScale(${step.scale}))"\n`
-				: '';
-	return `$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-public static class CiVirtual {
-${DEVMODE}
-	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-	struct DISPLAY_DEVICE {
-		public int cb;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
-		public int StateFlags;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
-		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
-	}
-	[StructLayout(LayoutKind.Sequential)] struct LUID { public uint Low; public int High; }
-	[StructLayout(LayoutKind.Sequential)] struct PATH_SOURCE { public LUID adapterId; public uint id; public uint modeInfoIdx; public uint statusFlags; }
-	[StructLayout(LayoutKind.Sequential)] struct PATH_TARGET { public LUID adapterId; public uint id; public uint modeInfoIdx; public uint outputTechnology; public uint rotation; public uint scaling; public uint refreshNum; public uint refreshDen; public uint scanLineOrdering; public int targetAvailable; public uint statusFlags; }
-	[StructLayout(LayoutKind.Sequential)] struct PATH { public PATH_SOURCE sourceInfo; public PATH_TARGET targetInfo; public uint flags; }
-	[StructLayout(LayoutKind.Explicit, Size = 64)] struct MODE { [FieldOffset(0)] public uint infoType; }
-	[StructLayout(LayoutKind.Sequential)] struct HEADER { public int type; public uint size; public LUID adapterId; public uint id; }
-	[StructLayout(LayoutKind.Sequential)] struct GET_SCALE { public HEADER header; public int min; public int current; public int max; }
-	[StructLayout(LayoutKind.Sequential)] struct SET_SCALE { public HEADER header; public int step; }
-	[StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	static extern bool EnumDisplayDevices(string device, uint index, ref DISPLAY_DEVICE dd, uint flags);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
-	[DllImport("user32.dll")]
-	static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
-	[DllImport("user32.dll")]
-	static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] PATH[] p, ref uint modes, [Out] MODE[] m, IntPtr topology);
-	[DllImport("user32.dll")]
-	static extern int DisplayConfigGetDeviceInfo(ref GET_SCALE get);
-	[DllImport("user32.dll")]
-	static extern int DisplayConfigSetDeviceInfo(ref SET_SCALE set);
-	[DllImport("user32.dll")]
-	static extern IntPtr MonitorFromPoint(long point, uint flags);
-	[DllImport("shcore.dll")]
-	static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
-	[DllImport("user32.dll")]
-	static extern bool SystemParametersInfo(int action, int param, ref RECT rect, int winIni);
-${AWARE}
-	static List<DISPLAY_DEVICE> Adapters() {
-		List<DISPLAY_DEVICE> all = new List<DISPLAY_DEVICE>();
-		for (uint i = 0; ; i++) {
-			DISPLAY_DEVICE d = new DISPLAY_DEVICE();
-			d.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
-			if (!EnumDisplayDevices(null, i, ref d, 0)) return all;
-			all.Add(d);
-		}
-	}
-	static bool Mode(string device, int index, out DEVMODE dm) {
-		dm = new DEVMODE();
-		dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
-		return EnumDisplaySettings(device, index, ref dm);
-	}
-	public static string Current(string device) {
-		DEVMODE dm;
-		return Mode(device, -1, out dm) ? dm.dmPelsWidth + "x" + dm.dmPelsHeight : "-";
-	}
-	public static string Devices() {
-		List<string> lines = new List<string>();
-		foreach (DISPLAY_DEVICE d in Adapters())
-			lines.Add("device " + d.DeviceName + "|" + d.DeviceString + "|" + d.StateFlags + "|" + Current(d.DeviceName));
-		return string.Join("\\n", lines.ToArray());
-	}
-	public static string Virtual() {
-		foreach (DISPLAY_DEVICE d in Adapters())
-			if (d.DeviceString.IndexOf("Virtual Display", StringComparison.OrdinalIgnoreCase) >= 0) return d.DeviceName;
-		return "";
-	}
-	public static string Offered(string device) {
-		List<string> seen = new List<string>();
-		DEVMODE dm;
-		for (int i = 0; Mode(device, i, out dm); i++) {
-			string text = dm.dmPelsWidth + "x" + dm.dmPelsHeight;
-			if (!seen.Contains(text)) seen.Add(text);
-		}
-		return string.Join(" ", seen.ToArray());
-	}
-	public static int Set(string device, int width, int height) {
-		DEVMODE dm;
-		if (!Mode(device, -1, out dm)) throw new InvalidOperationException("EnumDisplaySettings failed for " + device);
-		dm.dmPelsWidth = width;
-		dm.dmPelsHeight = height;
-		// DM_PELSWIDTH | DM_PELSHEIGHT, CDS_UPDATEREGISTRY
-		dm.dmFields = 0x80000 | 0x100000;
-		return ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, 0x1, IntPtr.Zero);
-	}
-	// QDC_ONLY_ACTIVE_PATHS
-	static PATH[] Paths() {
-		uint np, nm;
-		int r = GetDisplayConfigBufferSizes(2, out np, out nm);
-		if (r != 0) throw new InvalidOperationException("GetDisplayConfigBufferSizes returned " + r);
-		PATH[] p = new PATH[np];
-		MODE[] m = new MODE[nm];
-		r = QueryDisplayConfig(2, ref np, p, ref nm, m, IntPtr.Zero);
-		if (r != 0) throw new InvalidOperationException("QueryDisplayConfig returned " + r);
-		Array.Resize(ref p, (int)np);
-		return p;
-	}
-	public static int PathCount() { return Paths().Length; }
-	static HEADER Header(int type, int size) {
-		PATH[] p = Paths();
-		if (p.Length != 1) throw new InvalidOperationException(p.Length + " active displays, not one");
-		HEADER h = new HEADER();
-		h.type = type;
-		h.size = (uint)size;
-		h.adapterId = p[0].sourceInfo.adapterId;
-		h.id = p[0].sourceInfo.id;
-		return h;
-	}
-	public static string Scale() {
-		GET_SCALE g = new GET_SCALE();
-		g.header = Header(-3, Marshal.SizeOf(typeof(GET_SCALE)));
-		int r = DisplayConfigGetDeviceInfo(ref g);
-		if (r != 0) throw new InvalidOperationException("DisplayConfigGetDeviceInfo returned " + r);
-		return g.min + " " + g.current + " " + g.max;
-	}
-	public static int SetScale(int step) {
-		SET_SCALE s = new SET_SCALE();
-		s.header = Header(-4, Marshal.SizeOf(typeof(SET_SCALE)));
-		s.step = step;
-		return DisplayConfigSetDeviceInfo(ref s);
-	}
-	// The monitor at 0,0 (MONITOR_DEFAULTTOPRIMARY), its effective DPI (MDT_EFFECTIVE_DPI).
-	public static uint Dpi() {
-		Aware();
-		uint x, y;
-		int r = GetDpiForMonitor(MonitorFromPoint(0, 1), 0, out x, out y);
-		if (r != 0) throw new InvalidOperationException("GetDpiForMonitor returned " + r);
-		return x;
-	}
-	// SPI_GETWORKAREA: the primary screen less the taskbar.
-	public static string Work() {
-		Aware();
-		RECT r = new RECT();
-		if (!SystemParametersInfo(0x30, 0, ref r, 0)) throw new InvalidOperationException("SystemParametersInfo failed");
-		return (r.Right - r.Left) + "x" + (r.Bottom - r.Top);
-	}
-}
-'@
-$v = [CiVirtual]::Virtual()
-[CiVirtual]::Devices()
-if ($v) { "virtual $v" }
-${before ? `if (-not $v) { throw 'No virtual display' }\n${before}` : ''}$paths = [CiVirtual]::PathCount()
-"paths $paths"
-if ($v) {
-	"offered $([CiVirtual]::Offered($v))"
-	"current $([CiVirtual]::Current($v))"
-}
-if ($paths -eq 1) { "scale $([CiVirtual]::Scale())" }
-"dpi $([CiVirtual]::Dpi())"
-"work $([CiVirtual]::Work())"`;
-}
-
-/** An adapter as EnumDisplayDevices tells it. */
-export interface Adapter {
-	name: string;
-	description: string;
-	/** DISPLAY_DEVICE_ATTACHED_TO_DESKTOP 0x1, DISPLAY_DEVICE_PRIMARY_DEVICE 0x4, … */
-	flags: number;
-	/** Its resolution; absent when it has none (not part of the desktop). */
-	size?: Size;
-}
-
-/** What a virtual display script printed. */
-export interface VirtualState {
-	adapters: Adapter[];
+/** What scripts/virtualDisplay.ps1 says. */
+export const VirtualState = z.object({
+	/** As EnumDisplayDevices tells them. */
+	adapters: z.array(
+		z.object({
+			name: z.string(),
+			description: z.string(),
+			/** DISPLAY_DEVICE_ATTACHED_TO_DESKTOP 0x1, DISPLAY_DEVICE_PRIMARY_DEVICE 0x4, … */
+			flags: z.int(),
+			/** Its resolution; absent when it has none (not part of the desktop). */
+			size: absent(SizeSaid)
+		})
+	),
 	/** The virtual display's device name, once it exists. */
-	virtual?: string;
+	virtual: absent(z.string()),
 	/** The active display paths. */
-	paths: number;
+	paths: z.int(),
 	/** The virtual display's modes and resolution. */
-	offered: Size[];
-	current?: Size;
+	offered: z.array(SizeSaid).default([]),
+	current: absent(SizeSaid),
 	/** With one active display: its scaling. */
-	scale?: ScaleRange;
+	scale: absent(z.object({ min: z.int(), current: z.int(), max: z.int() })),
 	/** The primary monitor's effective DPI. */
-	dpi?: number;
-	work?: Size;
+	dpi: z.int(),
+	work: SizeSaid,
 	/** ChangeDisplaySettingsEx's result, when a mode was set. */
-	set?: number;
+	set: z.int().optional(),
 	/** DisplayConfigSetDeviceInfo's result, when a scaling was set. */
-	scaled?: number;
-}
+	scaled: z.int().optional()
+});
+export type VirtualState = z.infer<typeof VirtualState>;
 
 const ATTACHED = 0x1;
 const PRIMARY = 0x4;
 
-export function parseVirtual(out: string): VirtualState {
-	const size = (text: string | undefined) => {
-		const m = text?.match(SIZE);
-		return m ? { width: Number(m[1]), height: Number(m[2]) } : undefined;
-	};
-	const state: VirtualState = { adapters: [], paths: 0, offered: [] };
-	for (const line of out.split(/\r?\n/)) {
-		const [, key, value = ''] = line.trim().match(/^(\w+)\s+(.*)$/) ?? [];
-		if (key === 'device') {
-			const [name = '', description = '', flags, at] = value.split('|');
-			const resolution = size(at);
-			state.adapters.push({
-				name,
-				description,
-				flags: Number(flags),
-				...(resolution && { size: resolution })
-			});
-		} else if (key === 'virtual') state.virtual = value;
-		else if (key === 'paths') state.paths = Number(value);
-		else if (key === 'offered')
-			state.offered = value
-				.split(/\s+/)
-				.map(size)
-				.filter((s) => s !== undefined);
-		else if (key === 'current') state.current = size(value);
-		else if (key === 'scale') {
-			const [min, current, max] = value.split(/\s+/).map(Number);
-			state.scale = { min: min!, current: current!, max: max! };
-		} else if (key === 'dpi') state.dpi = Number(value);
-		else if (key === 'work') state.work = size(value);
-		else if (key === 'set') state.set = Number(value);
-		else if (key === 'scaled') state.scaled = Number(value);
-	}
-	return state;
-}
+/** Reads the displays; given a mode or a scaling's step, sets it on the virtual one first (scripts/virtualDisplay.ps1). */
+export const readVirtual = (change?: Change): Promise<VirtualState> => ask('virtualDisplay', VirtualState, SCRIPT_LIMIT, changeArgs(change));
 
 /** The adapters in words, for errors: name, description, flags and resolution. */
 export function adaptersText(state: VirtualState): string {
@@ -747,19 +415,4 @@ export function notSole(state: VirtualState): string | undefined {
 		...(state.paths === 1 ? [] : [`${state.paths} active display paths`])
 	];
 	return problems.length ? problems.join(', ') : undefined;
-}
-
-/** Runs a virtual display script. */
-export function readVirtual(step?: VirtualStep): VirtualState {
-	const done = spawnSync(
-		'powershell',
-		['-NoProfile', '-NonInteractive', '-Command', virtualScript(step)],
-		{ encoding: 'utf8' }
-	);
-	if (done.error) throw done.error;
-	if (done.status !== 0)
-		throw Error(
-			`The virtual display script failed (${done.status}): ${(done.stderr || done.stdout).trim().slice(-800)}`
-		);
-	return parseVirtual(done.stdout);
 }

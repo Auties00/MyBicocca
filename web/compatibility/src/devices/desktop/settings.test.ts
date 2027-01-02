@@ -1,3 +1,4 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { clipped } from './input.ts';
@@ -235,6 +236,22 @@ describe('a bar the browser puts up after the start', () => {
 		]);
 	});
 
+	// Chrome 142, CI run 53129632384: for longer than a bar holds still, 713 pixels of the window before (here 708).
+	it('is no bar where a busy page keeps the height of the window before for a while', async () => {
+		for (const [width, height, late] of [
+			[1280, 800, 300],
+			[390, 844, 708]
+		]) {
+			const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+			settings.room = { x: 0, y: 0, width: 1920, height: 1200 };
+			const { window, commands, notes } = fakeWindow('chromium', { late: Array(9).fill(late) });
+			await settings.resize(window, { width, height });
+			assert.deepEqual(notes, [], `${width}×${height}`);
+			assert.deepEqual(window.viewportOffset, { left: 12, top: 80 });
+			assert.equal(commands.filter((c) => c.startsWith('window')).length, 1, `${width}×${height}`);
+		}
+	});
+
 	// CI run 52150353281, "minimum font size 20px": a window for bars of 71, then 796 of 800 pixels shown.
 	it('is waited for while it slides in by a few pixels a reading', async () => {
 		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
@@ -275,7 +292,7 @@ describe('a bar the browser puts up after the start', () => {
 		const { window } = fakeWindow('chromium', { late: Array.from({ length: 200 }, (_, n) => 90 + n) });
 		await assert.rejects(
 			settings.resize(window, { width: 1280, height: 800 }),
-			/^Error: The browser's bars over the page never held still for 300 ms in 3 s: 80 CSS pixels at the top when last measured, then 698, 697, 696, /
+			/^Error: The browser's bars over the page never held still for 2500 ms in 3 s: 80 CSS pixels at the top when last measured, then 698, 697, 696, /
 		);
 	});
 

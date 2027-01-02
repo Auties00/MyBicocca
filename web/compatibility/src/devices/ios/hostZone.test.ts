@@ -8,7 +8,7 @@ test("the Mac's time zone is left alone off CI", async () => {
 	const ci = process.env.CI;
 	delete process.env.CI;
 	try {
-		const d = { core: {}, token: { check: () => {} } } as unknown as Parameters<typeof hostZone>[0];
+		const d = { core: {} } as unknown as Parameters<typeof hostZone>[0];
 		await assert.rejects(hostZone(d, 'Asia/Tokyo'), Unsupported);
 		await assert.rejects(hostZone(d, undefined), Unsupported);
 	} finally {

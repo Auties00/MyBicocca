@@ -7,17 +7,25 @@
 // it until it goes (one that stays fails the step), a message is held while its own button is pressed,
 // and `gone` looks in the page;
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
-import { beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it, test } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
+import { TimedOut } from '../core/errors.ts';
 import { pressedAgain } from '../devices/clicked.ts';
-import { Unsupported, type Device } from '../devices/device.ts';
+import { NotPressable, PressCovered, Unsupported, type Device } from '../devices/device.ts';
+import { messageOf } from '../errors.ts';
 import { begin, Skip, type Context } from './context.ts';
-import { NARROW_STRIP } from '../page/options.ts';
+import type { AuditFinding } from '../page/findings.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
-import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, cannotPlay, playerNotice, unlikeAnApp } from './visit.ts';
+import { audit } from './check.ts';
+import { eitherInReach, keyboardHidden, keyboardUp, onceFree, sought, steady, TOAST_WAIT } from './press.ts';
+import { runSteps } from './steps.ts';
+import { uncontrolled, workersNow } from './worker.ts';
+import { until, untilSaying } from './wait.ts';
 
 interface Fake {
 	device: Device;
@@ -306,7 +314,7 @@ describe('presses', () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		let tries = 0;
 		page.device.press = async (what) => {
-			if (tries++ === 0) throw Error(`${what.css}: busy`);
+			if (tries++ === 0) throw new NotPressable(`${what.css}: busy`, 'busy');
 			page.log.push(`press ${what.css}`);
 		};
 		await runSteps(page.device, [press('#go')]);
@@ -468,16 +476,27 @@ describe('presses', () => {
 		const log = console.log;
 		console.log = (line: string) => void said.push(line);
 		try {
-			for (const gone of ['window.__ci.paint threw in the page: Nothing is marked: seek a control first', '#go: nothing is marked', '#go: the control moved before the press: it is gone']) {
+			for (const gone of [Error('window.__ci.paint threw in the page: Nothing is marked: seek a control first'), new NotPressable('#go: nothing is marked', 'gone')]) {
 				const page = fake('page', 'http://127.0.0.1/');
 				const { press: pressed } = page.device;
 				let presses = 0;
-				page.device.press = async (what) => (presses++ ? pressed(what) : Promise.reject(Error(gone)));
+				page.device.press = async (what) => (presses++ ? pressed(what) : Promise.reject(gone));
 				said.length = 0;
 				await runSteps(page.device, [press('#go')]);
-				assert.deepEqual(page.log, ['page press #go'], gone);
+				assert.deepEqual(page.log, ['page press #go'], gone.message);
 				assert.match(said.join('\n'), /#go went before it could be pressed: waited for again/);
 			}
+			// Busy twice, then disabled: each said once.
+			const slow = fake('page', 'http://127.0.0.1/');
+			const whys = ['busy', 'busy', 'disabled'] as const;
+			let n = 0;
+			slow.device.press = async () => {
+				const why = whys[n++];
+				if (why) throw new NotPressable('in other words', why);
+			};
+			said.length = 0;
+			await runSteps(slow.device, [press('#go')]);
+			assert.deepEqual(said, ['#go was busy before it could be pressed: waited for again', '#go was disabled before it could be pressed: waited for again']);
 			// One that never comes back fails the step, within its time.
 			const page = fake('page', 'http://127.0.0.1/');
 			page.device.press = async () => {
@@ -490,14 +509,51 @@ describe('presses', () => {
 		}
 	});
 
+	it('go by why a press found nothing to press, whatever the words', async () => {
+		/** How often the control is pressed for, where the first press fails so. */
+		const presses = async (platform: string, error: () => Error) => {
+			const page = fake('page', 'http://127.0.0.1/');
+			Object.assign(page.device.info, { platform });
+			let made = 0;
+			page.device.press = async () => {
+				if (!made++) throw error();
+			};
+			await runSteps(page.device, [press('#go')]).catch((thrown: unknown) => assert.match(messageOf(thrown), /in other words/));
+			return made;
+		};
+		for (const platform of ['desktop', 'android', 'ios']) {
+			for (const why of ['busy', 'disabled', 'missing', 'gone'] as const)
+				for (const unseen of ['', 'inert']) assert.equal(await presses(platform, () => new NotPressable('in other words', why, unseen)), 2, `${platform}, ${why}, ${unseen || 'no reason'}`);
+			// At once, as it always was: what lies over the control, and what iOS says of one it finds unmarked.
+			assert.equal(await presses(platform, () => new PressCovered('in other words', 'div.bar')), 1, `${platform}, covered`);
+			assert.equal(await presses(platform, () => Error('in other words: nothing marked')), 1, `${platform}, nothing marked`);
+			assert.equal(await presses(platform, () => Error('in other words: busy')), 1, platform);
+		}
+	});
+
+	it('give up in the step\'s time on a control the wait finds each time and the press never does', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		let presses = 0;
+		page.device.press = async () => {
+			// Far more than the time allows: a press that is made again for ever ends here.
+			if (++presses > 100) throw Error('pressed for ever');
+			throw new NotPressable('#go: not pressable: inert', 'missing', 'inert');
+		};
+		const started = Date.now();
+		await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), { message: 'Step "press #go": #go: not pressable: inert' });
+		assert.ok(presses > 1, 'waited for again');
+		// The least a last wait has is a second.
+		assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
+	});
+
 	it('wait for none that went after a first tap had reached something else: that tap may have taken it away', async () => {
 		const first = '#go: its click reached a "Altro", not the control; the page had moved 120 ms before the press';
-		for (const gone of ['#go: nothing is marked', '#go: missing', '#go: the control moved before the press: it is gone']) {
+		for (const why of ['gone', 'missing', 'busy'] as const) {
 			const page = fake('page', 'http://127.0.0.1/');
 			let presses = 0;
-			page.device.press = () => pressedAgain(first, async () => (presses++, Promise.reject(Error(gone))));
-			await assert.rejects(runSteps(page.device, [press('#go')]), (error: Error) => error.message.includes(`${first}; pressed once more: ${gone}`));
-			assert.equal(presses, 1, gone);
+			page.device.press = () => pressedAgain(first, async () => (presses++, Promise.reject(new NotPressable('#go: in other words', why))));
+			await assert.rejects(runSteps(page.device, [press('#go')]), (error: Error) => error.message.includes(`${first}; pressed once more: #go: in other words`));
+			assert.equal(presses, 1, why);
 		}
 	});
 
@@ -508,33 +564,64 @@ describe('presses', () => {
 	});
 });
 
+describe('a wait that runs out', () => {
+	const asked = (answers: Record<string, unknown>) => {
+		const calls: string[] = [];
+		const call = async (name: string) => {
+			calls.push(name);
+			if (name in answers) return answers[name];
+			throw Error(`not faked: ${name}`);
+		};
+		return { calls, d: { info: { browser: 'page', system: 'Test', platform: 'desktop' }, call } as unknown as Device };
+	};
+
+	it('says what was awaited and what was seen last, and keeps that as data', async () => {
+		await assert.rejects(until(async () => 'missing', () => false, 'the menu', 500), (error) => error instanceof TimedOut && error.last === 'missing' && /^Timed out after 1 s waiting for the menu \(last: missing\)$/.test(error.message));
+		await assert.rejects(until(async () => Promise.reject(Error('no page\nat all')), () => false, 'the menu', 500), (error) => error instanceof TimedOut && error.last === 'error: no page');
+	});
+
+	it('names what keeps a missing control from being found, and asks it of no other', async () => {
+		const hidden = asked({ seek: 'missing', unseen: 'button#go: visibility hidden' });
+		await assert.rejects(sought(hidden.d, { css: '#go' }, 500), /^Error: Timed out after 1 s waiting for #go \(last: missing\): button#go: visibility hidden$/);
+		const busy = asked({ seek: 'busy', unseen: 'nothing to say' });
+		await assert.rejects(sought(busy.d, { css: '#go' }, 500), /\(last: busy\)$/);
+		assert.ok(!busy.calls.includes('unseen'));
+	});
+
+	it('says where the page stood, where that is asked for', async () => {
+		const { d } = asked({ url: 'http://127.0.0.1/demo/map', layer: null, depth: 0, focusState: { active: null } });
+		await assert.rejects(untilSaying(d, async () => false, (yes) => yes, 'the keyboard', 500), /^Error: Timed out after 1 s waiting for the keyboard \(last: false\) \[at \/demo\/map; layer none \(depth 0\); focus on nothing; keyboard none\]$/);
+	});
+});
+
 describe('what a scenario asks of the device itself', () => {
-	/** An act that throws each of `said` in turn, then answers. */
-	const saying = (...said: string[]) => {
+	const busy = () => new NotPressable('in other words', 'busy');
+	/** An act that throws each of `errors` in turn, then answers. */
+	const saying = (...errors: Error[]) => {
 		const asked = { times: 0 };
-		return { asked, act: async () => (asked.times++, said.length ? Promise.reject(Error(said.shift()!)) : 'done') };
+		return { asked, act: async () => (asked.times++, errors.length ? Promise.reject(errors.shift()!) : 'done') };
 	};
 
 	it('waits while the control is busy, and gives the answer', async () => {
-		const { asked, act } = saying('button "Chiudi": busy', 'button "Chiudi": busy');
+		const { asked, act } = saying(busy(), busy());
 		assert.equal(await onceFree(act), 'done');
 		assert.equal(asked.times, 3);
 	});
 
 	it('fails at once on anything else, and in time on a control that stays busy', async () => {
-		for (const other of ['#go: disabled', '#go: missing', '#go: busy elsewhere', '#go meets div.bar']) {
+		for (const other of [new NotPressable('#go: busy', 'disabled'), new NotPressable('#go: busy', 'missing'), new PressCovered('#go: busy', 'div.bar'), Error('#go: busy')]) {
 			const { asked, act } = saying(other, other);
-			await assert.rejects(onceFree(act), (error: Error) => error.message === other);
-			assert.equal(asked.times, 1, other);
+			await assert.rejects(onceFree(act), (error: Error) => error === other);
+			assert.equal(asked.times, 1, other.name);
 		}
 		const started = Date.now();
-		await assert.rejects(onceFree(() => Promise.reject(Error('#go: busy')), 400), /#go: busy/);
+		await assert.rejects(onceFree(() => Promise.reject(busy()), 400), /in other words/);
 		assert.ok(Date.now() - started < 5000);
 	});
 
 	it("closes a layer whose close button is busy at first (a field's keyboard on its way out)", async () => {
 		const page = fake('page', 'http://127.0.0.1/', { info: { browser: 'page', system: 'Test', touch: true } as unknown as Device['info'] });
-		const { asked, act } = saying('[data-ci-closer]: busy');
+		const { asked, act } = saying(busy());
 		let depth = 1;
 		page.device.press = async () => void (await act(), depth--);
 		const call = page.device.call;
@@ -570,7 +657,7 @@ describe('what a scenario asks of the device itself', () => {
 
 	it('a text waits for its field in the same way', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
-		const { asked, act } = saying('#user: busy');
+		const { asked, act } = saying(busy());
 		page.device.fill = async () => void (await act());
 		await runSteps(page.device, [fill('#user')]);
 		assert.equal(asked.times, 2);
@@ -793,8 +880,9 @@ describe('a desktop Firefox that cannot play the lessons', () => {
 		const all = [layer('menu'), layer('player-menu', 'video'), layer('sheet')];
 		const unopened = { url: () => { throw Error('no page'); } } as unknown as Site;
 		const target = { kind: 'desktop', browser: 'firefox', runner: 'ubuntu-24.04' } as unknown as Target;
-		const problems = await layersInTurn({ diagnostic: () => {} }, device(false), target, unopened, all, undefined);
-		assert.equal(problems.length, 3, problems.join(' || '));
+		const failed = await layersInTurn({ diagnostic: () => {} }, device(false), target, unopened, all, undefined).then(() => '', messageOf);
+		const problems = failed.split(' || ');
+		assert.equal(problems.length, 3, failed);
 		assert.match(problems[0]!, /^menu: .*no page/);
 		assert.match(problems[1]!, /^player-menu: Firefox 115/);
 		assert.match(problems[2]!, /^sheet: .*no page/);
@@ -850,25 +938,53 @@ describe('unlikeAnApp', () => {
 	});
 });
 
-describe('the layout audit', () => {
-	const page = (lines: string[]) => ({ info: { platform: 'desktop' }, call: async () => lines }) as unknown as Device;
-	const thin = `${NARROW_STRIP}button.card "Analisi", 7 px wide`;
+test('the on-screen keyboard is put away where one is up, and nothing is done elsewhere', async () => {
+	const keyboard = (up: boolean) => {
+		const did = { hidden: 0 };
+		return { did, d: { keyboard: { shown: async () => up, hide: async () => void did.hidden++ } } as unknown as Device };
+	};
+	const up = keyboard(true);
+	assert.equal(await keyboardHidden(up.d), true);
+	assert.equal(up.did.hidden, 1);
+	const down = keyboard(false);
+	assert.equal(await keyboardHidden(down.d), false);
+	assert.equal(down.did.hidden, 0);
+	assert.equal(await keyboardHidden({} as Device), false);
+});
 
-	it('passes a page whose narrow controls are reached by their strips', async () => {
-		await audit(page([thin]), 'the week');
+describe('what became of the service worker', () => {
+	const answering = (answer: () => unknown) => ({ call: async () => answer() }) as unknown as Device;
+
+	it('is told in the words of a failure, and given as data', async () => {
+		const states = [{ installing: null, waiting: 'installed', active: 'activated' }];
+		const now = await workersNow(answering(() => ({ controlled: true, states, error: '', cached: { app: 3 } })));
+		assert.deepEqual(now, { states, told: '{"controlled":true,"states":["installing:- waiting:installed active:activated"],"error":"","cached":{"app":3}}' });
+		assert.deepEqual(await workersNow(answering(() => ({ error: 'no service worker in this browser' }))), { states: [], told: '{"error":"no service worker in this browser"}' });
+		assert.deepEqual(await workersNow(answering(() => { throw Error('no answer'); })), { states: [], told: '"no answer"' });
+	});
+});
+
+describe('the layout audit', () => {
+	const page = (lines: AuditFinding[]) => ({ info: { platform: 'desktop' }, call: async () => lines }) as unknown as Device;
+	const thin: AuditFinding = { rule: 'narrow-strip', at: 'button.card "Analisi"', width: 7 };
+	const zoomed: AuditFinding = { rule: 'desktop-site-zoomed', away: 134, laid: 980, scale: 1, shown: 846, asked: 1 };
+	const wrong: AuditFinding = { rule: 'covered', at: 'button "Uno"', by: 'div.bar' };
+
+	it('passes a page whose narrow controls are reached by their strips, and a desktop site zoomed to a field', async () => {
+		await audit(page([thin, zoomed]), 'the week');
 	});
 
 	it('names the problems when it fails, and what the screen showed of the page then', async () => {
-		const wrong = 'Covered: button "Uno" by div.bar';
+		const said = 'Covered: button "Uno" by div.bar';
 		const visual = { offsetLeft: 0, offsetTop: 0, width: 402, height: 215.6, scale: 1 };
 		const seen = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? { innerWidth: 402, innerHeight: 651, visual } : [thin, wrong]) } as unknown as Device;
-		await assert.rejects(audit(seen, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651]` });
+		await assert.rejects(audit(seen, 'the week', '.none'), { message: `the week: ${said} [the visible part 402x216 of the window 402x651]` });
 		// A keyboard that really is up is said.
 		const typing = { ...seen, keyboard: { shown: async () => true } } as unknown as Device;
-		await assert.rejects(audit(typing, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651, the keyboard up]` });
+		await assert.rejects(audit(typing, 'the week', '.none'), { message: `the week: ${said} [the visible part 402x216 of the window 402x651, the keyboard up]` });
 		// A page that does not say: the problems alone.
 		const silent = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? Promise.reject(Error('gone')) : [wrong]) } as unknown as Device;
-		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${wrong}` });
+		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${said}` });
 	});
 
 	it('folds the bars of a page and of a dialog, not under an open menu, whose list the swipe would scroll, nor over a lowered sheet, which it would raise', async () => {

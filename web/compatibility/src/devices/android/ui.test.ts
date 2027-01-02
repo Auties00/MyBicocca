@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
+import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, throughSettings, type BrowserUi } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -28,7 +28,7 @@ import {
 	otherWindows,
 	keptPageView,
 	pageView,
-	addressBarEditing,
+	SUGGESTIONS_ID,
 	parseHierarchy,
 	ownedBy,
 	reachable,
@@ -43,6 +43,7 @@ import {
 	bringForward,
 	repeatedDialog,
 	edgesShown,
+	type Answer,
 	type UiNode
 } from './ui.ts';
 
@@ -75,6 +76,34 @@ test('page view and page controls, in both dump formats', () => {
 	assert.deepEqual(pageView(firefox, 'org.mozilla.firefox'), { left: 0, top: 63, right: 720, bottom: 1124 });
 	assert.equal(firefox.find((n) => n.text === 'Annulla')?.inPage, true);
 	assert.equal(firefox.find((n) => n.id.endsWith('/toolbar'))?.inPage, false);
+});
+
+test("a label's text as it stands on the screen: characters by number, and a > inside the quotes", () => {
+	// Firefox 162's first screen, as dumped on API 34: its line break is written `&#10;`.
+	assert.ok(parseHierarchy(captured('firefox-162-terms.xml')).some((n) => n.text === 'Veloce, sicuro e non ti tradirà.\nNavigare ora è ancora più piacevole.'));
+	const nodes = parseHierarchy(`<hierarchy rotation="0"><node class="android.widget.LinearLayout" package="android" bounds="[0,0][720,1280]">
+<node class="android.widget.TextView" package="android" text="L&#8217;app &#x1F512; &quot;Uno&quot;&#10;Impostazioni > Schermo &amp;#10; &apos;due&apos;" bounds="[0,0][720,60]"/>
+<node class="android.widget.Button" package="android" text="Attendi" bounds="[0,60][720,120]" />
+</node><node class="android.view.View" package="android" bounds="[0,1200][720,1280]"/></hierarchy>`);
+	assert.deepEqual(
+		nodes.map((n) => [n.text, n.parent, n.window]),
+		[['', -1, 0], ['L\u2019app \u{1F512} "Uno"\nImpostazioni > Schermo &#10; \'due\'', 0, 0], ['Attendi', 0, 0], ['', -1, 1]]
+	);
+	// A text with a quote in it, written in the other quotes: one alone, a pair, and beside a `>`.
+	for (const text of ['schermo da 5" nuovo', 'dice "ciao" oggi', '5" > 4"']) {
+		const quoted = parseHierarchy(`<hierarchy><node class="android.widget.TextView" text='${text}' bounds="[0,0][720,60]" /><node text="L'app" bounds="[0,60][720,120]" /></hierarchy>`);
+		assert.deepEqual(quoted.map((n) => [n.text, n.bounds.top]), [[text, 0], ["L'app", 60]], text);
+	}
+});
+
+test('a node inside an element without bounds belongs to the nearest one that has them', () => {
+	const nodes = parseHierarchy('<hierarchy><a bounds="[0,0][9,9]"><b bounds="[0,0][5,5]"/><c><d bounds="[5,5][9,9]"/></c></a><e><f bounds="[0,0][1,1]"/></e></hierarchy>');
+	assert.deepEqual(nodes.map((n) => [n.cls, n.parent, n.window]), [['a', -1, 0], ['b', 0, 0], ['d', 0, 0], ['f', -1, 1]]);
+});
+
+test("everything under the page's view is in the page, however deep", () => {
+	const nodes = parseHierarchy('<hierarchy><a bounds="[0,0][9,9]"><android.webkit.WebView bounds="[0,0][9,8]"><b bounds="[0,0][9,8]"><c bounds="[0,0][1,1]"/></b></android.webkit.WebView><d bounds="[0,8][9,9]"/></a></hierarchy>');
+	assert.deepEqual(nodes.map((n) => [n.cls, n.inPage]), [['a', false], ['android.webkit.WebView', false], ['b', true], ['c', true], ['d', false]]);
 });
 
 // Chrome 159 on API 32 (CI run 50965071702, cut down): no android.webkit.WebView, only Chromium's
@@ -486,6 +515,12 @@ test("the tabs Firefox says are open, from its toolbar's tab counter", () => {
 		parseHierarchy(`<hierarchy><node class="android.view.View" resource-id="TabCounterTestTags.tabCounter" content-desc="${desc}" package="${pkg}" bounds="[2674,156][2755,250]"/></hierarchy>`);
 	assert.equal(tabsOpen(counter('Non-private Tabs Open: 13. Tap to switch tabs.'), 'org.mozilla.firefox'), 13);
 	assert.equal(tabsOpen(counter('Non-private Tabs Open: 1. Tap to switch tabs.'), 'org.mozilla.firefox'), 1);
+	// In Italian, the emulators' language: Firefox 152 with two tabs, as dumped on API 34.
+	assert.equal(tabsOpen(parseHierarchy(captured('firefox-152-two-tabs.xml')), 'org.mozilla.firefox'), 2);
+	assert.equal(tabsOpen(counter('Schede aperte: 13. Tocca per cambiare scheda.'), 'org.mozilla.firefox'), 13);
+	// As Firefox 115 to 128 word it.
+	assert.equal(tabsOpen(counter('Aperte 7 schede. Tocca per cambiare scheda.'), 'org.mozilla.firefox'), 7);
+	assert.equal(tabsOpen(counter('7 open tabs. Tap to switch tabs.'), 'org.mozilla.firefox'), 7);
 	assert.equal(tabsOpen(counter('Tabs Open: 3', 'com.android.chrome'), 'org.mozilla.firefox'), null);
 	assert.equal(tabsOpen(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox'), null);
 });
@@ -546,10 +581,18 @@ test('the system\'s "isn\'t responding" dialog: another app closed; the browser,
 	// In Italian, with API 28's framework and System UI words: System UI is "UI sistema".
 	const italian = (app: string) =>
 		ANR(app).replace(`${app} isn't responding`, `L'app ${app} non risponde`).replace('"Close app"', '"Chiudi app"').replace('"Wait"', '"Attendi"');
-	assert.equal(notResponding(parseHierarchy(italian('UI sistema')), ['firefox'])?.node.text, 'Attendi');
+	// As API 28 to 35 name System UI, and as 36 and 37 do.
+	for (const bars of ['UI sistema', 'UI di sistema']) assert.equal(notResponding(parseHierarchy(italian(bars)), ['firefox'])?.node.text, 'Attendi', bars);
 	// The Pixel Launcher's name on Android 15 (CI run 53030168855).
 	assert.equal(notResponding(parseHierarchy(italian('Avvio app Pixel')), ['firefox'])?.node.text, 'Attendi');
 	assert.equal(notResponding(parseHierarchy(italian('Gmail')), ['firefox'])?.node.text, 'Chiudi app');
+});
+
+test("the system's own dialogs in Italian, as dumped on API 34: its launcher waited on, a stopped app closed", () => {
+	const launcher = notResponding(parseHierarchy(captured('android-34-launcher-not-responding.xml')), ['firefox']);
+	assert.deepEqual([launcher?.title, launcher?.node.text, launcher?.crashed], ["L'app Avvio app Pixel non risponde", 'Attendi', false]);
+	const settings = notResponding(parseHierarchy(captured('android-34-settings-stopped.xml')), ['firefox']);
+	assert.deepEqual([settings?.title, settings?.node.text, settings?.crashed], ["L'app Impostazioni si è interrotta", 'Chiudi app', true]);
 });
 
 // Firefox 136's menu on a turned 1080×2340 phone, bar at the bottom, text 1.15 (android-34-phone-firefox-2),
@@ -722,14 +765,9 @@ test('a list is scrolled in its middle, away from the navigation bar at its bott
 	assert.deepEqual(swipeArea({ left: 0, top: 1000, right: 1080, bottom: 2000 }), { left: 0, top: 1200, width: 1080, height: 600 });
 });
 
-test("Chrome's address bar being edited, its suggestions over the page, and not while browsing", () => {
+test("Chrome's suggestions are listed over the page while its address bar is being edited, by their id", () => {
 	// Chrome 159 with its address bar in edit mode (CI, android-32-phone-chrome), as Appium dumps it.
-	const editing = parseHierarchy(captured('chrome-159-address-bar-editing.xml'));
-	assert.equal(addressBarEditing(editing, 'com.android.chrome'), true);
-	// Another browser's package, and Chrome showing its page (a WebView, or its content view), are not.
-	assert.equal(addressBarEditing(editing, 'com.microsoft.emmx'), false);
-	assert.equal(addressBarEditing(parseHierarchy(CHROME), 'com.android.chrome'), false);
-	assert.equal(addressBarEditing(parseHierarchy(contentView(control('[132,48][1184,162]'))), 'com.android.chrome'), false);
+	assert.ok(parseHierarchy(captured('chrome-159-address-bar-editing.xml')).some((n) => n.id === `com.android.chrome:id/${SUGGESTIONS_ID}`));
 });
 
 test("Opera 105's welcome is gone past declining what it offers, a step at a time", () => {
@@ -782,15 +820,16 @@ test('a browser behind another app is brought forward after two looks agree, at 
 });
 
 test('a system dialog that keeps coming back ends the start, named', () => {
-	const wait = 'android: "Wait" to "Pixel Launcher isn\'t responding"';
-	// Answered twice, as #answer writes it: still waited on.
-	assert.equal(repeatedDialog([wait, 'firefox\'s welcome: "Next"', wait]), null);
-	// The third time: the start's failure, with the dialog's words.
-	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
-	const attendi = 'android: "Attendi" to "L\'app Avvio app Pixel non risponde"';
-	assert.equal(repeatedDialog([attendi, attendi, attendi]), "L'app Avvio app Pixel non risponde");
-	// Different dialogs are counted apart.
-	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
+	const stuck = (title: string): Answer => ({ kind: 'not-responding', title, said: `android: "Attendi" to "${title}"` });
+	const [launcher, bars] = [stuck("L'app Avvio app Pixel non risponde"), stuck("L'app UI sistema non risponde")];
+	const next: Answer = { kind: 'question', said: 'firefox\'s welcome: "Avanti"' };
+	// Answered in two looks: still waited on, however often in each.
+	assert.equal(repeatedDialog([[launcher, launcher, launcher], [next], [launcher, launcher]]), null);
+	// In a third: the start's failure, with the dialog's words.
+	assert.equal(repeatedDialog([[launcher], [next, launcher], [], [launcher]]), "L'app Avvio app Pixel non risponde");
+	// Different dialogs are counted apart, and a question answered three times is no such dialog.
+	assert.equal(repeatedDialog([[launcher], [bars], [launcher]]), null);
+	assert.equal(repeatedDialog([[next], [next], [next]]), null);
 });
 
 test("a text's edges count only strictly inside the page's view, where a clipped box ends", () => {
@@ -865,8 +904,8 @@ test("UiAutomator's own search looks in the browser's windows alone", () => {
 });
 
 /** Chrome's own screens, one shown at a time: a tap on a name goes to the screen it leads to, Back up again. */
-function chromeScreens(screens: Record<string, Record<string, string>>) {
-	const at = ['page'];
+function chromeScreens(screens: Record<string, Record<string, string>>, first = 'page') {
+	const at = [first];
 	const taps: string[] = [];
 	const node = (text: string, i: number): UiNode => ({
 		cls: text === '(page)' ? 'android.webkit.WebView' : 'android.widget.TextView',
@@ -901,7 +940,7 @@ function chromeScreens(screens: Record<string, Record<string, string>>) {
 			keyevent: async () => void at.pop()
 		}
 	} as unknown as BrowserUi;
-	return { ui, taps, now: () => at.at(-1) };
+	return { ui, taps, now: () => at.at(-1), go: (to: string) => void at.push(to) };
 }
 
 test("Chrome's own theme is set in its settings, and the page is in front again", async () => {
@@ -922,6 +961,78 @@ test("Chrome's own theme is set in its settings, and the page is in front again"
 	await assert.rejects(chromeTheme(without.ui, true), /shows no .*theme.* in its settings/);
 });
 
+test('the menu of a bar that was folded away: a finger brings the bar back first', async () => {
+	const screens = { folded: { '(page)': '' }, page: { 'More options': 'menu', '(page)': '' }, menu: { Reload: 'page' } };
+	const scrolled = (after: number) => {
+		const on = chromeScreens(screens, 'folded');
+		let times = 0;
+		on.ui.barBack = async () => {
+			if (on.now() !== 'folded') return false;
+			if (++times === after) on.go('page');
+			return true;
+		};
+		return { ...on, times: () => times };
+	};
+	for (const after of [1, 2]) {
+		const on = scrolled(after);
+		await menu(on.ui, 'Reload');
+		assert.deepEqual([on.taps, on.times()], [['More options', 'Reload'], after]);
+	}
+	// The first tap opens its menu late, its popup over the button: no finger over it.
+	const late = chromeScreens({ page: { 'More options': '', '(page)': '' }, menu: { Reload: 'page' } });
+	const tree = late.ui.tree;
+	let looks = 0;
+	late.ui.tree = () => {
+		// After three looks for the menu and one before the second tap.
+		if (late.taps.length === 1 && late.now() === 'page' && ++looks === 5) late.go('menu');
+		return tree();
+	};
+	late.ui.barBack = async () => assert.fail('the menu is open');
+	await menu(late.ui, 'Reload');
+	assert.deepEqual(late.taps, ['More options', 'Reload']);
+	// Nothing to scroll: no finger, and the failure as it was.
+	const clock = mock.method(Date, 'now', () => 1_000_000 + 1000 * clock.mock.callCount());
+	const still = chromeScreens(screens, 'folded');
+	still.ui.barBack = async () => false;
+	await assert.rejects(menu(still.ui, 'Reload'), /shows no menu button/);
+	clock.mock.restore();
+	const shown = chromeScreens(screens);
+	shown.ui.barBack = async () => assert.fail('the bar is there');
+	await menu(shown.ui, 'Reload');
+	assert.deepEqual(shown.taps, ['More options', 'Reload']);
+});
+
+test('the settings are visited and left for the page', async () => {
+	const screens = { page: { 'More options': 'menu', '(page)': '' }, menu: { Settings: 'settings' }, settings: { Settings: '' } };
+	const on = chromeScreens(screens);
+	await throughSettings(on.ui);
+	assert.deepEqual([on.taps, on.now()], [['More options', 'Settings'], 'page']);
+	// The settings slide in late, the page still there after the tap: no Back before.
+	const late = chromeScreens({ ...screens, menu: { Settings: 'sliding' }, sliding: { '(page)': '' } });
+	let waits = 0;
+	late.ui.sleep = async () => {
+		if (late.now() === 'sliding' && ++waits === 5) late.go('settings');
+	};
+	const back = mock.method(late.ui.e, 'keyevent', async () => late.go('page'));
+	await throughSettings(late.ui);
+	assert.deepEqual([back.mock.callCount(), late.now()], [1, 'page']);
+	const never = chromeScreens({ ...screens, menu: { Settings: 'page' } });
+	never.ui.e.keyevent = async () => assert.fail('the page is still there');
+	await assert.rejects(throughSettings(never.ui), /settings do not open/);
+	const stuck = chromeScreens(screens);
+	stuck.ui.e.keyevent = async () => {};
+	await assert.rejects(throughSettings(stuck.ui), /settings do not close/);
+});
+
 test("Chrome's own zoom: the step nearest to the size asked", () => {
 	assert.deepEqual([0.77, 1, 1.15, 1.3, 1.5, 2, 4].map(chromeZoomFor), [75, 100, 110, 133, 150, 200, 300]);
+});
+
+test("the X of a free window's frame answers no question, one in the window is still answered", () => {
+	const button = (id: string, label: string, bounds: string) => `<node class="android.widget.Button" package="com.android.chrome" resource-id="${id}" content-desc="${label}" clickable="true" bounds="${bounds}"/>`;
+	// As Android 13 lists them (android-33-tablet-chrome-2, CI run 53129632384).
+	const frame = button('android:id/maximize_window', 'Ingrandisci', '[1054,522][1118,586]') + button('android:id/close_window', 'Chiudi', '[1138,522][1202,586]');
+	assert.equal(answerable(parseHierarchy(`<hierarchy>${frame}</hierarchy>`), ['com.android.chrome']), null);
+	const asked = button('com.android.chrome:id/negative_button', 'Chiudi', '[500,900][700,980]');
+	assert.equal(answerable(parseHierarchy(`<hierarchy>${frame}${asked}</hierarchy>`), ['com.android.chrome'])?.node.bounds.top, 900);
 });

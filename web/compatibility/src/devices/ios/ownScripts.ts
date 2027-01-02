@@ -6,7 +6,7 @@
 //   for 1.5 s; the page has no part in it.
 // - iOS 26.5: as the page is shared (Add to Home Screen), SharingLinkExtractor.js looks for a frame.
 // - iOS 15.5: that a ResizeObserver answers a frame late. Safari says so itself, as every browser, and the
-//   page lets it pass by its words (page/setup.ts), but there it hears "Script error." instead
+//   page lets it pass by its words (page/errorLog.ts), but there it hears "Script error." instead
 //   (/settings/security on an iPad with the text spaced out). This line counts only below iOS 17, where the
 //   page is given its words, and only for errors that are no loop (LOOP), however many lines Safari writes.
 // Firefox for iOS has one as well (162.1, iOS 26.5, another Mac, 29 December 2026): as a text field gets the
@@ -46,7 +46,7 @@ const same = (known: string | RegExp, said: unknown) => (typeof known === 'strin
 /** How far the console's line and the page's report of it may lie apart. */
 const APART = 1000;
 
-/** So many late answers within a second are a loop, and the page's own, as where it hears the words (page/setup.ts). */
+/** So many late answers within a second are a loop, and the page's own, as where it hears the words (page/errorLog.ts). */
 const LOOP = 20;
 
 /** A line of one of Safari's own scripts, and when it was written (`Date.now()`). */

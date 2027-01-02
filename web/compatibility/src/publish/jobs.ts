@@ -1,12 +1,11 @@
-// What a job is, for the comment and the HTML report: the platform it is listed under, its labels,
-// whether it holds the gate, and the problems its failures add up to.
+// What a job is, for the report page: the platform it is listed under, its labels, and the problems its
+// failures add up to.
 import { whole } from '../config/parts.ts';
 import { provider } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
-import type { DeviceExtra } from '../report/contract.ts';
+import type { DeviceExtra } from '../contracts/report.ts';
 import type { Kind } from '../report/kind.ts';
 import { browserLabel, readable, targetSystem } from '../report/names.ts';
-import { holds } from './gate.ts';
 import { type Configuration, type JobResult, type Scenario, isFailure } from './load.ts';
 
 const PLATFORMS: [string, (t: Target) => boolean][] = [
@@ -22,8 +21,6 @@ const PLATFORMS: [string, (t: Target) => boolean][] = [
 	['Android foldables', (t) => t.kind === 'android' && t.family === 'foldable'],
 	['Every width', (t) => t.kind === 'sweep']
 ];
-/** The platforms in the order they are listed. */
-export const ORDER = [...PLATFORMS.map(([name]) => name), 'Android', 'Other'];
 
 /** The platform a job's table is under; from its device when the matrix did not say. */
 export function platform(job: JobResult) {
@@ -34,29 +31,6 @@ export function platform(job: JobResult) {
 	if (d.platform === 'ios') return /ipad/i.test(d.device) ? 'iPad' : 'iPhone';
 	if (d.platform === 'android') return 'Android';
 	return /windows/i.test(d.system) ? 'Windows' : /mac/i.test(d.system) ? 'macOS' : 'Linux';
-}
-
-/** Whether a job that did not pass holds the gate: not report only, not quarantined. */
-export function blocks(job: JobResult, today: string) {
-	if (job.status === 'passed') return false;
-	if (!job.target) return true;
-	return !job.target.reportOnly && !holds(job.target, today);
-}
-
-export function tags(job: JobResult, today: string) {
-	const out: string[] = [];
-	if (job.target?.reportOnly) out.push('report only');
-	if (job.target && holds(job.target, today)) out.push(`quarantined until ${job.target.quarantine!.expires}`);
-	return out;
-}
-
-/** How many targets the jobs are of, by how they ended: one not finished in a part is not finished, one failed in a part failed. */
-export function tally(jobs: readonly JobResult[]) {
-	const byTarget = Map.groupBy(jobs, whole);
-	const some = (own: readonly JobResult[], ...statuses: JobResult['status'][]) => own.some((j) => statuses.includes(j.status));
-	const count = { all: byTarget.size, failed: 0, unfinished: 0, passed: 0 };
-	for (const own of byTarget.values()) count[some(own, 'failed', 'broken') ? 'failed' : some(own, 'cancelled', 'not run') ? 'unfinished' : 'passed']++;
-	return count;
 }
 
 /** Which of its target's parts a job is, to tell them apart. */

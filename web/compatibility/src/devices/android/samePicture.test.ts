@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import type { Markers } from '../native.ts';
 import { BEHIND_MS, marksOff, SAME_PICTURE_MS, SamePicture, seekMarkers, TRIES } from './samePicture.ts';
 
-const missing: Markers = { missing: true, screen: { width: 1080, height: 2340 } };
-const covered: Markers = { covered: true, seen: 2 };
-const found: Markers = { found: { x: 540, y: 2100 } };
+const missing: Markers = { kind: 'missing', screen: { width: 1080, height: 2340 } };
+const covered: Markers = { kind: 'covered', seen: 2 };
+const found: Markers = { kind: 'found', at: { x: 540, y: 2100 } };
 
 test('a screenshot that is the last one again is told apart, with how long the screen showed it', () => {
 	const watch = new SamePicture();

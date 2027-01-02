@@ -1,5 +1,6 @@
 // What depends only on the iOS version, the device and the screen configuration: no simulator here,
 // so all of it is unit-tested (versions.test.ts).
+import { contentSize } from '../../config/iosText.ts';
 import type { Screen, TargetOf } from '../../config/schema.ts';
 import { describeScreen as inWords } from '../../config/screenWords.ts';
 import type { WindowMode } from '../device.ts';
@@ -83,50 +84,14 @@ export function runtimeSource(version: string): RuntimeSource {
 	return { kind: 'xcodebuild', args: major >= 26 ? [...args, '-architectureVariant', 'arm64'] : args };
 }
 
-/** UIContentSizeCategory names as `simctl ui content_size` takes them, with their body text size. */
-const CONTENT_SIZES = [
-	['extra-small', 14],
-	['small', 15],
-	['medium', 16],
-	['large', 17],
-	['extra-large', 19],
-	['extra-extra-large', 21],
-	['extra-extra-extra-large', 23],
-	['accessibility-medium', 28],
-	['accessibility-large', 33],
-	['accessibility-extra-large', 40],
-	['accessibility-extra-extra-large', 47],
-	['accessibility-extra-extra-extra-large', 53]
-] as const;
-type ContentSize = (typeof CONTENT_SIZES)[number][0];
-
-/** How large the system's body text is at a text factor, in points. */
-export const bodySize = (factor: number) => new Map<string, number>(CONTENT_SIZES).get(contentSize(factor))!;
-
-/** The same, over its default (17 pt). */
-export const bodyFactor = (factor: number) => bodySize(factor) / 17;
-
-/** The content size whose body text is nearest the factor of the default (`large`, 17 pt). */
-export function contentSize(factor: number): ContentSize {
-	if (!(factor > 0)) throw Error(`Not a text factor: ${factor}`);
-	let best: ContentSize = 'large';
-	let distance = Infinity;
-	for (const [name, points] of CONTENT_SIZES) {
-		// Compared as ratios: 1.3 is as far from 1.2 as 1.2 from 1.1 is not.
-		const d = Math.abs(Math.log((points / 17) / factor));
-		if (d < distance - 1e-9) [best, distance] = [name, d];
-	}
-	return best;
-}
-
 /**
- * Whether a keyboard leaves its mark on the browser until it ends: an iPhone's Safari on 26.0. Once one was opened
- * and closed, Safari takes 24 px less of its window for visible, 68 with its bar at the top, and draws what is fixed
- * too high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779). On the iPad with 26.0, and on 26.5
- * and 27.2, it was never seen.
+ * From how many entries in its history on Safari is started afresh between two scenarios, where a long one slows it:
+ * 0.5 s an opening at first, 1 s after some hundred, 3 s after 300 and up to 13 s later in a job, on the iPhone with
+ * iOS 18.6 (lab run 53172875156). Empty pages without history, or the app's put in each other's place, stayed at 0.2
+ * to 0.4 s, and clearing the storage changed nothing. On 26.0 and 27.2 the same over a job; on 17.5 it was not seen.
  */
-export const keepsKeyboardMark = (target: Pick<IosTarget, 'browser' | 'family' | 'version'>) =>
-	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
+export const longHistory = (target: Pick<IosTarget, 'browser' | 'version'>) =>
+	target.browser === 'safari' && parseVersion(target.version).major >= 18 ? 60 : Infinity;
 
 export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
 	return target.family === 'tablet' || target.device.startsWith('iPad');
@@ -202,7 +167,8 @@ export function barsPlan(target: Pick<IosTarget, 'browser' | 'family' | 'device'
 			if (where === 'compact') return { unsupported: 'Firefox for iOS has no compact bar' };
 			if (tablet && where === 'bottom') return { unsupported: 'Firefox on iPad keeps its address bar at the top' };
 			return { plist: 'firefox', values: { [`${FIREFOX_PREFS}SearchBarPositionUsersPrefsKey`]: where } };
-		default:
+		case 'sfsafariviewcontroller':
+		case 'wkwebview':
 			return { unsupported: `${target.browser} has no bar of its own to move` };
 	}
 }
@@ -247,32 +213,6 @@ export const PREVENT: { domain: string; values: Record<string, boolean> }[] = [
 	// AutomaticMinimizationEnabled = 1 read back from this domain).
 	{ domain: 'com.apple.keyboard.preferences', values: { DidShowContinuousPathIntroduction: true, AutomaticMinimizationEnabled: false } }
 ];
-
-/**
- * Safari's camera answer for every site, in PerSitePreferences.db: 1 is Deny (Safari's
- * default_preferences, as administrators set it on macOS; not documented for iOS, so the table's
- * shape is checked first and the value read back). The simulator has no camera; the scanner's
- * answer to a refusal is what is checked.
- */
-export const CAMERA_SCHEMA_SQL = 'PRAGMA table_info(default_preferences);';
-export const CAMERA_DENIED_SQL = [
-	"DELETE FROM default_preferences WHERE preference = 'PerSitePreferencesCamera';",
-	"INSERT INTO default_preferences (preference, default_value) VALUES ('PerSitePreferencesCamera', 1);"
-].join(' ');
-export const CAMERA_READ_SQL = "SELECT default_value FROM default_preferences WHERE preference = 'PerSitePreferencesCamera';";
-
-/**
- * What Safari keeps for single sites (page zoom, desktop site) is in the same database, a row per site in a
- * table with a `domain`: the statement that lists those tables, and the ones that empty them.
- */
-export const SITE_TABLES_SQL = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c ON c.name = 'domain' WHERE m.type = 'table';";
-export const forgetSitesSql = (tables: string[]) => tables.map((table) => `DELETE FROM "${table.replaceAll('"', '""')}";`).join(' ');
-
-/** Whether `PRAGMA table_info(default_preferences)` (sqlite3's `cid|name|type|...` lines) has the columns written. */
-export function cameraSchemaOk(pragma: string) {
-	const columns = new Set(pragma.split('\n').map((line) => line.split('|')[1]?.trim()).filter(Boolean));
-	return columns.has('preference') && columns.has('default_value');
-}
 
 /** The `simctl` commands, after `xcrun`, that put a booted simulator in the screen configuration. */
 export function screenCommands(udid: string, screen: Screen): string[][] {
@@ -360,7 +300,10 @@ export function windowFits(
 			return sideBySide && share > 0.2 && share < 0.42;
 		case 'slide-over':
 			return !sideBySide && share > 0.15 && share < 0.5;
-		default:
+		case 'stage-manager':
+		case 'ipados-windows':
+		case 'freeform':
+		case 'desktop-windowing':
 			return !whole && window.width > 0 && window.height > 0;
 	}
 }

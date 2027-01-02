@@ -1,9 +1,10 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { shot } from './fixtures/shot.ts';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import { fingerLost, MOST_LOST } from './lostFinger.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -58,19 +59,18 @@ function pressed({ log, clicks, after = {}, mute = false }: { log: (now: string)
 			return log(tapped);
 		}
 	});
-	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari');
 	const seen = () => {
 		if (logged && mute) throw Error('no answer');
 		const click = taps === clicks;
 		return { doc: 'a', down: 'BUTTON "Attivo"', up: click ? 'BUTTON "Attivo"' : null, cancelled: !click, click: click ? 'BUTTON "Attivo"' : null, held: 0, ...(logged ? after : {}) };
 	};
-	const png = PNG.sync.write(new PNG({ width: 2, height: 2 }));
 	Object.assign(device, {
 		mark: async () => ({ at: { x: 10, y: 10 }, scale: 2 }),
 		snapshot: async () => {},
 		script: async () => ({}),
 		viewport: async () => ({ visual: { height: 600 } }),
-		frame: async () => ({ png }),
+		frame: async () => shot(new PNG({ width: 2, height: 2 })),
 		call: async (name: string) => (name === 'pressArm' ? ((logged = false), 'a') : seen())
 	});
 	return { core, device, press: () => device.press({ css: 'button', text: 'Attivo' }), taps: () => taps };
@@ -83,6 +83,7 @@ test('its press is made once more, and said; a second loss fails', async () => {
 	await one.press();
 	assert.equal(one.taps(), 2);
 	assert.match(one.device.actionNotes!().join('\n'), /the simulator lost the finger's lift by its own log, pressed once more \(1 of at most 3 in this job\)/);
+	assert.deepEqual([one.device.events!(), one.device.events!()], [[{ event: 'pressed-again', why: 'lost-finger' }], []], 'taken once');
 	const two = pressed({ log: both });
 	await assert.rejects(two.press(), CANCELLED);
 	assert.equal(two.taps(), 2);

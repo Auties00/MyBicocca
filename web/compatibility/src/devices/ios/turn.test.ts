@@ -1,11 +1,11 @@
 // An iPad's turn is over when the page has turned too, whatever covers the page: read from the page itself,
 // around a stand-in driver; no simulator.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import type { IosTarget } from './versions.ts';
 
 type Page = { innerWidth: number; innerHeight: number; layout: [width: number, height: number]; orientation?: number; screen?: { width: number; height: number }; visualViewport?: { scale: number } };
@@ -47,7 +47,7 @@ function ipad(pages: Page[]) {
 			return vm.runInContext(`(function () {${script}\n})()`, window) as unknown;
 		}
 	} as unknown as WebdriverIO.Browser;
-	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari');
 	(device as unknown as { toWeb: () => Promise<void> }).toWeb = async () => {};
 	return { device, asked: () => asked };
 }

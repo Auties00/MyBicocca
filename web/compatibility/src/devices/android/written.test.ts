@@ -19,7 +19,7 @@ test('a paste a busy page takes late is waited for, not made twice, and no longe
 });
 
 test('a value still growing is not judged before it stands', async () => {
-	const growing = [...'prova'].map((_, at): [number, string] => [at * 3000, 'prova'.slice(0, at + 1)]);
+	const growing = Array.from('prova', (_, at): [number, string] => [at * 3000, 'prova'.slice(0, at + 1)]);
 	assert.deepEqual(await reads('prova', ...growing), { value: 'prova', after: 12_000 });
 });
 

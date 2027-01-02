@@ -39,17 +39,68 @@ export interface IndexedNode {
 	anchor: number;
 }
 
-export interface IndexedCourse extends CatalogCourse {
-	parent: number;
-	foldedName: FoldedText;
-	foldedCode: FoldedText;
-	order: number;
+/**
+ * A course of the catalog. What only a search asks of it is worked out when one does: folded, the
+ * 22,000 courses take most of the index's memory and most of the time to build it, and the
+ * catalog's pages need none of it.
+ */
+export class IndexedCourse implements CatalogCourse {
+	readonly id: number;
+	readonly name: string;
+	readonly code: string;
+	readonly parent: number;
+	readonly order: number;
+	/** The academic year and the anchor of the category it lies in. */
+	readonly #year: number | null;
+	readonly #anchor: number;
+	#foldedName: FoldedText | undefined;
+	#foldedCode: FoldedText | undefined;
+	#keys: { year: number | null; codeKey: string | null; nameKey: string | null } | undefined;
+
+	constructor(
+		{ id, name, code }: CatalogCourse,
+		place: { parent: number; order: number; year: number | null; anchor: number }
+	) {
+		this.id = id;
+		this.name = name;
+		this.code = code;
+		this.parent = place.parent;
+		this.order = place.order;
+		this.#year = place.year;
+		this.#anchor = place.anchor;
+	}
+
+	get foldedName(): FoldedText {
+		return (this.#foldedName ??= foldText(this.name));
+	}
+
+	get foldedCode(): FoldedText {
+		return (this.#foldedCode ??= foldText(this.code));
+	}
+
 	/** The academic year of the edition, from its code or its category. */
-	year: number | null;
+	get year(): number | null {
+		return this.#edition.year;
+	}
+
 	/** What every edition of the teaching shares: its activity code and stream, when it has one. */
-	codeKey: string | null;
+	get codeKey(): string | null {
+		return this.#edition.codeKey;
+	}
+
 	/** Its name under its anchor, shared by its editions even across a change of code. */
-	nameKey: string | null;
+	get nameKey(): string | null {
+		return this.#edition.nameKey;
+	}
+
+	/** Kept once worked out: sorting the hits of a broad search reads it over and over. */
+	get #edition() {
+		return (this.#keys ??= {
+			year: parseCourseCode(this.code).academicYear ?? this.#year,
+			codeKey: codeKeyOf(this.code),
+			nameKey: this.#anchor < 0 ? null : `${this.#anchor}|${this.foldedName.folded}`
+		});
+	}
 }
 
 /** The catalog flattened into arrays that point at each other by index, for the worker. */
@@ -109,23 +160,15 @@ export function buildCatalogIndex(catalog: MoodleWebCatalog): CatalogIndex {
 			anchor: ownYear ? parent : (above?.anchor ?? -1)
 		};
 		nodes.push(node);
-		for (const course of category.courses) {
-			const courseName = course.name.trim();
-			const code = course.code.trim();
-			const foldedName = foldText(courseName);
+		const { year, anchor } = node;
+		for (const { id, name, code } of category.courses) {
 			node.courses.push(courses.length);
-			courses.push({
-				id: course.id,
-				name: courseName,
-				code,
-				parent: index,
-				foldedName,
-				foldedCode: foldText(code),
-				order: order++,
-				year: parseCourseCode(code).academicYear ?? node.year,
-				codeKey: codeKeyOf(code),
-				nameKey: node.anchor < 0 ? null : `${node.anchor}|${foldedName.folded}`
-			});
+			courses.push(
+				new IndexedCourse(
+					{ id, name: name.trim(), code: code.trim() },
+					{ parent: index, order: order++, year, anchor }
+				)
+			);
 		}
 		for (const child of category.categories) node.children.push(add(child, index, node.area));
 		node.total = node.courses.length + node.children.reduce((sum, i) => sum + nodes[i].total, 0);

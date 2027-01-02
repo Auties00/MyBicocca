@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { skip } from './context.ts';
-import { until } from './steps.ts';
+import { until } from './wait.ts';
 
 /** The most layout shift a page may have. */
 const MOST_SHIFT = 0.1;

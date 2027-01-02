@@ -1,57 +1,21 @@
 // Films of the simulator's screen: simctl records the raw screen, ffmpeg makes it small (8 frames a
 // second, at most 1280 pixels) and upright. simctl keeps the portrait sensor's
-// pixels when the simulator is turned to landscape, as its screenshots do (geometry.ts `orient`), so
+// pixels when the simulator is turned to landscape, as its screenshots do (frame.ts), so
 // such a film is turned a quarter counter-clockwise.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
+import { checkpoint } from '../../core/lease.ts';
+import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
-import { ffmpegPath, recordingStays, smallFilm } from '../../ffmpeg.ts';
+import { ffmpegPath, needsTurn, recordingStays, smallFilm, videoSize } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
-import type { IosDevice } from './device.ts';
-
-/** The video's size from what `ffmpeg -i` says about its first video stream. */
-export function videoSize(said: string): { width: number; height: number } | undefined {
-	const match = /Stream #\S+.*Video:.*?\b(\d{2,5})x(\d{2,5})\b/.exec(said);
-	return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
-}
-
-/** Whether a film recorded while turned to landscape still has the portrait sensor's shape. */
-export function needsTurn(size: { width: number; height: number } | undefined, landscape: boolean) {
-	return landscape && !!size && size.height > size.width;
-}
+import type { Core, Film } from './session.ts';
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
 	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
 }
 
-/** Runs ffmpeg; resolves with what it said on stderr, or rejects with it. */
-function runFfmpeg(args: string[], timeout = 15 * 60000, allowFailure = false): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
-		let said = '';
-		const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-		child.stderr.on('data', (chunk: Buffer) => (said = (said + chunk.toString()).slice(-20000)));
-		child.on('error', (error) => {
-			clearTimeout(timer);
-			reject(error);
-		});
-		child.on('close', (code) => {
-			clearTimeout(timer);
-			if (code === 0 || allowFailure) resolve(said);
-			else reject(Error(`ffmpeg ended with ${code}: ${said.slice(-1000)}`));
-		});
-	});
-}
-
-/** A film being recorded: simctl's raw file, and the film it becomes. */
-export interface Film {
-	child: ChildProcess;
-	raw: string;
-	out: string;
-	landscape: boolean;
-}
-
-type View = Pick<IosDevice, 'core' | 'token'>;
+type View = { readonly core: Core };
 
 /** Starts recording the screen, once simctl says it records. */
 export async function filmStart(d: View, file: string) {
@@ -60,7 +24,7 @@ export async function filmStart(d: View, file: string) {
 	const landscape = core.state.orientation === 'landscape';
 	// The name tells whoever makes it small later (report/trim.ts) that it may have to be turned.
 	const raw = `${file}${landscape ? '.landscape' : ''}.raw.mp4`;
-	d.token.check('film');
+	checkpoint();
 	const child = spawn('xcrun', ['simctl', 'io', core.sim.udid, 'recordVideo', '--codec=h264', '--force', raw], { stdio: ['ignore', 'pipe', 'pipe'] });
 	const film: Film = { child, raw, out: file, landscape };
 	core.film = film;
@@ -95,7 +59,7 @@ export async function filmStart(d: View, file: string) {
 
 /** Ends the recording and makes the film small and upright, unless the recording stays (`recordingStays`); a raw film is kept if that fails. */
 export async function filmStop(d: View) {
-	d.token.check('film');
+	checkpoint();
 	const film = d.core.film;
 	d.core.film = undefined;
 	if (!film) return;
@@ -110,8 +74,9 @@ export async function filmStop(d: View) {
 	// that will not play, and the raw recording takes its place.
 	const making = `${film.out}.making.mp4`;
 	try {
-		const size = videoSize(await runFfmpeg(['-hide_banner', '-i', film.raw], 60000, true));
-		await runFfmpeg(encodeArgs(film.raw, making, needsTurn(size, film.landscape)));
+		// Asked about a film and given none to make, ffmpeg says its size and ends with 1.
+		const size = videoSize((await run(ffmpegPath(), ['-hide_banner', '-i', film.raw], { limit: 60_000, accept: [1] })).stderr);
+		await run(ffmpegPath(), encodeArgs(film.raw, making, needsTurn(size, film.landscape)), { limit: 15 * 60_000 });
 		await rename(making, film.out);
 		await rm(film.raw, { force: true });
 	} catch (error) {

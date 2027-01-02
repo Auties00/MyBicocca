@@ -8,7 +8,7 @@ import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, LANDSCAPE, named, PHONE, resize, SHORT_TABLET, type Box } from '../boxes.ts';
 import { besideItsAnchor, closeLayer, layerFits, leftOut, openLayer } from '../layers.ts';
 import { lowestDrawn } from '../lowest.ts';
-import { audit } from '../steps.ts';
+import { audit } from '../check.ts';
 
 area((c) => {
 	// Decided before the device starts: the kind of target says which sizes exist.

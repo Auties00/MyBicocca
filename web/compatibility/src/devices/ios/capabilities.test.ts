@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FIREFOX_ARGUMENTS, IDLE_WAIT, WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, slotPorts } from './capabilities.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import { encodeArgs, needsTurn, videoSize } from './film.ts';
+import { needsTurn, videoSize } from '../../ffmpeg.ts';
+import { encodeArgs } from './film.ts';
 import { Abandoned } from '../device.ts';
-import { Token, guarded } from './lease.ts';
-import { underKeyboard } from './device.ts';
+import { checkpoint, lease } from '../../core/lease.ts';
+import { checked } from './lease.ts';
+import { underKeyboard } from './marks.ts';
 import { crashSummary, siteOptions, tempFolder } from './provision.ts';
 import { targets } from '../../config/matrix.ts';
 import { CAMERA_REFUSED, POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
@@ -267,43 +269,49 @@ function fakeDriver() {
 
 test('an abandoned lease sends no further command, wherever its code is', async () => {
 	const { driver, sent } = fakeDriver();
-	const token = new Token('lease');
-	const leased = guarded(() => driver, token);
-	assert.equal(await leased.getUrl(), 'http://x/');
-	assert.equal(leased.sessionId, 'S');
+	const { within, abandon } = lease({});
+	const leased = checked(() => driver);
+	assert.equal(await within(() => leased.getUrl()), 'http://x/');
+	assert.equal(within(() => leased.sessionId), 'S');
 	// Code still running from the abandoned scenario: a loop that would go on to the next page.
-	const running = (async () => {
+	const running = within(async () => {
 		for (;;) {
 			await leased.execute('poll');
 			await delay(5);
 		}
-	})();
+	});
+	// Nor does any other command of its, or a question about the session.
+	const later = within(async () => {
+		await delay(30);
+		assert.throws(() => leased.getUrl(), Abandoned);
+		assert.throws(() => leased.sessionId, Abandoned);
+	});
 	await delay(20);
-	token.abandon();
+	abandon('given up');
 	await assert.rejects(running, Abandoned);
 	const count = sent.length;
-	assert.throws(() => leased.getUrl(), Abandoned);
-	assert.throws(() => leased.sessionId, Abandoned);
+	await later;
 	await delay(20);
 	assert.equal(sent.length, count);
 	// Another lease of the same driver goes on.
-	const next = guarded(() => driver, new Token('lease'));
-	assert.equal(await next.execute('next'), 1);
+	assert.equal(await lease({}).within(() => leased.execute('next')), 1);
 	assert.equal(sent.at(-1), 'next');
 });
 
 test('a method taken before abandonment still checks when it is called', async () => {
 	const { driver, sent } = fakeDriver();
-	const token = new Token();
-	const execute = guarded(() => driver, token).execute;
-	token.abandon();
-	assert.throws(() => execute('late'), Abandoned);
+	const { within, abandon } = lease({});
+	within(() => {
+		const execute = checked(() => driver).execute;
+		abandon('given up');
+		assert.throws(() => execute('late'), Abandoned);
+	});
 	assert.equal(sent.length, 0);
 });
 
 test('the driver is looked up on every use, so a restart’s new session is the one used', async () => {
 	let current = fakeDriver();
-	const leased = guarded(() => current.driver, new Token());
+	const leased = checked(() => current.driver);
 	await leased.execute('one');
 	const old = current;
 	current = fakeDriver();
@@ -313,14 +321,16 @@ test('the driver is looked up on every use, so a restart’s new session is the 
 });
 
 test('waits stop at once when the lease is abandoned or the browser died', async () => {
-	const token = new Token();
-	token.abandon();
+	const { within, abandon } = lease({});
 	const started = Date.now();
 	await assert.rejects(
-		until('never', 10000, async () => {
-			token.check();
-			return false;
-		}),
+		within(() =>
+			until('never', 10000, async () => {
+				abandon('given up');
+				checkpoint();
+				return false;
+			})
+		),
 		Abandoned
 	);
 	assert.ok(Date.now() - started < 1000);

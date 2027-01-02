@@ -1,7 +1,9 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
+import { NotPressable } from '../device.ts';
 import { locate, press, swipe } from './input.ts';
 import { BrowserSettings } from './settings.ts';
 
@@ -37,7 +39,9 @@ function window(bars = { left: 31, top: 88 }) {
 				? 'found'
 				: name === 'target'
 					? { rect: { x: 100, y: 300, width: 40, height: 40 }, viewport: { devicePixelRatio: 1 } }
-					: undefined,
+					: name === 'sinceScroll'
+						? null
+						: undefined,
 		snapshotWindows: async () => {},
 		screenshot: async () => still(57 + 120, 119 + 320)
 	};
@@ -200,12 +204,12 @@ describe('a control that the screen does not show', () => {
 		w.screenshot = async () => (actions.length ? screenshot() : part);
 		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
 		assert.deepEqual(moves(actions), [[1, 1]]);
-		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Mouse moved away::button was covered \(\{"covered":true,"seen":2\}\), and drawn whole \d+ ms after/);
+		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Mouse moved away::button was covered \(\{"kind":"covered","seen":2\}\), and drawn whole \d+ ms after/);
 		w.screenshot = async () => part;
 		w.overIt = async () => ['a window'];
-		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"kind":"covered","seen":2\}/);
 		w.on = async () => ({ performActions: () => Promise.reject(Error('unknown error')) }) as never;
-		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"kind":"covered","seen":2\}/);
 		assert.equal(said.mock.callCount(), 1);
 	});
 
@@ -220,17 +224,40 @@ describe('a control that the screen does not show', () => {
 		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Drawn late::button was not on the screen at the first look, and was \d+ ms later/);
 	});
 
+	it('says as a class why no press can be made, in the words the reports know', async () => {
+		const answers = (by: Record<string, unknown>) => {
+			const { w, actions } = window();
+			const call = w.callPage;
+			w.callPage = async (name: string) => (name in by ? by[name] : call(name)) as never;
+			return { w, actions };
+		};
+		for (const [by, message, why, unseen] of [
+			[{ seek: 'missing', unseen: 'opacity 0 on dialog' }, 'button "OK" (opacity 0 on dialog): missing', 'missing', 'opacity 0 on dialog'],
+			[{ seek: 'missing', unseen: '' }, 'button "OK": missing', 'missing', ''],
+			[{ seek: 'busy' }, 'button "OK": busy', 'busy', ''],
+			[{ target: null }, 'button "OK": found, then no longer marked', 'gone', '']
+		] as const) {
+			const { w, actions } = answers(by);
+			await assert.rejects(press(w as never, { css: 'button', text: 'OK' }), (error: unknown) => {
+				assert.ok(error instanceof NotPressable, String(error));
+				assert.deepEqual([error.message, error.why, error.unseen], [message, why, unseen]);
+				return true;
+			});
+			assert.deepEqual(actions, [], 'no finger was down');
+		}
+	});
+
 	it('is refused, with the window of another program that lies over the browser', async () => {
 		const w = covered();
 		w.overIt = async () => ['Setup "Choose privacy settings" (B, 2560×1600 at 0,0)'];
-		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: over the browser lies Setup "Choose privacy settings".*"missing":true/);
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: over the browser lies Setup "Choose privacy settings".*"kind":"missing"/);
 	});
 
 	it('is refused as well when no window lies over it, or none can be listed', async () => {
 		const w = covered();
 		w.on = async () => ({ getWindowRect: async () => ({ x: 0, y: 0, width: 1280, height: 1000 }) }) as never;
-		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"missing":true/);
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"kind":"missing"/);
 		w.overIt = async () => Promise.reject(Error('no list'));
-		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"missing":true/);
+		await assert.rejects(locate(w as never, { css: 'button' }), /not drawn where it can be pressed: \{"kind":"missing"/);
 	});
 });

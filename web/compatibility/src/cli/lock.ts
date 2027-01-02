@@ -5,7 +5,7 @@
 //   node src/cli/lock.ts chrome:91 firefox:115 msedge:109 chromedriver:138 ... [--matrix]
 import { parseArgs } from 'node:util';
 import type { OldBrowser } from '../config/support.ts';
-import { readLock, type Lock } from '../devices/desktop/releases.ts';
+import { readLock, type Lock } from '../config/releases.ts';
 import { chromedriver, pin, write } from '../pins/lock.ts';
 
 const { positionals, values } = parseArgs({

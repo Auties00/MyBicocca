@@ -9,7 +9,7 @@
 // own activity). Firefox, once proven, gets a geckodriver session of its own, and so does a Chromium
 // browser whose DevTools socket Appium does not list (Opera's `com.opera.browser.devtools`): a
 // chromedriver session of its own, attached to that socket by name.
-import { usesBidi } from '../desktop/capabilities.ts';
+import { usesBidi } from '../bidi.ts';
 import { FIREFOX_EXTRAS, firefoxPrefs, TEST_APP, type BrowserApp, type Driving } from './browsers.ts';
 
 /** Appium closes a session after this long without a command; longer than any job. */

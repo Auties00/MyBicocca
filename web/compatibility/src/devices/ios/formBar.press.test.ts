@@ -1,13 +1,14 @@
 // Safari 27's form bar left in the page's visible part (iPhone 17, iOS 27.2, CI run 52694629231): the control is
 // marked above the bar and pressed there, and the report says so. Anything else over it, or too little of it free,
 // is covered as before. The screen is drawn here from the page's marks and what lies over them.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { shot } from './fixtures/shot.ts';
 import { MARKERS, type Band } from '../../page/contract.ts';
 import { targets } from '../../config/matrix.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import type { IosTarget } from './versions.ts';
 
 const found = targets.find((t) => t.id.startsWith('ios-27.2-phone-2'));
@@ -27,12 +28,12 @@ const tree = (bar: boolean) =>
 function screen({ top = 420, visible = 511, bar = true, over = [] as [number, number][], learned = undefined as object[] | undefined }) {
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '27.2', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
 	core.browser = { sessionId: 'S', getPageSource: async () => tree(bar) } as unknown as WebdriverIO.Browser;
-	const device = new internals.IosDevice(core, { system: 'iOS 27.2', browser: 'Safari' } as never, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, { system: 'iOS 27.2', browser: 'Safari' } as never, () => true, 'com.apple.mobilesafari');
 	const viewport = { innerWidth: WIDTH, innerHeight: 649, devicePixelRatio: SCALE, visual: { offsetLeft: 0, offsetTop: 0, width: WIDTH, height: visible, scale: 1 }, scrollX: 0, scrollY: 28 };
 	const rect = { x: 26, y: top, width: 350, height: 44 };
 	const covers = [...over, ...(bar ? [[BAR.y, BAR.y + BAR.height] as [number, number]] : [])];
 	let marks: number[] = [];
-	// As the page's paint has it (page/seek.ts markPoints): whole, or around the middle of what shows of it.
+	// As the page's paint has it (page/place.ts markPoints): whole, or around the middle of what shows of it.
 	const paint = (how?: boolean | Band) => {
 		const seen = how === true ? undefined : [Math.max(top, Array.isArray(how) ? how[0] : 0), Math.min(top + 44, Array.isArray(how) ? how[1] : visible)];
 		const partly = !!seen && (seen[0] > top + 0.5 || seen[1] < top + 43.5);
@@ -50,7 +51,7 @@ function screen({ top = 420, visible = 511, bar = true, over = [] as [number, nu
 				for (let x = 195 * SCALE; x < 207 * SCALE; x++) png.data.set([r, g, b, 255], (y * png.width + x) * 4);
 			}
 		});
-		return { png: PNG.sync.write(png), scale: SCALE, size: { width: png.width, height: png.height } };
+		return shot(png, SCALE);
 	};
 	core.mappings.set = (_, mapping) => {
 		learned?.push(mapping);

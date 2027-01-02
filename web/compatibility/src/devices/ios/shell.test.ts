@@ -33,8 +33,8 @@ test("Safari's first start: a refusal is asked again, no answer only as often as
 });
 
 test('a command that gave no answer in its time is the Mac’s standing still; an app that did not start, or an error it told, is not', async () => {
-	for (const stream of [false, true]) {
-		const command = (script: string, timeout?: number) => beforeBrowser(() => run(process.execPath, ['-e', script, 'xcodebuild'], { timeout, stream }));
+	for (const shown of [false, true]) {
+		const command = (script: string, timeout?: number) => beforeBrowser(() => run(process.execPath, ['-e', script, 'xcodebuild'], { timeout, shown }));
 		await assert.rejects(command('setTimeout(() => {}, 20_000)', 500), (e) => e instanceof SimulatorStill && e.stillFor === 0.5 && e.message.includes('xcodebuild: timed out after 500ms'));
 		await assert.rejects(command('console.error("timed out after 500ms"); process.exitCode = 3'), (e) => !(e instanceof SimulatorStill) && /ended with 3|xcodebuild: timed out after 500ms/.test((e as Error).message));
 	}

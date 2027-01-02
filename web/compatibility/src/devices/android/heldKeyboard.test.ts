@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HELD_MS, holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
+import { HELD_MS, holdsKeyboard, keyboardComes, losesKeyboard } from './heldKeyboard.ts';
 
 /** A field whose keyboard comes `after` ms from the tap numbered `tap` (1 the first), on a clock of its own. */
 function field(tap: number, after: number, held = true) {
@@ -53,4 +53,10 @@ test('a second tap that brings no keyboard either fails, and there is no third',
 
 test('only the WebView of Android 14 and later holds it back', () => {
 	assert.deepEqual([holdsKeyboard('webview', 37), holdsKeyboard('webview', 34), holdsKeyboard('webview', 32), holdsKeyboard('customtabs', 37), holdsKeyboard('chrome', 37)], [true, true, false, false, false]);
+});
+
+test('a second tap for a keyboard lost between two fields: only Firefox on the Androids where that was counted', () => {
+	const levels = [28, 29, 30, 31, 32, 33, 34, 35, 36, 37];
+	assert.deepEqual(levels.filter((api) => losesKeyboard('firefox', api)), [29, 31, 32, 33]);
+	for (const browser of ['chrome', 'webview', 'customtabs']) assert.deepEqual(levels.filter((api) => losesKeyboard(browser, api)), [], browser);
 });

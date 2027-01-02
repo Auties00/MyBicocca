@@ -1,9 +1,6 @@
 // Pinned files for the Android jobs, downloaded once into the cache by hash (src/download.ts), and
 // APKMirror's signed links followed to the file.
-//
-// A Google Play pin's files (its base APK and splits) are kept together, in one folder.
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,33 +10,11 @@ import { promisify } from 'node:util';
 import { Env } from '../../config/env.ts';
 import { AGENT, HttpError, backoffMs, downloadPinned, fetchTo, isBusy, retryAfterMs } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
-import { downloadToFile } from '../../pins/play/http.ts';
-import { Play } from '../../pins/play/release.ts';
-import type { Pin, Source } from './pins.ts';
+import { mirrorUrl, type AndroidPin } from '../../config/pins.ts';
 
 /** Where a pin is kept in the cache: the name carries the hash, so a pin that changes never meets an old file. */
 export function pinPath(pin: { sha256: string; file: string }, cache: string): string {
 	return join(cache, 'pins', `${pin.sha256.slice(0, 16)}-${pin.file}`);
-}
-
-/** Where the mirror keeps a pinned APK: by its hash, so a file there is the pin or nothing. */
-export const mirrorKey = (sha256: string) => `android-apks/${sha256.toLowerCase()}.apk`;
-
-/** The mirror's public address of a pinned APK. */
-export const mirrorUrl = (mirror: string, sha256: string) => `${mirror.replace(/\/+$/, '')}/${mirrorKey(sha256)}`;
-
-/** What a pin is kept under: its SHA-256, or for a Play pin one over its files' in order. */
-export function pinKey(pin: Pick<Pin, 'sha256' | 'files'>): string {
-	if (!pin.files) return pin.sha256;
-	return createHash('sha256')
-		.update(pin.files.map((f) => `${f.name} ${f.sha256}`).join('\n'))
-		.digest('hex');
-}
-
-/** Where a pin is kept: its file, or the folder of a Play pin's files (named after its base APK). */
-export function cachePath(pin: Pick<Pin, 'sha256' | 'file' | 'files'>, cache: string): string {
-	if (!pin.files) return pinPath(pin, cache);
-	return join(cache, 'pins', `${pinKey(pin).slice(0, 16)}-${pin.file.replace(/-base\.apk$|\.apk$/, '')}`);
 }
 
 /** The mirror's address (MYBICOCCA_APK_MIRROR), when the environment names one. */
@@ -52,13 +27,12 @@ const MIRROR = () => Env.pick({ MYBICOCCA_APK_MIRROR: true }).parse(process.env)
  * hash decides.
  */
 export function fetchPinned(
-	pin: { sha256: string; source: Source; file: string },
+	pin: Pick<AndroidPin, 'sha256' | 'source' | 'file'>,
 	cache: string,
 	log: (line: string) => void = console.log,
 	mirror: string | undefined = MIRROR()
 ): Promise<string> {
 	const { source } = pin;
-	if (source.kind === 'play') throw Error(`${pin.file} is a Google Play pin: fetchPin downloads its files`);
 	const fromApkMirror = async (to: string) => {
 		if (source.kind !== 'apkmirror') throw Error('not an APKMirror pin');
 		if (mirror) {
@@ -73,60 +47,6 @@ export function fetchPinned(
 		await apkMirror(source.page, to, log);
 	};
 	return downloadPinned(source.kind === 'direct' ? source.url : fromApkMirror, pin.sha256, pinPath(pin, cache), { log });
-}
-
-/**
- * Every file of a pin on disk, in install order (a Play pin's base APK, then its splits), each
- * downloaded into `cache` unless it is there. A Play pin's files are asked of the mirror (`mirror`,
- * MYBICOCCA_APK_MIRROR), where `node src/cli/mirror.ts update` stored them: Google Play's token
- * dispenser refuses GitHub's runners. A file the mirror lacks (404), or every file when there is no
- * mirror (a run on a person's machine), is asked of Google Play by the pinned versionCode; either
- * way each file's pinned hash decides.
- */
-export async function fetchPin(
-	pin: Pin,
-	cache: string,
-	log: (line: string) => void = console.log,
-	mirror: string | undefined = MIRROR(),
-	play: () => Play = () => new Play(log)
-): Promise<string[]> {
-	const { source, files } = pin;
-	if (source.kind !== 'play' || !files) return [await fetchPinned(pin, cache, log, mirror)];
-	let delivery: ReturnType<Play['delivery']> | undefined;
-	const fromPlay = async (name: string, to: string) => {
-		delivery ??= play().delivery(source.package, source.profile, source.versionCode);
-		try {
-			const { delivery: found, headers } = await delivery;
-			const url = name === 'base' ? found.base.url : found.splits.find((s) => s.name === name)?.url;
-			if (!url) throw Error(`Google Play's delivery of ${pin.what} has no ${name}`);
-			await downloadToFile(url, to, headers);
-		} catch (error) {
-			// A signed address may have expired, or the answer may have been refused: asked again on the next try.
-			delivery = undefined;
-			throw Error(
-				`${pin.what}: ${name} from Google Play: ${messageOf(error)} (GitHub's runners are refused; \`node src/cli/mirror.ts update\` stores a pin on the mirror)`,
-				{ cause: error }
-			);
-		}
-	};
-	const dir = cachePath(pin, cache);
-	const paths: string[] = [];
-	for (const file of files) {
-		const get = async (to: string) => {
-			if (mirror) {
-				const url = mirrorUrl(mirror, file.sha256);
-				try {
-					return await fetchTo(url, to);
-				} catch (error) {
-					if (!(error instanceof HttpError && error.status === 404)) throw error;
-					log(`${file.file} is not on the mirror (${url}): asking Google Play`);
-				}
-			}
-			await fromPlay(file.name, to);
-		};
-		paths.push(await downloadPinned(get, file.sha256, join(dir, file.file), { log }));
-	}
-	return paths;
 }
 
 /** Attempts of one APKMirror request while it answers "not now" (403, 429, 503…), before the download's own retries. */

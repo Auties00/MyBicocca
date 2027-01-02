@@ -24,6 +24,7 @@ import { countsKnown, hasKnown } from '../config/known.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
 import { wholes } from '../config/parts.ts';
 import type { Target } from '../config/schema.ts';
+import type { GateVerdict } from '../contracts/gate.ts';
 import { reported, reportArtifacts } from './artifacts.ts';
 import { earlierOf, untested, withEarlier } from './earlier.ts';
 import { type Job, gitHub, runJobs } from './github.ts';
@@ -56,7 +57,7 @@ export interface GateOptions {
 	env?: NodeJS.ProcessEnv;
 	fetcher?: typeof fetch;
 	today?: string;
-	/** Where the verdict is written (`Verdict` of src/publish/released.ts), for a release with failures named. */
+	/** Where the verdict is written (`GateVerdict`, src/contracts/gate.ts), for a release with failures named. */
 	verdict?: string;
 }
 
@@ -86,7 +87,8 @@ export async function gate(options: GateOptions = {}) {
 	const others = problems.filter((p) => p !== targetsFailed);
 	const named = targetsFailed && !others.length ? wholes(failing) : [];
 	const known = countsKnown(env) ? wholes(targets.filter((t) => hasKnown(t))) : [];
-	if (options.verdict) writeFileSync(options.verdict, JSON.stringify({ ok, failing: named, known, problems }, null, '\t') + '\n');
+	const judged: GateVerdict = { ok, failing: named, known, problems };
+	if (options.verdict) writeFileSync(options.verdict, JSON.stringify(judged, null, '\t') + '\n');
 	/** The targets of which a job ended so. */
 	const some = (...outcomes: Outcome[]) => wholes(verdicts.filter((v) => outcomes.includes(v.outcome))).length;
 	const all = wholes(verdicts).length;
@@ -105,5 +107,5 @@ export async function gate(options: GateOptions = {}) {
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
 	else core.info('Every target passed (or is quarantined or report only).');
-	return { ok, problems, failing: named, known };
+	return judged;
 }

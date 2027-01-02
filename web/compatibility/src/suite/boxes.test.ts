@@ -2,11 +2,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Device } from '../devices/device.ts';
-import { isWide, notGiven, SizesGot, type Box } from './boxes.ts';
+import { atDesktop, DESKTOP, isWide, notGiven, SizesGot, type Box } from './boxes.ts';
 
 /** A window no lower than `lowest`, as iPadOS makes them, whose size may be a pixel off. */
 const windowed = (lowest: number, off = 0) =>
 	({ window: { resize: async (width: number, height: number) => ({ width: width + off, height: Math.max(lowest, height) }), min: { width: 320, height: 320 }, emulated: false } }) as unknown as Device;
+
+test("a desktop's size is asked of a window that can have it, and of no other", async () => {
+	const asked = async (min?: number) => {
+		const sizes: number[][] = [];
+		const resize = async (width: number, height: number) => (sizes.push([width, height]), { width, height });
+		await atDesktop((min === undefined ? {} : { window: { resize, min: { width: min, height: min }, emulated: false } }) as unknown as Device);
+		return sizes;
+	};
+	assert.deepEqual(await asked(320), [[...DESKTOP]]);
+	assert.deepEqual(await asked(2000), []);
+	assert.deepEqual(await asked(), [], 'a phone has no window');
+});
 
 async function judged(d: Device, asked: Box[]) {
 	const sizes = new SizesGot();

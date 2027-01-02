@@ -62,7 +62,8 @@ const Annotations = z.array(z.object({ message: z.string().nullable().optional()
 
 /**
  * The jobs, each failed target's job with a runner marked `lost` where GitHub's annotations on it say
- * the runner was lost. Only those are asked about: one question each.
+ * the runner was lost. Only those are asked about: one question each. One cancelled on its runner
+ * before the suite had ended told nothing either, and is `lost` too.
  */
 export async function withLost(gh: Pick<GitHub, 'get' | 'repository'>, jobs: readonly Job[]): Promise<(Job & { lost?: boolean })[]> {
 	return Promise.all(
@@ -71,6 +72,8 @@ export async function withLost(gh: Pick<GitHub, 'get' | 'repository'>, jobs: rea
 			// Its suite ended before the runner was lost: that verdict stands. The other kind of target's step is
 			// "skipped" in every job, which is no verdict.
 			if (job.steps?.some((s) => s.name.startsWith(SUITE_STEP) && (s.conclusion === 'success' || s.conclusion === 'failure'))) return job;
+			// GitHub ends a job by itself where its machine stands still. A run someone cancels plans no next wave.
+			if (job.conclusion === 'cancelled' && job.runner_name && targetOfJob(job.name)) return { ...job, lost: true };
 			if (job.conclusion !== 'failure' || !job.runner_name || job.id === undefined || !targetOfJob(job.name)) return job;
 			const notes = await gh.get(`/repos/${gh.repository}/check-runs/${job.id}/annotations`, Annotations);
 			return { ...job, lost: notes.some((n) => provider.lostMachine(n.message ?? '')) };

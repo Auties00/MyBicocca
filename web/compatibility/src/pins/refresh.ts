@@ -5,22 +5,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { DURATIONS_FILE, STATCOUNTER_FILE } from '../config/files.ts';
-import { FIREFOX_CURRENT } from '../config/pins.ts';
+import { ANDROID_LOCK, FIREFOX_CURRENT } from '../config/pins.ts';
 import { Durations } from '../config/schema.ts';
 import { Snapshot } from '../config/support.ts';
-import {
-	CHROME_STABLE,
-	FIREFOX,
-	GECKODRIVER,
-	OPERA,
-	TESTDPC,
-	WEBVIEW
-} from '../devices/android/pins.ts';
-import { readLock, type Lock, type Release } from '../devices/desktop/releases.ts';
-import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
+import { readLock, type Lock, type Release } from '../config/releases.ts';
 import { messageOf } from '../errors.ts';
 import { appiumPin, driverPin } from '../setup/appium.ts';
-import { ANDROID_SOURCE, GRADLE_SOURCE, GRADLE_WRAPPER, IOS_SOURCE, parseProperties } from './collect.ts';
+import { ANDROID_SOURCE, GRADLE_SOURCE, IOS_SOURCE, parseProperties } from './collect.ts';
 import { byVersion } from './lock.ts';
 import { json, realNet, text, type Net } from './net.ts';
 import { chromeChannels, newerSnapshot } from './statcounter.ts';
@@ -118,8 +109,8 @@ const githubLatest = (net: Net, repository: string) =>
 		headers: githubHeaders()
 	}).then((r) => r.tag_name);
 
-/** How Google Play's pins are updated: from a person's machine, since the dispenser refuses runners. */
-const PLAY_UPDATE = '`node src/cli/mirror.ts update` from your PC';
+/** How APKMirror's pins are raised: from a person's machine, since it refuses GitHub's runners (README.md). */
+const BY_HAND = 'then `node src/cli/mirror.ts` from your PC';
 
 /** Opera's build folder (`10500`) in an APK address. */
 const operaFolder = (url: string) => url.match(/\/android\/(\d+)\//)?.[1] ?? '';
@@ -131,8 +122,17 @@ interface Watched {
 	latest: (net: Net) => Promise<string>;
 }
 
+/** What a person pins outside config/, as the command gives it (cli/pins.ts). */
+export interface ByHand {
+	/** Firefox for iOS, by its tag. */
+	firefoxIos: string;
+	/** The Gradle wrapper's properties. */
+	gradle: string;
+}
+
 /** The pins a person updates, and where each one's newest release is read. */
-function watched(): Watched[] {
+function watched(byHand: ByHand): Watched[] {
+	const { chrome, opera, testdpc } = ANDROID_LOCK;
 	const chromeAndroid = (net: Net) =>
 		json(net, 'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Android&num=1', z.array(Versioned)).then(
 			([release]) => {
@@ -140,17 +140,17 @@ function watched(): Watched[] {
 				return release.version;
 			}
 		);
-	const webview = Object.values(WEBVIEW)
+	const webview = Object.values(ANDROID_LOCK.webview)
 		.map((p) => p.version)
 		.sort(byVersion)
 		.at(-1)!;
-	const firefoxAndroid = FIREFOX[FIREFOX_CURRENT];
-	const gradle = parseProperties(readFileSync(GRADLE_WRAPPER, 'utf8')).distributionUrl ?? '';
+	const firefoxAndroid = ANDROID_LOCK.firefox[FIREFOX_CURRENT];
+	const gradle = parseProperties(byHand.gradle).distributionUrl ?? '';
 	const npmLatest = (name: string) => (net: Net) =>
 		json(net, `https://registry.npmjs.org/${name}/latest`, Versioned).then((r) => r.version);
 	return [
-		{ what: 'Chrome for Android', pinned: CHROME_STABLE.version, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
-		{ what: 'Android System WebView', pinned: webview, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
+		{ what: 'Chrome for Android', pinned: chrome.version, where: `${ANDROID_SOURCE}, ${BY_HAND}`, latest: chromeAndroid },
+		{ what: 'Android System WebView', pinned: webview, where: `${ANDROID_SOURCE}, ${BY_HAND}`, latest: chromeAndroid },
 		{
 			what: 'Firefox for Android',
 			pinned: firefoxAndroid.version,
@@ -160,7 +160,7 @@ function watched(): Watched[] {
 		},
 		{
 			what: "Opera for Android (build folder on Opera's server)",
-			pinned: operaFolder(OPERA.source.kind === 'direct' ? OPERA.source.url : ''),
+			pinned: operaFolder(opera.source.kind === 'direct' ? opera.source.url : ''),
 			where: ANDROID_SOURCE,
 			latest: async (net) => {
 				const listing = await text(net, 'https://get.geo.opera.com/pub/opera/android/');
@@ -169,15 +169,15 @@ function watched(): Watched[] {
 				return folders.at(-1)!;
 			}
 		},
-		{ what: 'TestDPC', pinned: TESTDPC.version, where: ANDROID_SOURCE, latest: (net) => githubLatest(net, 'googlesamples/android-testdpc') },
+		{ what: 'TestDPC', pinned: testdpc.version, where: ANDROID_SOURCE, latest: (net) => githubLatest(net, 'googlesamples/android-testdpc') },
 		{
 			what: 'geckodriver',
-			pinned: Object.keys(GECKODRIVER).sort(byVersion).at(-1)!,
-			where: `${ANDROID_SOURCE}, devices/desktop/releases.ts`,
+			pinned: Object.keys(ANDROID_LOCK.geckodriver).sort(byVersion).at(-1)!,
+			where: `${ANDROID_SOURCE}, config/geckodriver.ts`,
 			latest: (net) => githubLatest(net, 'mozilla/geckodriver')
 		},
 		{ what: 'Appium UiAutomator2 driver', pinned: driverPin('android'), where: APPIUM_SOURCE, latest: npmLatest('appium-uiautomator2-driver') },
-		{ what: 'Firefox for iOS (tag)', pinned: IOS_PINS.firefox, where: IOS_SOURCE, latest: (net) => githubLatest(net, 'mozilla-mobile/firefox-ios') },
+		{ what: 'Firefox for iOS (tag)', pinned: byHand.firefoxIos, where: IOS_SOURCE, latest: (net) => githubLatest(net, 'mozilla-mobile/firefox-ios') },
 		{ what: 'Appium', pinned: appiumPin(), where: APPIUM_SOURCE, latest: npmLatest('appium') },
 		{ what: 'Appium XCUITest driver', pinned: driverPin('ios'), where: APPIUM_SOURCE, latest: npmLatest('appium-xcuitest-driver') },
 		{
@@ -224,6 +224,7 @@ interface RefreshReport {
 }
 
 export async function refresh(
+	byHand: ByHand,
 	net: Net = realNet,
 	now = new Date(),
 	options: { durations?: string } = {}
@@ -287,7 +288,7 @@ export async function refresh(
 		report.failed.push(`releases.lock.json: ${messageOf(error)}`);
 	}
 
-	for (const item of watched()) {
+	for (const item of watched(byHand)) {
 		try {
 			const latest = await item.latest(net);
 			if (byVersion(latest, item.pinned) > 0)

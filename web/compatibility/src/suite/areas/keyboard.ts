@@ -12,8 +12,12 @@ import type { PageApi } from '../../page/index.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../layers.ts';
-import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
+import { Problems } from '../problems.ts';
+import { describeStep, runSteps } from '../steps.ts';
+import { inspect } from '../check.ts';
+import { onceFree, steady } from '../press.ts';
+import { settled, until, untilSaying } from '../wait.ts';
+import { visit } from '../visit.ts';
 import { alike, closedByEscape, escapeReaches, focusBack, heard, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
 import { keyboardGone } from '../keyboardGone.ts';
 import { staysUpright } from '../upright.ts';
@@ -85,7 +89,7 @@ area((c) => {
 			if (box && fits(d, box)) await resize(d, box);
 			const why = await leftOut(d, c.target, layer, box);
 			if (why) skip(why);
-			const problems: string[] = [];
+			const problems = new Problems(' | ');
 			const steps = layer.open;
 
 			// Opened by its control: the focus moves in, and Escape brings it back to that control. Each
@@ -118,10 +122,10 @@ area((c) => {
 			if (layer.shows) await runSteps(d, [layer.shows]);
 			if (layer.fill) await runSteps(d, [layer.fill]);
 			const first = await focusSettled(d);
-			if (!first.inside) problems.push(`The focus did not move into the ${first.layer ?? 'layer'} (it is on ${first.active ?? 'nothing'})`);
+			if (!first.inside) problems.add(`The focus did not move into the ${first.layer ?? 'layer'} (it is on ${first.active ?? 'nothing'})`);
 			const open = await d.call('depth', []);
 			const away = await keyboardAway(d, (text) => t.diagnostic(text));
-			if (away) throw Error([...problems, away].join(' | '));
+			if (away) throw Error(away);
 			// The first one empties a search box, unless the browser takes it for Back: that closes the box, and
 			// another would leave the page.
 			let gone = false;
@@ -129,7 +133,7 @@ area((c) => {
 				gone = await escape(d, key, open, (text) => t.diagnostic(text));
 				if (gone) t.diagnostic('The browser took the first Escape for Back: the box closed with its text in it, and the page had no key');
 				const again = await keyboardAway(d, (text) => t.diagnostic(text));
-				if (again) throw Error([...problems, again].join(' | '));
+				if (again) throw Error(again);
 				// Chrome 138 gives Android's Back as well as the key: the one Escape closes the layer too. A second
 				// would then leave the page itself.
 				if (!gone && c.target.kind === 'android' && chrome138(c.target)) {
@@ -141,34 +145,31 @@ area((c) => {
 				}
 			}
 			const safariOnMac = c.target.browser === 'safari' && desktop;
-			let closed = gone || (await closedByEscape(
-				{
-					press: () => escape(d, key, open, (text) => t.diagnostic(text)),
-					closed: (what, ms) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms),
-					wait: (ms) => delay(ms)
-				},
-				secondEscape(safariOnMac, first)
-			).then(
-				(said) => (said && t.diagnostic(said), true),
-				(e: unknown) => (problems.push(messageOf(e)), false)
-			));
+			let closed = gone || (await problems.of(async () => {
+				const said = await closedByEscape(
+					{
+						press: () => escape(d, key, open, (text) => t.diagnostic(text)),
+						closed: (what, ms) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms),
+						wait: (ms) => delay(ms)
+					},
+					secondEscape(safariOnMac, first)
+				);
+				if (said) t.diagnostic(said);
+			}));
 			// A control may open more than one layer (a dialog, and the camera's scanner over it): each
 			// Escape closes the top one, and the focus is back with the control once all it opened are.
 			for (let more = 0; closed && more < 3; more++) {
 				const now = await d.call('depth', [], { again: true });
 				if (now <= base) break;
 				const away = await keyboardAway(d, (text) => t.diagnostic(text));
-				if (away) throw Error([...problems, away].join(' | '));
+				if (away) throw Error(away);
 				await key('Escape');
-				closed = await until(() => d.call('depth', [], { again: true }), (depth) => depth < now, 'Escape to close the layer under it', 8000).then(
-					() => true,
-					(e: unknown) => (problems.push(messageOf(e)), false)
-				);
+				closed = await problems.of(() => until(() => d.call('depth', [], { again: true }), (depth) => depth < now, 'Escape to close the layer under it', 8000));
 			}
 			if (closed && opener) {
 				const back = await focusBack(() => d.call('drawn', [], { again: true }), () => focusSettled(d), (text) => t.diagnostic(text));
 				if (back.trigger) t.diagnostic(`The opener closed with its menu: the focus returned to the menu's own control (${back.active})`);
-				else if (!back.opener) problems.push(`Escape did not return the focus to the control that opened the layer, or to the control of the closed menu it was in (it is on ${back.active ?? 'nothing'})`);
+				else if (!back.opener) problems.add(`Escape did not return the focus to the control that opened the layer, or to the control of the closed menu it was in (it is on ${back.active ?? 'nothing'})`);
 			} else if (!opener) t.diagnostic(`No control opens it (${steps.map(describeStep).join(', ') || 'its address does'}): where the focus returns is not checked`);
 
 			// Opened afresh, Tab goes round it. A modal dialog (a sheet too) holds the focus, by the rule of
@@ -194,7 +195,7 @@ area((c) => {
 			if (start.layer === 'dialog') {
 				const walker = { key: async (k: 'Tab' | 'Shift+Tab') => void (await tab(d, key, k)), focus: () => focusSettled(d) };
 				const walked = await walkDialog(walker, start, passesLinks(c.target.browser));
-				problems.push(...walked.problems);
+				problems.add(...walked.problems);
 				const said = passedOver(walked.passed);
 				if (said) t.diagnostic(said);
 				if (walked.inside) {
@@ -202,7 +203,7 @@ area((c) => {
 					// above): there the first Escape empties the field, and the next one closes the dialog.
 					const depthNow = () => d.call('depth', [], { again: true });
 					const away = await keyboardAway(d, (text) => t.diagnostic(text));
-					if (away) throw Error([...problems, away].join(' | '));
+					if (away) throw Error(away);
 					await escape(d, key, depth, (text) => t.diagnostic(text));
 					const shut = await until(depthNow, (now) => now < depth, 'Escape to close the dialog after the walk', 3000).then(
 						() => true,
@@ -210,12 +211,12 @@ area((c) => {
 					);
 					if (!shut) {
 						const again = await keyboardAway(d, (text) => t.diagnostic(text));
-						if (again) throw Error([...problems, again].join(' | '));
+						if (again) throw Error(again);
 						await escape(d, key, depth, (text) => t.diagnostic(text));
-						await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000).then(
-							() => t.diagnostic(`The first Escape after the walk did not close the dialog (${secondEscape(safariOnMac, start) ?? 'it emptied a field'}); the second did`),
-							(e: unknown) => problems.push(messageOf(e))
-						);
+						await problems.of(async () => {
+							await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000);
+							t.diagnostic(`The first Escape after the walk did not close the dialog (${secondEscape(safariOnMac, start) ?? 'it emptied a field'}); the second did`);
+						});
 					}
 				}
 			} else {
@@ -228,12 +229,12 @@ area((c) => {
 						if (state.stop !== null) links.delete(state.stop);
 						if (ring === undefined) {
 							ring = state.ring.visible;
-							if (!ring) problems.push(`No focus ring after Tab: ${state.ring.how}`);
+							if (!ring) problems.add(`No focus ring after Tab: ${state.ring.how}`);
 						}
 						continue;
 					}
 					if ((await d.call('depth', [])) >= depth)
-						problems.push(`Tab ${i + 1} left the open ${start.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
+						problems.add(`Tab ${i + 1} left the open ${start.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
 					break;
 				}
 				if (ring === undefined) t.diagnostic(`Tab closed the ${start.layer ?? 'layer'} at once: its focus ring is not checked`);
@@ -252,13 +253,13 @@ area((c) => {
 							continue;
 						}
 						if ((await d.call('depth', [])) >= depth)
-							problems.push(`Safari's plain Tab ${i + 1} left the open ${plain.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
+							problems.add(`Safari's plain Tab ${i + 1} left the open ${plain.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
 						break;
 					}
 					t.diagnostic(`Safari's plain Tab: ${stops} presses stayed in the ${plain.layer ?? 'layer'}, of ${plain.stops} stops`);
 				}
 			}
-			if (problems.length) throw Error(problems.join(' | '));
+			problems.judge();
 		});
 	}
 

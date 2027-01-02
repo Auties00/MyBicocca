@@ -1,6 +1,5 @@
-// From the page's CSS pixels to the simulator's screen, the bars read from the accessibility tree, and
-// pictures turned upright. Pure (no simulator), so tested in geometry.test.ts. PNGs are decoded and
-// encoded asynchronously: this process also serves the site.
+// From the page's CSS pixels to the simulator's screen, and the bars read from the accessibility tree.
+// Pure (no simulator), so tested in geometry.test.ts.
 //
 // Three spaces:
 // - CSS pixels of the visual viewport, from the page (`target()` gives layout-viewport rectangles and
@@ -10,9 +9,9 @@
 // A Mapping takes visual-viewport CSS pixels to points: real = offset + css * ratio. It is what
 // Appium's `mobile: calibrateWebToRealCoordinatesTranslation` returns (run on the blank page only:
 // it taps an overlay), and what each proven press corrects (the markers say where the control is).
-import { PNG } from 'pngjs';
 import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { Point } from '../device.ts';
+import { readXml, type XmlElement } from '../xml.ts';
 
 export interface Mapping {
 	offsetX: number;
@@ -101,7 +100,7 @@ const PLACE_SLACK = 4;
 
 /**
  * Where the page's visual viewport is in a screenshot, from its placing marks (page/drawn.ts
- * `placeMarks`): `marks`, where each colour showed (native.ts `markerBlobs`, the largest blob of each
+ * `placeMarks`): `marks`, where each colour showed (picture/markers.ts `markerBlobs`, the largest blob of each
  * counted); `at`, where the page drew them, in CSS pixels of the visual viewport, by colour. The pixels
  * to a CSS pixel come from the outer two, the corner from all three. Undefined unless all three showed
  * where one placement puts them, within PLACE_SLACK: a mark covered, or the page's own colour, says nothing.
@@ -129,8 +128,7 @@ export function marksPlace(
  * The bar Safari shows over the iPhone's keys for a form (Previous, Next, Done), from XCUITest's page source
  * (points): its toolbar's frame, known by the three buttons in it. Undefined where it does not show.
  */
-export function formBar(xml: string): Box | undefined {
-	const { elements } = nativeElements(xml);
+export function formBar({ elements }: NativeTree): Box | undefined {
 	const inside = (e: Box, bar: Box) => e.x >= bar.x && e.x + e.width <= bar.x + bar.width && e.y >= bar.y && e.y + e.height <= bar.y + bar.height;
 	const bars = elements.filter(
 		(bar) => bar.type === 'XCUIElementTypeToolbar' && ['Previous', 'Next', 'Done'].every((label) => elements.some((e) => e.type === 'XCUIElementTypeButton' && e.label === label && inside(e, bar)))
@@ -187,40 +185,33 @@ interface NativeElement extends Box {
 	label: string;
 }
 
-const ATTRIBUTE = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+/** What XCUITest's page source shows, in points. */
+export interface NativeTree {
+	elements: NativeElement[];
+	/** The web views' own frames. */
+	webViews: Box[];
+}
+
+const SKIP = /^XCUIElementType(WebView|Keyboard|Alert|Sheet)$/;
 
 /**
- * The shown elements of XCUITest's page source (points), leaving out what is inside the page's web
- * view, the keyboard, and alerts and sheets (popups are not bars). `webViews` are the web views'
- * own frames.
+ * The shown elements of XCUITest's page source, leaving out what is inside the page's web
+ * view, the keyboard, and alerts and sheets (popups are not bars).
  */
-export function nativeElements(xml: string): { elements: NativeElement[]; webViews: Box[] } {
-	const elements: NativeElement[] = [];
-	const webViews: Box[] = [];
-	const SKIP = /^XCUIElementType(WebView|Keyboard|Alert|Sheet)$/;
-	let skipped = 0;
-	for (const match of xml.matchAll(/<(\/?)(XCUIElementType\w+)\b([^>]*?)(\/?)>/g)) {
-		const [, closing, type, attributes, selfClosing] = match;
-		if (closing) {
-			if (skipped && SKIP.test(type)) skipped--;
-			continue;
+export function nativeElements(xml: string): NativeTree {
+	const tree: NativeTree = { elements: [], webViews: [] };
+	const read = ({ name: type, attributes, children }: XmlElement) => {
+		if (type.startsWith('XCUIElementType')) {
+			const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((side) => Number(attributes[side]));
+			const shown = attributes['visible'] !== 'false' && width > 0 && height > 0 && [x, y, width, height].every(Number.isFinite);
+			if (type === 'XCUIElementTypeWebView' && shown) tree.webViews.push({ x, y, width, height });
+			if (SKIP.test(type)) return;
+			if (shown) tree.elements.push({ x, y, width, height, type, label: attributes['label'] ?? '' });
 		}
-		const frame = {
-			x: Number(ATTRIBUTE(attributes, 'x')),
-			y: Number(ATTRIBUTE(attributes, 'y')),
-			width: Number(ATTRIBUTE(attributes, 'width')),
-			height: Number(ATTRIBUTE(attributes, 'height'))
-		};
-		const shown = ATTRIBUTE(attributes, 'visible') !== 'false' && frame.width > 0 && frame.height > 0 && Object.values(frame).every(Number.isFinite);
-		if (type === 'XCUIElementTypeWebView' && shown && !skipped) webViews.push(frame);
-		if (SKIP.test(type)) {
-			if (!selfClosing) skipped++;
-			continue;
-		}
-		if (skipped || !shown) continue;
-		elements.push({ ...frame, type, label: ATTRIBUTE(attributes, 'label') ?? '' });
-	}
-	return { elements, webViews };
+		children.forEach(read);
+	};
+	readXml(xml).forEach(read);
+	return tree;
 }
 
 /** Containers whose frame says nothing about where the bars are. */
@@ -231,10 +222,10 @@ const CONTAINERS = /^XCUIElementType(Application|Window|Other|Group|ScrollView|T
  * browser's own controls outside the page (and at least the status bar). Nothing here touches the
  * page.
  */
-export function nativeBars(xml: string, screen: { width: number; height: number }, statusBar: number) {
+export function nativeBars({ elements }: NativeTree, screen: { width: number; height: number }, statusBar: number) {
 	let top = statusBar;
 	let bottom = 0;
-	for (const e of nativeElements(xml).elements) {
+	for (const e of elements) {
 		if (CONTAINERS.test(e.type) || e.height > screen.height * 0.4) continue;
 		const middle = e.y + e.height / 2;
 		if (middle < screen.height * 0.35) top = Math.max(top, e.y + e.height);
@@ -244,9 +235,9 @@ export function nativeBars(xml: string, screen: { width: number; height: number 
 }
 
 /** The app's own controls outside the page, by name or type: Safari's bars, and none in a Home Screen web app. The status bar is the system's, not in an app's tree. */
-export function nativeControls(xml: string): string[] {
-	return nativeElements(xml)
-		.elements.filter((e) => !CONTAINERS.test(e.type))
+export function nativeControls({ elements }: NativeTree): string[] {
+	return elements
+		.filter((e) => !CONTAINERS.test(e.type))
 		.map((e) => e.label || e.type.replace('XCUIElementType', ''));
 }
 
@@ -268,96 +259,6 @@ export function viewportBox(
 	const height = Math.min(screen.height - y, Math.round(viewport.visual.height * pixelsPerCss));
 	if (width <= 0 || height <= 0) throw Error('The page shows nowhere on the screen');
 	return { box: { x, y, width, height }, pixelsPerCss };
-}
-
-/** The size a PNG says it has, without decoding it. */
-export function pngSize(png: Buffer) {
-	if (png.length < 24 || png.readUInt32BE(12) !== 0x49484452) throw Error('Not a PNG');
-	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-}
-
-export function decode(png: Buffer): Promise<PNG> {
-	return new Promise((resolve, reject) => new PNG().parse(png, (error, image) => (error ? reject(error) : resolve(image))));
-}
-
-/**
- * Whether the screen between the bars (rows of the picture) is one colour: nothing of a page drawn there yet. Every
- * fourth pixel each way is looked at; two in a thousand may differ (the home bar).
- */
-export function allOneColour(picture: { width: number; height: number; data: Uint8Array }, top: number, bottom: number): boolean {
-	const counts = new Map<number, number>();
-	let seen = 0;
-	for (let y = Math.max(0, Math.ceil(top)); y < Math.min(picture.height, Math.floor(bottom)); y += 4)
-		for (let x = 0; x < picture.width; x += 4) {
-			const i = (y * picture.width + x) * 4;
-			const colour = (picture.data[i] << 16) | (picture.data[i + 1] << 8) | picture.data[i + 2];
-			counts.set(colour, (counts.get(colour) ?? 0) + 1);
-			seen++;
-		}
-	return seen > 0 && seen - Math.max(...counts.values()) <= seen * 0.002;
-}
-
-export function encode(image: PNG): Promise<Buffer> {
-	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-		image
-			.pack()
-			.on('data', (chunk: Buffer) => chunks.push(chunk))
-			.on('end', () => resolve(Buffer.concat(chunks)))
-			.on('error', reject);
-	});
-}
-
-/**
- * The screenshot upright. simctl keeps the portrait sensor's pixels when the simulator is turned to
- * landscape: those are turned a quarter counter-clockwise. A picture already as
- * wide as the window is left alone.
- */
-export async function orient(png: Buffer, landscape: boolean): Promise<Buffer> {
-	const { width, height } = pngSize(png);
-	if (!landscape || width > height) return png;
-	const image = await decode(png);
-	const out = new PNG({ width: height, height: width });
-	const from = new Uint32Array(image.data.buffer, image.data.byteOffset, width * height);
-	const to = new Uint32Array(out.data.buffer, out.data.byteOffset, width * height);
-	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) to[(width - 1 - x) * height + y] = from[y * width + x];
-	return encode(out);
-}
-
-/** The box cut out, and scaled (bilinear) to `size` when given. */
-export async function crop(png: Buffer, box: Box, size?: { width: number; height: number }): Promise<Buffer> {
-	const image = await decode(png);
-	const x0 = Math.max(0, Math.round(box.x));
-	const y0 = Math.max(0, Math.round(box.y));
-	const width = Math.min(image.width - x0, Math.round(box.width));
-	const height = Math.min(image.height - y0, Math.round(box.height));
-	if (width <= 0 || height <= 0) throw Error('Nothing to crop');
-	const w = size?.width ?? width;
-	const h = size?.height ?? height;
-	const out = new PNG({ width: w, height: h });
-	if (w === width && h === height) {
-		for (let row = 0; row < height; row++)
-			image.data.copy(out.data, row * width * 4, ((y0 + row) * image.width + x0) * 4, ((y0 + row) * image.width + x0 + width) * 4);
-		return encode(out);
-	}
-	for (let y = 0; y < h; y++) {
-		const sy = Math.min(height - 1, Math.max(0, ((y + 0.5) * height) / h - 0.5));
-		const ya = Math.floor(sy);
-		const yb = Math.min(height - 1, ya + 1);
-		const fy = sy - ya;
-		for (let x = 0; x < w; x++) {
-			const sx = Math.min(width - 1, Math.max(0, ((x + 0.5) * width) / w - 0.5));
-			const xa = Math.floor(sx);
-			const xb = Math.min(width - 1, xa + 1);
-			const fx = sx - xa;
-			for (let c = 0; c < 4; c++) {
-				const at = (xx: number, yy: number) => image.data[((y0 + yy) * image.width + x0 + xx) * 4 + c];
-				const value = (at(xa, ya) * (1 - fx) + at(xb, ya) * fx) * (1 - fy) + (at(xa, yb) * (1 - fx) + at(xb, yb) * fx) * fy;
-				out.data[(y * w + x) * 4 + c] = Math.round(value);
-			}
-		}
-	}
-	return encode(out);
 }
 
 /** Whether two rectangles are the same within a pixel: the control did not move between looks. */

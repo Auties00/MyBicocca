@@ -31,7 +31,7 @@ const OLDEST = ANDROID_LEVELS[0];
  * The Chrome each Google Play image ships, by level: what a phone that never updated runs. Read from
  * the image (system/app/Chrome/Chrome.apk, `aapt2 dump badging`; API 28 rev 8) and checked against the
  * emulator's `dumpsys package` when the browser starts. Below the app's oldest Chrome (support.ts
- * `lowest`) the app turns it away, and its targets check only that notice (cli/common.ts `suiteFiles`).
+ * `lowest`) the app turns it away, and its targets check only that notice (suite/files.ts `suiteFiles`).
  */
 export const IMAGE_CHROME: Readonly<Record<string, string>> = { '28': '69.0.3497.100' };
 
@@ -151,7 +151,7 @@ export const noSystemDark = (t: { api: string; browser: string }) => t.api === '
  *   search it empties the field and closes the dialog (film of device run 53006538147);
  * - it cannot show chrome://policy (ERR_FAILED), only chrome://prefs-internals.
  */
-export const chrome138 = noSystemDark;
+export const chrome138 = (t: { api: string; browser: string }) => noSystemDark(t);
 
 /** A smallest width under 320 dp, from a larger display size. */
 const SMALL_DISPLAY = 300;

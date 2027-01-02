@@ -63,8 +63,6 @@ export interface SetupOptions {
 	 * can drop late reports from a previous scenario's page.
 	 */
 	generation?: number;
-	/** Also stores `language` as the app's own preference (`mybicocca:language`, `PARAGLIDE_LOCALE`) where none is stored yet. */
-	seedLanguage?: boolean;
 }
 
 /** The probe's WebSocket, on the document's own host: `ws://<location.host>/__ci/probe`. */
@@ -130,37 +128,30 @@ export interface ErrorReport {
  */
 export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 
-/**
- * How a line of the layout audit starts that is no problem: a control narrower than a finger's part was
- * partly covered and is reached by its free strip. The report names each, so that the rule cannot spread unseen.
- */
-export const NARROW_STRIP = 'Narrow, reached by its free strip: ';
-
-/**
- * How a line of the layout audit starts that is no problem either: the desktop site Firefox for Android
- * asks for on its own (a tablet, an unfolded foldable), zoomed by Firefox to a field, so that part of the
- * page is a pan away. The report names each time, so that it can be counted (`widerThanShown`).
- */
-export const DESKTOP_SITE_ZOOMED = 'The desktop site, zoomed by the browser: ';
-
-/** How the audit's line about a part that is `position: fixed` and does not stay in the window starts (suite/safariShift.ts). */
-export const ADRIFT = 'Fixed to the page, not to the window: ';
-/** How that line ends where a bare box beside the body moved along too: then the browser held nothing in the window. */
-export const BARE_TOO = ' (a bare box beside the body moved along too)';
+/** What `paint` throws (marks.ts) where the marked control went before its marks were drawn: the suite waits for it again. */
+export const NOTHING_MARKED = 'Nothing is marked: seek a control first';
 
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 
+/** One press, focus change, scroll or resize in the page's log (inputLog.ts `inputs`). */
+export interface InputNoted {
+	/** As the report shows it. */
+	told: string;
+	/** The focus of the field nobody sees, with which the app raises a keyboard: an input without a name or words. */
+	raises: boolean;
+}
+
 declare global {
 	interface Window {
 		__ciSetup?: Partial<SetupOptions>;
-		/** What a page load depended on and what of it went wrong, newest last (setup.ts). */
+		/** What a page load depended on and what of it went wrong, newest last (errorLog.ts). */
 		__ciTrace?: string[];
-		/** The last presses, focus changes, scrolls and resizes, newest last (setup.ts). */
-		__ciInputs?: string[];
-		/** Each time this document was shown or left (setup.ts `comings`). */
+		/** The last presses, focus changes, scrolls and resizes, newest last (inputLog.ts). */
+		__ciInputs?: InputNoted[];
+		/** Each time this document was shown or left (inputLog.ts `comings`). */
 		__ciShown?: string[];
-		/** The last finger gestures as the page saw them (setup.ts `gestures`). */
+		/** The last finger gestures as the page saw them (inputLog.ts `gestures`). */
 		__ciGestures?: { down: number; moves: number; cancel?: number; up?: number; scrolled: boolean }[];
 		/** WebGL draw calls so far (setup.ts). */
 		__ciDraws?: number;

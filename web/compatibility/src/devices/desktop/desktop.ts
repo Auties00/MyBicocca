@@ -5,13 +5,14 @@
 // proves that its page is what the screen shows (`provenOnScreen`), and what lies over it is named.
 // Only where the screen may be pictured (film.ts): on a person's computer nothing here lists a
 // window, ends a program or changes a setting.
-import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
 import { MARKERS } from '../../page/contract.ts';
 import { firstLine } from '../../errors.ts';
-import { findMarkers } from '../native.ts';
+import { findMarkers } from '../picture/markers.ts';
+import { decode } from '../picture/picture.ts';
 import { screenMayBeFilmed, type Region } from './film.ts';
-import { POWERSHELL_UTF8 } from './processes.ts';
+import { ask, tell, type Args } from './powershell.ts';
 
 /** A window that shows on the desktop. */
 export interface DesktopWindow {
@@ -30,124 +31,21 @@ const SHELL = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTr
 /** Whether this is a hosted Windows runner: the only desktop looked at, or changed. */
 export const isHostedWindows = () => process.platform === 'win32' && screenMayBeFilmed();
 
-/** Each script refuses by itself off a hosted runner, whoever starts it. */
-const ONLY_HOSTED = `$ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only on a runner GitHub hosts' }
-`;
-
 /** At how many points along each side of the browser's window Windows is asked what is there. */
 const POINTS = 15;
 
-/**
- * Prints windows, one a line: `process|pid|class|left,top,right,bottom|title`. Given a place, those a
- * person sees there, by how much of it they take: Windows is asked at a grid of points, since its
- * list of windows (EnumWindows) leaves out its own full-screen pages and questions, the very ones that
- * lay over the browser (GitHub run 52013769575). Without a place, every window that shows, the
- * uppermost first, for the log: walked with FindWindowEx, less those Windows keeps but does not draw
- * (cloaked), the minimized and the empty.
- */
-export function windowsScript(at?: Region): string {
-	return `${windowsType()}
-${at ? `[CiWindows]::At(${at.x}, ${at.y}, ${at.width}, ${at.height}, ${POINTS})` : '[CiWindows]::Shown()'}`;
-}
+/** What scripts/windows.ps1 says of each window. */
+export const Windows = z.array(
+	z
+		.object({ process: z.string(), pid: z.int(), kind: z.string(), title: z.string().transform((title) => title.replace(/[\r\n]/g, ' ').trim()), left: z.int(), top: z.int(), right: z.int(), bottom: z.int() })
+		.transform(({ left, top, right, bottom, ...window }): DesktopWindow => ({ ...window, at: { x: left, y: top, width: right - left, height: bottom - top } }))
+);
 
-function windowsType(): string {
-	return `${ONLY_HOSTED}Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class CiWindows {
-	[StructLayout(LayoutKind.Sequential)]
-	struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-	[StructLayout(LayoutKind.Sequential)]
-	struct POINT { public int X; public int Y; }
-	[DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
-	[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, int which);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
-	[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-	[DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
-	[DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int how);
-	[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
-	[DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window, out int process);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int max);
-	[DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-	[DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
-	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: places in the screen's own pixels.
-	static void Aware() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
-	static string Text(IntPtr window) {
-		RECT r;
-		GetWindowRect(window, out r);
-		int id;
-		GetWindowThreadProcessId(window, out id);
-		string name = "?";
-		try { using (Process p = Process.GetProcessById(id)) name = p.ProcessName; } catch (Exception) { }
-		StringBuilder title = new StringBuilder(200), kind = new StringBuilder(200);
-		GetWindowText(window, title, 200);
-		GetClassName(window, kind, 200);
-		string said = title.ToString().Replace('\\r', ' ').Replace('\\n', ' ');
-		return name + "|" + id + "|" + kind.ToString().Replace('|', ' ') + "|" + r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom + "|" + said;
-	}
-	public static string[] At(int left, int top, int width, int height, int points) {
-		Aware();
-		Dictionary<IntPtr, int> seen = new Dictionary<IntPtr, int>();
-		for (int i = 0; i < points; i++)
-			for (int j = 0; j < points; j++) {
-				POINT p;
-				p.X = left + (int)((i + 0.5) * width / points);
-				p.Y = top + (int)((j + 0.5) * height / points);
-				IntPtr window = WindowFromPoint(p);
-				if (window == IntPtr.Zero) continue;
-				IntPtr root = GetAncestor(window, 2); // GA_ROOT
-				if (root != IntPtr.Zero) window = root;
-				int count;
-				seen.TryGetValue(window, out count);
-				seen[window] = count + 1;
-			}
-		List<IntPtr> order = new List<IntPtr>(seen.Keys);
-		order.Sort(delegate(IntPtr a, IntPtr b) { return seen[b].CompareTo(seen[a]); });
-		return order.ConvertAll<string>(Text).ToArray();
-	}
-	public static string[] Shown() {
-		Aware();
-		List<string> found = new List<string>();
-		IntPtr window = IntPtr.Zero;
-		for (int i = 0; i < 5000; i++) {
-			window = FindWindowEx(IntPtr.Zero, window, null, null);
-			if (window == IntPtr.Zero) break;
-			int cloaked = 0;
-			DwmGetWindowAttribute(window, 14, out cloaked, 4); // DWMWA_CLOAKED
-			RECT r;
-			if (!IsWindowVisible(window) || IsIconic(window) || cloaked != 0 || !GetWindowRect(window, out r)) continue;
-			if (r.Right - r.Left >= 2 && r.Bottom - r.Top >= 2) found.Add(Text(window));
-		}
-		return found.ToArray();
-	}
-	public static void Minimize(int[] processes) {
-		IntPtr window = IntPtr.Zero;
-		for (int i = 0; i < 5000; i++) {
-			window = FindWindowEx(IntPtr.Zero, window, null, null);
-			if (window == IntPtr.Zero) break;
-			int id;
-			GetWindowThreadProcessId(window, out id);
-			if (IsWindowVisible(window) && Array.IndexOf(processes, id) >= 0) ShowWindowAsync(window, 7); // SW_SHOWMINNOACTIVE
-		}
-	}
-}
-'@`;
-}
+/** The place scripts/windows.ps1 is to look at, and at how many points. */
+export const placeArgs = ({ x, y, width, height }: Region): Args => ({ Left: x, Top: y, Width: width, Height: height, Points: POINTS });
 
-/** What `windowsScript` printed. */
-export function parseWindows(out: string): DesktopWindow[] {
-	return out.split(/\r?\n/).flatMap((line) => {
-		const m = line.match(/^([^|]*)\|(\d+)\|([^|]*)\|(-?\d+),(-?\d+),(-?\d+),(-?\d+)\|(.*)$/);
-		if (!m) return [];
-		const [left, top, right, bottom] = m.slice(4, 8).map(Number);
-		return [{ process: m[1], pid: Number(m[2]), kind: m[3], at: { x: left, y: top, width: right - left, height: bottom - top }, title: m[8].trim() }];
-	});
-}
+/** The windows a person sees on a place, by how much of it they take (scripts/windows.ps1, which refuses off a hosted runner). */
+const windowsOn = (place: Region, limit: number) => ask('windows', Windows, limit, placeArgs(place));
 
 /** Of the windows seen on the browser's place, those of other programs. */
 export const lyingOver = (seen: DesktopWindow[], browser: string) =>
@@ -155,17 +53,6 @@ export const lyingOver = (seen: DesktopWindow[], browser: string) =>
 
 export const windowText = (w: DesktopWindow) =>
 	`${w.process} "${w.title}" (${w.kind}, ${w.at.width}×${w.at.height} at ${w.at.x},${w.at.y})`;
-
-function powershell(script: string, ms: number): Promise<string> {
-	return new Promise((done, fail) =>
-		execFile(
-			'powershell',
-			['-NoProfile', '-NonInteractive', '-Command', POWERSHELL_UTF8 + script],
-			{ encoding: 'utf8', timeout: ms },
-			(error, stdout, stderr) => (error ? fail(Error(stderr.trim().slice(-800) || firstLine(error), { cause: error })) : done(stdout))
-		)
-	);
-}
 
 /**
  * What still lies over the browser at a second look, when the first found something: a notification of
@@ -180,7 +67,7 @@ export async function staysOver(over: () => Promise<string[]>, wait = 15_000): P
 /** The windows of other programs over the browser's, as text; none anywhere but on a hosted Windows. */
 export async function overBrowser(browser: string, at: Region): Promise<string[]> {
 	if (!isHostedWindows()) return [];
-	return lyingOver(parseWindows(await powershell(windowsScript(at), 30_000)), browser).map(windowText);
+	return lyingOver(await windowsOn(at, 30_000), browser).map(windowText);
 }
 
 /**
@@ -191,37 +78,6 @@ export async function overBrowser(browser: string, at: Region): Promise<string[]
  */
 export const ENDED = ['WWAHost', 'StartMenuExperienceHost', 'PickerHost', 'SystemPropertiesPerformance'];
 
-/**
- * Keeps WSL's window from existing on the Windows 11 runners. Their `wsl.exe` is only the stub that offers
- * to install it, and GitHub's own agent calls it every 30 s: each call opened a window over the browser
- * (GitHub run 52021216215), and the installation it offers fails on the Arm runners (52027666313).
- * Windows starts, in its place, a program of its own that has no window and ends at once. Nothing on a
- * server, whose `wsl.exe` opens none, nor where WSL is installed.
- */
-export const wslScript = () => `${ONLY_HOSTED}if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { return }
-if (Test-Path "$env:ProgramFiles\\WSL\\wsl.exe") { return }
-$nothing = "$env:windir\\System32\\systray.exe"
-if (-not (Test-Path $nothing)) { throw "$nothing is not there" }
-$options = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\wsl.exe'
-New-Item -Path $options -Force | Out-Null
-Set-ItemProperty -Path $options -Name Debugger -Value $nothing
-"WSL's window is kept from opening"`;
-
-/**
- * Keeps Windows from asking for its privacy settings (the policy DisablePrivacyExperience) and its
- * firewall from asking about programs that listen (NotifyOnListen: they stay blocked from outside,
- * unasked). Refuses anywhere but on a hosted runner by itself, whoever starts it: these are a
- * person's own settings.
- */
-export const settingsScript = () => `${ONLY_HOSTED}$oobe = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE'
-if (-not (Test-Path $oobe)) { New-Item -Path $oobe -Force | Out-Null }
-Set-ItemProperty -Path $oobe -Name DisablePrivacyExperience -Value 1 -Type DWord
-Set-NetFirewallProfile -All -NotifyOnListen False`;
-
-/** Ends windows' programs, on a hosted runner only. */
-export const endScript = (pids: number[]) =>
-	`${ONLY_HOSTED}foreach ($id in ${pids.join(',')}) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }`;
-
 /** The windows of those listed whose programs `clearDesktop` ends. WSL's own is a terminal's or a plain console. */
 export const toEnd = (windows: DesktopWindow[]) =>
 	windows.filter((w) => ENDED.includes(w.process) || (['WindowsTerminal', 'wsl'].includes(w.process) && /\\wsl\.exe$/i.test(w.title)));
@@ -230,38 +86,36 @@ export const toEnd = (windows: DesktopWindow[]) =>
 export const toMinimize = (windows: DesktopWindow[]) =>
 	windows.filter((w) => w.process === 'hosted-compute-agent' && w.kind === 'ConsoleWindowClass');
 
-/** Minimizes the windows of these programs, on a hosted runner only. */
-export const minimizeScript = (pids: number[]) => `${windowsType()}
-[CiWindows]::Minimize(@(${pids.join(',')}))`;
-
 /**
  * Clears a hosted Windows' desktop before the browser starts: the settings first, then what is already
  * open, looked for until two looks in a row find none (the Start menu comes a moment after the page).
  */
 export async function clearDesktop(screen: Region, look = 3000): Promise<void> {
 	if (!isHostedWindows()) throw Error("Windows' settings are changed only on a runner GitHub hosts");
-	await powershell(settingsScript(), 120_000);
+	await tell('askNothing', 120_000);
 	// Not a reason to stop: a window that comes all the same fails the proof (`provenOnScreen`), named.
-	const wsl = await powershell(wslScript(), 60_000).catch((error: unknown) => `::warning title=Windows::WSL's window could not be kept from opening: ${firstLine(error)}`);
-	if (wsl.trim()) console.log(wsl.trim());
+	await ask('noWslWindow', z.boolean(), 60_000).then(
+		(kept) => kept && console.log("WSL's window is kept from opening"),
+		(error: unknown) => console.log(`::warning title=Windows::WSL's window could not be kept from opening: ${firstLine(error)}`)
+	);
 	// A look takes 20 s on the Arm runners. The image's "System Properties" shows only once the page and the Start menu
 	// are gone: with 90 s for it all it was left, and lay over each browser started again (CI run 52878852159).
 	const until = Date.now() + 5 * 60_000;
 	for (let free = 0; free < 2 && Date.now() < until; ) {
-		const seen = parseWindows(await powershell(windowsScript(screen), 60_000));
+		const seen = await windowsOn(screen, 60_000);
 		const [over, own] = [toEnd(seen), toMinimize(seen)];
 		if (over.length) {
 			console.log(`Ended over the desktop: ${over.map(windowText).join('; ')}`);
-			await powershell(endScript(over.map((w) => w.pid)), 60_000);
+			await tell('endPrograms', 60_000, { Pids: over.map((w) => w.pid).join(',') });
 		}
 		if (own.length) {
 			console.log(`Minimized: ${own.map(windowText).join('; ')}`);
-			await powershell(minimizeScript(own.map((w) => w.pid)), 60_000);
+			await tell('minimizeWindows', 60_000, { Pids: own.map((w) => w.pid).join(',') });
 		}
 		free = over.length || own.length ? 0 : free + 1;
 		if (free < 2) await delay(look);
 	}
-	const left = parseWindows(await powershell(windowsScript(screen), 60_000)).filter((w) => !SHELL.has(w.kind));
+	const left = (await windowsOn(screen, 60_000)).filter((w) => !SHELL.has(w.kind));
 	console.log(`On the desktop before the browser starts: ${left.map(windowText).join('; ') || 'no window'}`);
 }
 
@@ -293,9 +147,9 @@ export async function provenOnScreen(screen: OnScreen, ms = SHOWN_WITHIN_MS): Pr
 	await screen.paint();
 	try {
 		for (let look = 1; ; look++) {
-			const seen = findMarkers(await screen.picture());
+			const seen = findMarkers(await decode(await screen.picture()));
 			const seconds = ((Date.now() - began) / 1000).toFixed(1);
-			if ('found' in seen) return look === 1 ? undefined : `the page showed on the screen only after ${seconds} s`;
+			if (seen.kind === 'found') return look === 1 ? undefined : `the page showed on the screen only after ${seconds} s`;
 			if (Date.now() - began >= ms) {
 				const over = await screen.over().catch((error: unknown) => [`the windows could not be listed: ${firstLine(error)}`]);
 				throw new NotShown(

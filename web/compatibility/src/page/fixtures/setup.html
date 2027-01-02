@@ -26,7 +26,6 @@
 		const format = new Intl.DateTimeFormat('en');
 		return format.format === format.format;
 	});
-	attempt('seeded', () => [localStorage.getItem('mybicocca:language'), localStorage.getItem('PARAGLIDE_LOCALE')].join(','));
 	attempt('language', () => navigator.language);
 	attempt('languages', () => navigator.languages.join(','));
 	attempt('localStorage', () => (localStorage.setItem('k', 'v'), localStorage.getItem('k')));

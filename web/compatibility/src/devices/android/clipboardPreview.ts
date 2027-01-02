@@ -1,5 +1,5 @@
 // Android 13 and later show what was copied in a small window of the system's at the screen's lower left, for about
-// 6 s. The suite copies what it writes into Firefox (device.ts `#paste`), and where the keyboard is up the window
+// 6 s. The suite copies what it writes into Firefox (input/typing.ts `paste`), and where the keyboard is up the window
 // lies over the page above it. It takes a finger in more than it draws, 12 dp round it and its close button: taps
 // on CoffeecApp's password at 275,1130 of a closed foldable met it, the button drawn from y 1173 on, and the page
 // had nothing of them; at 275,1102 they arrived (Android 15, CI run 52878852159, 13 scenarios).

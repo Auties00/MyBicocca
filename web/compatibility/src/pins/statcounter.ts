@@ -2,7 +2,7 @@
 // CSV behind the page's "Download Data" button, and each browser's stable major at the month's end.
 import { z } from 'zod';
 import { Snapshot } from '../config/support.ts';
-import { json, request, text, type Net } from './net.ts';
+import { json, text, type Net } from './net.ts';
 
 /** The newest complete month before `now`: `2026-11` in December 2026. */
 export function previousMonth(now: Date): string {
@@ -156,9 +156,7 @@ async function stableAt(net: Net, month: string): Promise<Snapshot['stable']> {
 export async function newerSnapshot(current: Snapshot, now: Date, net: Net): Promise<Snapshot | undefined> {
 	const month = previousMonth(now);
 	if (current.month >= month) return undefined;
-	const response = await request(net, statcounterCsvUrl(month));
-	if (!response.ok) throw Error(`StatCounter's CSV for ${month}: HTTP ${response.status}`);
-	const share = parseStatcounterCsv(await response.text(), month);
+	const share = parseStatcounterCsv(await text(net, statcounterCsvUrl(month)), month);
 	const stable = await stableAt(net, month);
 	return Snapshot.parse({
 		...(current.$comment ? { $comment: current.$comment } : {}),

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { askWindow } from '#lib/ui/leastWindow.ts';
 import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 import { followBarRoom, KEYBOARD_LEAVES_MS, leaveTooLittle, REPIN_MARGIN } from './barRoom.ts';
 
@@ -186,6 +187,22 @@ describe('followBarRoom', () => {
 		expect(bars.unpinned()).toBe(true);
 		detach?.();
 		expect(bars.unpinned()).toBe(false);
+	});
+
+	it('unpins them where a sheet over the page asks for a higher one, until it is gone', () => {
+		layout.page = 260;
+		topBar();
+		tabBar();
+		const bars = follow();
+		askWindow(260);
+		expect(bars.unpinned()).toBe(false);
+		askWindow(261);
+		expect(bars.unpinned()).toBe(true);
+		resize(261 + REPIN_MARGIN - 1);
+		expect(bars.unpinned()).toBe(true);
+		askWindow(0);
+		expect(bars.unpinned()).toBe(false);
+		bars.stop();
 	});
 
 	it('looks again when told that a bar came', () => {

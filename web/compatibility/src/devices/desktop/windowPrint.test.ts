@@ -1,3 +1,4 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

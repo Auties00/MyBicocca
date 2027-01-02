@@ -5,7 +5,7 @@ inputs:
   - directory: proto
 plugins:
   - local: protoc-gen-es
-    out: src/pins/play/gen
+    out: src/devices/android/gen
     opt:
       - target=ts
       - import_extension=ts

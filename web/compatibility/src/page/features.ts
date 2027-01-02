@@ -83,6 +83,9 @@ export async function workerVersion(): Promise<string> {
 	}
 }
 
+/** The state of each worker of a registration; null where there is none. */
+export type Workers = Record<'installing' | 'waiting' | 'active', ServiceWorkerState | null>;
+
 /**
  * What became of the service worker, for an offline check that waited in vain. Where nothing is
  * registered it asks for the app's worker once, to say why it does not register.
@@ -90,10 +93,8 @@ export async function workerVersion(): Promise<string> {
 export async function workerState() {
 	if (!('serviceWorker' in navigator)) return { error: 'no service worker in this browser' };
 	const registrations = await navigator.serviceWorker.getRegistrations();
-	const states = registrations.map((r) =>
-		(['installing', 'waiting', 'active'] as const)
-			.map((k) => k + ':' + (r[k]?.state ?? '-'))
-			.join(' ')
+	const states = registrations.map(
+		(r): Workers => ({ installing: r.installing?.state ?? null, waiting: r.waiting?.state ?? null, active: r.active?.state ?? null })
 	);
 	let error = '';
 	if (!registrations.length)

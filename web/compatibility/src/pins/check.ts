@@ -1,12 +1,12 @@
 // `pins.ts check`: every pinned download still resolves, and matches what its publisher declares
-// where that costs only a small file. Google Play's pins are checked on the R2 mirror, the only
-// place the jobs download them from.
+// where that costs only a small file.
 import { z } from 'zod';
 import { messageOf } from '../errors.ts';
 import type { Evidence, Pinned } from './collect.ts';
 import { Env } from '../config/env.ts';
-import { mirrorUrl } from '../devices/android/download.ts';
-import { json, probe, realNet, request, type Net, type Options } from './net.ts';
+import { mirrorUrl } from '../config/pins.ts';
+import { readPackages, readSums, type DebianPackage } from './lists.ts';
+import { json, probe, realNet, request, text, type Net, type Options } from './net.ts';
 
 interface Result {
 	pin: Pinned;
@@ -20,28 +20,6 @@ function hashInListing(text: string): string | undefined {
 	return text.match(/\b[0-9a-f]{64}\b/i)?.[0].toLowerCase();
 }
 
-/** The hash a SHA256SUMS list gives a file. */
-export function hashInSums(text: string, name: string): string | undefined {
-	for (const line of text.split('\n')) {
-		const [hash, listed] = line.trim().split(/\s+\*?/);
-		if (listed === name && hash) return hash.toLowerCase();
-	}
-	return undefined;
-}
-
-/** A Debian Packages index's SHA256 and Size for a file. */
-export function packageEntry(index: string, filename: string): { sha256?: string; size?: number } | undefined {
-	for (const block of index.split(/\n\s*\n/)) {
-		const fields = new Map(
-			block.split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()])
-		);
-		if (fields.get('Filename') !== filename) continue;
-		const size = Number(fields.get('Size'));
-		return { sha256: fields.get('SHA256')?.toLowerCase(), ...(size > 0 ? { size } : {}) };
-	}
-	return undefined;
-}
-
 const DockerToken = z.object({ token: z.string().optional() });
 
 class Checker {
@@ -49,7 +27,7 @@ class Checker {
 	readonly #tokens = new Map<string, Promise<string>>();
 	readonly net: Net;
 	readonly options: Options;
-	/** The R2 mirror of APKMirror's and Google Play's pins, where the jobs ask first. */
+	/** The R2 mirror of APKMirror's pins, where the jobs ask first. */
 	readonly mirror: string | undefined;
 
 	constructor(net: Net, options: Options, mirror: string | undefined) {
@@ -62,10 +40,7 @@ class Checker {
 	document(url: string): Promise<string> {
 		let found = this.#documents.get(url);
 		if (!found) {
-			found = request(this.net, url, {}, this.options).then(async (response) => {
-				if (!response.ok) throw Error(`${url}: HTTP ${response.status}`);
-				return response.text();
-			});
+			found = text(this.net, url, {}, this.options);
 			this.#documents.set(url, found);
 		}
 		return found;
@@ -84,8 +59,6 @@ class Checker {
 		switch (pin.kind) {
 			case 'apkmirror':
 				return this.#apkMirror(pin);
-			case 'play':
-				return this.#play(pin);
 			case 'image':
 				return this.#image(pin);
 			case 'url':
@@ -115,18 +88,18 @@ class Checker {
 		return { ok: true, detail: confirmed.join(', ') };
 	}
 
-	async #declared(evidence: Evidence): Promise<{ sha256?: string; size?: number }> {
-		const text = await this.document(evidence.url);
+	async #declared(evidence: Evidence): Promise<Pick<DebianPackage, 'sha256' | 'size'>> {
+		const published = await this.document(evidence.url);
 		switch (evidence.kind) {
 			case 'listed-hash':
-				return { sha256: hashInListing(text) };
+				return { sha256: hashInListing(published) };
 			case 'sums': {
-				const sha256 = hashInSums(text, evidence.name);
+				const sha256 = readSums(published).get(evidence.name);
 				if (!sha256) throw Error(`${evidence.url} lists no ${evidence.name}`);
 				return { sha256 };
 			}
 			case 'package-index': {
-				const entry = packageEntry(text, evidence.filename);
+				const entry = readPackages(published).find((p) => p.filename === evidence.filename);
 				if (!entry) throw Error(`${evidence.url} no longer lists ${evidence.filename}`);
 				return entry;
 			}
@@ -157,25 +130,6 @@ class Checker {
 			return { ok: false, detail: `the page no longer shows SHA-256 ${pin.sha256}` };
 		if (!/download\/\?key=[0-9a-f]+/.test(html)) return { ok: false, detail: 'the page has no download link' };
 		return { ok: true, detail: [...confirmed, 'page shows the pinned SHA-256 and a download link'].join('; ') };
-	}
-
-	/**
-	 * A Google Play release: the jobs download it from the mirror only (Google Play's token dispenser
-	 * refuses GitHub's runners, so neither they nor this check can ask Google Play). The mirror must
-	 * serve each of its files, at its pinned size; the jobs check each one's hash on every download.
-	 */
-	async #play(pin: Extract<Pinned, { kind: 'play' }>): Promise<{ ok: boolean; detail: string }> {
-		if (!this.mirror) return { ok: false, detail: 'no mirror to check it on (MYBICOCCA_APK_MIRROR): the jobs download it from there only' };
-		if (!pin.files.length) return { ok: false, detail: 'pins no file' };
-		const missing: string[] = [];
-		for (const file of pin.files) {
-			const url = mirrorUrl(this.mirror, file.sha256);
-			const { status, size } = await probe(this.net, url, this.options);
-			if (status < 200 || status >= 300) missing.push(`${file.name}: HTTP ${status} for ${url}`);
-			else if (size !== file.size) missing.push(`${file.name}: ${size ?? 'no'} bytes at ${url}, ${file.size} pinned`);
-		}
-		if (missing.length) return { ok: false, detail: `the mirror lacks ${missing.join('; ')} (node src/cli/mirror.ts update)` };
-		return { ok: true, detail: `mirrored: ${pin.files.length} file${pin.files.length > 1 ? 's' : ''} at their pinned sizes` };
 	}
 
 	/** An anonymous pull token for a Docker Hub repository. */
@@ -257,8 +211,6 @@ function where(pin: Pinned): string {
 			return pin.url;
 		case 'apkmirror':
 			return pin.page;
-		case 'play':
-			return `Google Play ${pin.package} ${pin.versionCode}`;
 		case 'image':
 			return `${pin.repository}@${pin.digest}`;
 	}

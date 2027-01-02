@@ -1,12 +1,11 @@
 // A target run as several jobs (config/parts.ts) still runs all it ran as one.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { imageChromeBelow } from '../config/android.ts';
 import { targets } from '../config/matrix.ts';
 import { whole, wholes } from '../config/parts.ts';
 import { emptyLast } from './areas/states.ts';
+import { registered } from './scenarioList.ts';
 
 /** They ask about the job's own machine (`eachPart`), as the start itself does. */
 const EACH = ['the browser starts', 'the policies took effect', 'the browser reads its flags', "the screen's colour scheme reaches the page", 'no window besides the page'];
@@ -14,12 +13,8 @@ const EACH = ['the browser starts', 'the policies took effect', 'the browser rea
 describe('targets run in parts', () => {
 	/** By id: every job of the matrix, and every target whole. */
 	let listed: Record<string, string[]>;
-	before(() => {
-		const env = { ...process.env };
-		delete env.MYBICOCCA_ONLY;
-		const { status, stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('./fixtures/listed.ts', import.meta.url))], { env, encoding: 'utf8', maxBuffer: 2 ** 28 });
-		assert.equal(status, 0, stderr);
-		listed = JSON.parse(stdout);
+	before(async () => {
+		listed = await registered();
 	});
 
 	test('of every target each scenario is in exactly one part, in the order it has in one job', () => {

@@ -1,0 +1,51 @@
+// What the suite reads of two dumps Android writes as protobuf, `dumpsys window --proto` and
+// `am get-config --proto`: only those fields, by the numbers of Android's own windowmanagerservice.proto and
+// content/configuration.proto, the same on every branch from Android 9 to 16. A reader passes over every other
+// field. Android leaves a number that is 0, and an empty text, out. Generated into src/devices/android/gen by `npm run proto`.
+syntax = "proto3";
+
+package android_dumps;
+
+// WindowManagerServiceDumpProto
+message WindowManagerDump {
+  RootWindowContainer root_window_container = 2;
+  // The component of the app that has the focus, `package/.Activity`.
+  string focused_app = 4;
+  // Of the default display, in quarter turns. Android 9 to 11; written nowhere here from 12 on.
+  int32 rotation = 7;
+}
+
+message RootWindowContainer {
+  WindowContainer window_container = 1;
+}
+
+message WindowContainer {
+  repeated WindowContainerChild children = 5;
+}
+
+message WindowContainerChild {
+  DisplayContent display_content = 3;
+}
+
+message DisplayContent {
+  // 0 for the default display.
+  int32 id = 2;
+  // From Android 12.
+  DisplayRotation display_rotation = 33;
+}
+
+message DisplayRotation {
+  int32 rotation = 1;
+}
+
+// GlobalConfigurationProto
+message ConfigurationDump {
+  ResourcesConfiguration resources = 1;
+}
+
+// ConfigurationProto
+message ResourcesConfiguration {
+  float font_scale = 1;
+  uint32 ui_mode = 14;
+  uint32 density_dpi = 18;
+}

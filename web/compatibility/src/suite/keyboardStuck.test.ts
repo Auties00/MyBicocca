@@ -1,3 +1,4 @@
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -63,15 +64,15 @@ test('nothing is started afresh with the window whole, a keyboard up, or elsewhe
 });
 
 /** A device whose page shows `shown` in turn, the last for good, with a keyboard as `keyboard` says for each. */
-function turnedBack(shown: number[], keyboard: (boolean | undefined)[] = [], inputs: string[] | Error = ['812 resize  (651 high, scrolled 0)']) {
+function turnedBack(shown: number[], keyboard: (boolean | undefined)[] = [], raised: boolean | null | Error = false) {
 	let n = -1;
 	const at = <T,>(list: T[]) => list[Math.min(n, list.length - 1)];
 	return {
 		keyboard: { shown: async () => at(keyboard) ?? false },
 		call: async (name: string) => {
-			if (name !== 'trace') return page(name);
-			if (inputs instanceof Error) throw inputs;
-			return { trace: [], inputs };
+			if (name !== 'keyboardRaised') return page(name);
+			if (raised instanceof Error) throw raised;
+			return raised;
 		}
 	} as unknown as Device;
 	function page(name: string) {
@@ -93,15 +94,14 @@ test('turned back, a height the app puts right passes and is said, also where Sa
 });
 
 test('turned back, a height the app had put right before the first look is not said to have needed no cure', async () => {
-	const said = async (inputs: string[] | Error) => {
+	const said = async (raised: boolean | null | Error) => {
 		const notes: string[] = [];
-		await heightComesBack(inApp, turnedBack([651], [], inputs), (line) => notes.push(line), QUICK);
+		await heightComesBack(inApp, turnedBack([651], [], raised), (line) => notes.push(line), QUICK);
 		return notes.join('\n');
 	};
-	assert.match(await said(['812 resize  (670 high, scrolled 0)', '2105 focusin INPUT  (670 high, scrolled 0)']), /: Safari\u2019s in-app view had kept the keyboard's height, and the app had put it right by a keyboard of its own$/);
-	// A field of the page's own, named or with words, is not the app's.
-	assert.match(await said(['90 focusin INPUT[q=] Cerca (670 high, scrolled 0)', '95 focusin INPUT Cerca (670 high, scrolled 0)']), /not needed$/);
-	for (const nothing of [[], Error('no answer')]) assert.match(await said(nothing), /before that was not seen$/);
+	assert.match(await said(true), /: Safari\u2019s in-app view had kept the keyboard's height, and the app had put it right by a keyboard of its own$/);
+	assert.match(await said(false), /not needed$/);
+	for (const nothing of [null, Error('no answer')]) assert.match(await said(nothing), /before that was not seen$/);
 });
 
 test('turned back, a height that stays the keyboard\u2019s fails; with a keyboard up it is only said', async () => {

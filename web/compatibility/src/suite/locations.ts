@@ -3,6 +3,7 @@
 // callerLocation())` when it defines a test; the report then gives the scenario's own file and line,
 // and leaves them out rather than pointing at context.ts.
 import { fileURLToPath } from 'node:url';
+import { getCallSites } from 'node:util';
 
 export interface Location {
 	file: string;
@@ -13,10 +14,11 @@ export interface Location {
 /** The suite's own files, which a scenario's place is never in: the report skips them too. */
 export const SUITE_INTERNALS: ReadonlySet<string> = new Set([
 	fileURLToPath(new URL('./context.ts', import.meta.url)),
+	fileURLToPath(new URL('./define.ts', import.meta.url)),
 	fileURLToPath(import.meta.url)
 ]);
 
-/** Whether a file node:test or a stack names is one of the suite's own. */
+/** Whether a file node:test or a call site names is one of the suite's own. */
 export const internal = (file: string) => SUITE_INTERNALS.has(file.startsWith('file://') ? fileURLToPath(file) : file);
 
 const locations = new Map<string, Location[]>();
@@ -29,14 +31,10 @@ export function remember(name: string, location: Location | undefined) {
 /** The locations remembered, by scenario name, in the order the scenarios were defined. */
 export const remembered = () => new Map([...locations].map(([name, list]) => [name, [...list]]));
 
-/** The first frame of a stack outside the suite's own files: where `scenario()` was called. */
-export function callerLocation(stack = new Error().stack ?? ''): Location | undefined {
-	for (const line of stack.split('\n').slice(1)) {
-		const match = line.match(/\(?((?:file:\/\/)?[^\s()]+?):(\d+):(\d+)\)?\s*$/);
-		if (!match) continue;
-		const file = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1];
-		if (internal(file) || file.startsWith('node:')) continue;
-		return { file, line: Number(match[2]), column: Number(match[3]) };
-	}
-	return undefined;
+/** The first place among the callers, nearest first, outside the suite's own files: where `scenario()` was called. */
+export function callerLocation(callers = getCallSites()): Location | undefined {
+	const caller = callers.find(({ scriptName: file }) => file && !file.startsWith('node:') && !internal(file));
+	if (!caller) return undefined;
+	const { scriptName: file, lineNumber: line, columnNumber: column } = caller;
+	return { file: file.startsWith('file://') ? fileURLToPath(file) : file, line, column };
 }

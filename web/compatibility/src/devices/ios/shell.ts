@@ -1,28 +1,16 @@
 // Commands on the Mac. Never synchronous: the same process serves the site, and a blocked event loop
 // would leave the browser waiting for a page while the command waits for the browser.
-import { execFile, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Simctl } from 'node-simctl';
 import { Abandoned, DeviceDied, SimulatorStill } from '../device.ts';
+import { CommandFailed, run as runProgram } from '../../core/process.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
-export interface RunOptions {
+interface RunOptions {
 	timeout?: number;
-	env?: NodeJS.ProcessEnv;
-	cwd?: string;
-	/** Prints the output as it comes (long builds), instead of only keeping it. */
-	stream?: boolean;
-}
-
-class CommandFailed extends Error {
-	override name = 'CommandFailed';
-	readonly stdout: string;
-	readonly stderr: string;
-	constructor(message: string, stdout: string, stderr: string) {
-		super(message);
-		this.stdout = stdout;
-		this.stderr = stderr;
-	}
+	/** Prints the output as it comes (long builds), besides keeping it. */
+	shown?: boolean;
 }
 
 /** A command that was ended because it had not answered in its time. */
@@ -30,63 +18,23 @@ export class NoAnswer extends Error {
 	override name = 'NoAnswer';
 	/** How long it was given, in ms. */
 	readonly after: number;
-	constructor(what: string, after: number) {
-		super(`${what}: timed out after ${after}ms`);
+	constructor(what: string, after: number, options?: ErrorOptions) {
+		super(`${what}: timed out after ${after}ms`, options);
 		this.after = after;
 	}
 }
 
-/** Runs a program and returns its standard output; throws NoAnswer when its time was up, else with the end of its errors. */
-export function run(program: string, args: string[], options: RunOptions = {}): Promise<string> {
-	const timeout = options.timeout ?? 120000;
-	const words = `${program} ${args.join(' ')}`;
-	if (options.stream)
-		return new Promise((resolve, reject) => {
-			const child = spawn(program, args, {
-				cwd: options.cwd,
-				env: options.env ?? process.env,
-				stdio: ['ignore', 'pipe', 'pipe']
-			});
-			let out = '';
-			let err = '';
-			let late = false;
-			const timer = setTimeout(() => {
-				late = true;
-				child.kill('SIGKILL');
-			}, timeout);
-			child.stdout.on('data', (chunk: Buffer) => {
-				process.stdout.write(chunk);
-				out = (out + chunk.toString()).slice(-1_000_000);
-			});
-			child.stderr.on('data', (chunk: Buffer) => {
-				process.stderr.write(chunk);
-				err = (err + chunk.toString()).slice(-20_000);
-			});
-			child.on('error', reject);
-			child.on('close', (code, signal) => {
-				clearTimeout(timer);
-				if (code === 0) resolve(out);
-				else reject(late ? new NoAnswer(words, timeout) : new CommandFailed(`${words} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
-			});
-		});
-	return new Promise((resolve, reject) =>
-		execFile(
-			program,
-			args,
-			{
-				encoding: 'utf8',
-				timeout,
-				killSignal: 'SIGKILL',
-				maxBuffer: 64 * 1024 * 1024,
-				env: options.env ?? process.env,
-				cwd: options.cwd
-			},
-			(error, stdout, stderr) => {
-				if (!error) resolve(stdout);
-				else reject(error.killed ? new NoAnswer(words, timeout) : new CommandFailed(`${words}: ${(stderr || error.message).slice(-2000)}`, stdout, stderr));
-			}
-		)
-	);
+/** Who runs the Mac's programs: the tests answer in their place. */
+export const mac = { run: runProgram };
+
+/** Runs a program and returns its standard output; throws NoAnswer when its time was up, in the words a hung simctl is known by (core/errors.ts). */
+export async function run(program: string, args: string[], { timeout = 120_000, shown }: RunOptions = {}): Promise<string> {
+	try {
+		return (await mac.run(program, args, { limit: timeout, shown })).stdout;
+	} catch (error) {
+		if (error instanceof CommandFailed && error.timedOut) throw new NoAnswer(`${program} ${args.join(' ')}`, timeout, { cause: error });
+		throw error;
+	}
 }
 
 export const xcrun = (args: string[], options?: RunOptions) => run('xcrun', args, options);
@@ -112,22 +60,20 @@ export async function retry<T>(times: number, pause: number, work: () => Promise
  * wait for its result. A check may answer so only a fixed number of times.
  */
 export async function until(what: string, timeout: number, check: () => Promise<boolean | 'pressed'>, every = 500) {
-	let end = Date.now() + timeout;
 	let last: unknown;
-	for (;;) {
+	const look = async () => {
 		try {
 			const seen = await check();
-			if (seen === 'pressed') end = Date.now() + timeout;
-			else if (seen) return;
 			last = undefined;
+			return seen || undefined;
 		} catch (error) {
 			if (final(error)) throw error;
 			last = error;
+			return undefined;
 		}
-		if (Date.now() > end)
-			throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
-		await delay(every);
-	}
+	};
+	const late = () => Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
+	while ((await untilSeen(look, { limit: timeout, every, late })) === 'pressed') await delay(every);
 }
 
 /** How long a command of simctl may take: node-simctl ends it then, and `firstStart` takes that end for no answer. */

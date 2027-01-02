@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, posix, win32 } from 'node:path';
+import { build } from 'plist';
 import { CHROMIUM_POLICIES, FIREFOX_POLICIES } from './prefs.ts';
 
 export type System = 'linux' | 'darwin' | 'win32';
@@ -16,7 +17,7 @@ export type Step =
 	| { run: string; args: string[]; root: boolean; optional?: boolean };
 
 /** Every Chromium build's managed-policy folder on Linux; each reads only its own. */
-export const LINUX_CHROMIUM_FOLDERS = [
+const LINUX_CHROMIUM_FOLDERS = [
 	'/etc/opt/chrome',
 	'/etc/opt/chrome_for_testing',
 	'/etc/chromium',
@@ -42,31 +43,6 @@ const WINDOWS_CHROMIUM_KEYS = [
 /** Where macOS keeps the machine's managed preferences, which Chrome and Edge read as forced policies. */
 export const MAC_POLICY_FOLDER = '/Library/Managed Preferences';
 
-const xml = (text: string) =>
-	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** A flat dictionary as an XML property list, each value with its own type. */
-export function plist(values: Record<string, boolean | number | string>) {
-	const entry = ([key, value]: [string, boolean | number | string]) => {
-		const typed =
-			typeof value === 'boolean'
-				? `<${value}/>`
-				: typeof value === 'number'
-					? Number.isInteger(value)
-						? `<integer>${value}</integer>`
-						: `<real>${value}</real>`
-					: `<string>${xml(value)}</string>`;
-		return `\t<key>${xml(key)}</key>\n\t${typed}\n`;
-	};
-	return (
-		'<?xml version="1.0" encoding="UTF-8"?>\n' +
-		'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
-		'<plist version="1.0">\n<dict>\n' +
-		Object.entries(values).map(entry).join('') +
-		'</dict>\n</plist>\n'
-	);
-}
-
 /** Where the system's own Firefox reads policies.json. */
 export const FIREFOX_POLICY_FILES: Record<System, string> = {
 	linux: '/etc/firefox/policies/policies.json',
@@ -91,7 +67,7 @@ export function policySteps(system: System, firefoxBinaries: string[] = []): Ste
 		// preference daemon never reached Chrome or Edge on GitHub's Macs ("the policies took effect"
 		// failed on macOS 15 and 26, runs 50716138970 and 51100995406), while the same policies as files
 		// read back on a rented Mac.
-		const policies = plist(CHROMIUM_POLICIES);
+		const policies = build(CHROMIUM_POLICIES);
 		for (const domain of MAC_CHROMIUM_DOMAINS)
 			steps.push({ write: `${MAC_POLICY_FOLDER}/${domain}.plist`, content: policies, root: true });
 		// The preference daemon may hold a domain it read before: restarted, it reads the files again.
@@ -150,7 +126,8 @@ export function writePolicies(steps: Step[]) {
 				[
 					'-NoProfile',
 					'-Command',
-					`New-Item -ItemType Directory -Force -Path '${folder}' | Out-Null`
+					// No command of a module: powershell.ts says why.
+					`[IO.Directory]::CreateDirectory('${folder}') | Out-Null`
 				],
 				false
 			);

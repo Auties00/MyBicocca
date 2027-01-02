@@ -151,7 +151,6 @@ class TestSite implements Site {
 	silentStorage?: boolean;
 	leave?: { after?: number; to: string };
 	blockStorage!: boolean;
-	seedLanguage!: boolean;
 	noWebGL!: boolean;
 	noWindows!: boolean;
 	remoteBrowserDown!: boolean;
@@ -280,7 +279,6 @@ class TestSite implements Site {
 		| 'silentStorage'
 		| 'leave'
 		| 'blockStorage'
-		| 'seedLanguage'
 		| 'noWebGL'
 		| 'noWindows'
 		| 'remoteBrowserDown'
@@ -297,7 +295,6 @@ class TestSite implements Site {
 			silentStorage: undefined,
 			leave: undefined,
 			blockStorage: false,
-			seedLanguage: false,
 			noWebGL: this.#options.noWebGL ?? false,
 			noWindows: false,
 			remoteBrowserDown: false,
@@ -349,7 +346,6 @@ class TestSite implements Site {
 			build,
 			now: build === 'demo' ? this.now : false,
 			language: this.language,
-			seedLanguage: this.seedLanguage,
 			...(this.loseStorage === undefined ? {} : { loseStorage: this.loseStorage }),
 			...(this.silentStorage ? { silentStorage: true } : {}),
 			...(this.leave ? { leave: this.leave } : {}),

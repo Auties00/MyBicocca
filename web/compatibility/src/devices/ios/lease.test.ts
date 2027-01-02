@@ -1,16 +1,18 @@
 // Leases end at the device's edge: an abandoned scenario's close, film, liveness check, installed app
 // and host commands on the simulator's files all stop before doing anything. Built around a stand-in
 // driver and a film process that only records what reaches it; no simulator.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { lease } from '../../core/lease.ts';
 import { Abandoned, DeviceDied, DeviceFault, SimulatorStill, type DeviceInfo } from '../device.ts';
-import { Mappings, SCRIPT_LIMIT, internals, offsetAlone } from './device.ts';
+import { Mappings, SCRIPT_LIMIT, internals } from './device.ts';
+import { offsetAlone } from './pictures.ts';
 import { desktopAgent, zoomed } from './settings.ts';
-import { Token } from './lease.ts';
 import { TOUCH_LIMIT_MS } from './touchBound.ts';
 import { SAFARI_TAB_FILES, cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
 import type { IosTarget } from './versions.ts';
@@ -44,7 +46,7 @@ function setup() {
 		}
 	} as unknown as WebdriverIO.Browser;
 	core.appium.stop = async () => void sent.push('appium.stop');
-	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari');
 	return { core, device, sent };
 }
 
@@ -126,24 +128,28 @@ test('an abandoned lease does not check liveness, nor reach the page', async () 
 
 test("an installed app of an abandoned lease does not press Home on the next scenario's browser", async () => {
 	const { core, sent } = setup();
-	const token = new Token('lease');
-	const app = new internals.IosDevice(core, info, () => true, token, undefined, async () => void sent.push('home'));
-	token.abandon();
-	await assert.rejects(app.close(), Abandoned);
+	const app = new internals.IosDevice(core, info, () => true, undefined, async () => void sent.push('home'));
+	const { within, abandon } = lease({});
+	await within(async () => {
+		abandon('given up');
+		await assert.rejects(app.close(), Abandoned);
+	});
 	assert.deepEqual(sent, []);
 });
 
 test("host commands on the simulator's files stop before running for an abandoned lease", async () => {
-	const token = new Token('lease');
-	token.abandon();
-	await assert.rejects(clearSafariTabs('UDID', token), Abandoned);
-	await assert.rejects(removeWebClips('UDID', token), Abandoned);
-	await assert.rejects(cameraDenied('UDID', true, token), Abandoned);
-	await assert.rejects(cameraIsDenied('UDID', token), Abandoned);
-	await assert.rejects(writeBars('UDID', target, 'bottom', token), Abandoned);
-	await assert.rejects(unwriteBars('UDID', target, 'bottom', token), Abandoned);
-	await assert.rejects(readDefault('UDID', '/plist', 'Key', token), Abandoned);
-	await assert.rejects(reboot('UDID', target, token), Abandoned);
+	const { within, abandon } = lease({});
+	await within(async () => {
+		abandon('given up');
+		await assert.rejects(clearSafariTabs('UDID'), Abandoned);
+		await assert.rejects(removeWebClips('UDID'), Abandoned);
+		await assert.rejects(cameraDenied('UDID', true), Abandoned);
+		await assert.rejects(cameraIsDenied('UDID'), Abandoned);
+		await assert.rejects(writeBars('UDID', target, 'bottom'), Abandoned);
+		await assert.rejects(unwriteBars('UDID', target, 'bottom'), Abandoned);
+		await assert.rejects(readDefault('UDID', '/plist', 'Key'), Abandoned);
+		await assert.rejects(reboot('UDID', target), Abandoned);
+	});
 });
 
 test("Safari's tabs go from the simulator's own Library/Safari, and nothing else of Safari's there", async () => {
@@ -192,6 +198,8 @@ test('a word typed is waited for until the page has it all; one with letters los
 	await device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova');
 	held = ['Relazione\u00a0di prova'];
 	await assert.rejects(device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova'), /holds "Relazione.di prova" after typing/, 'one that stays inside the text');
+	const [late] = device.events!();
+	assert.ok(late.event === 'late-word' && late.ms >= 500, JSON.stringify(late));
 	const slow = Date.now();
 	Object.assign(core.browser, { execute: async () => (Date.now() - slow < 6000 ? 'O' : 'Orario') });
 	await device.fill({ css: 'input' }, 'Orario');
@@ -216,14 +224,13 @@ test('opened(): the lease is checked, and what cannot open a second window says 
 	const { device, core, sent } = setup();
 	const copy = device.lease();
 	copy.abandon();
-	await assert.rejects(copy.opened(), Abandoned);
+	await assert.rejects(copy.opened!(), Abandoned);
 	// Nothing was pressed or opened yet on this device.
 	await assert.rejects(device.opened(), /No press or navigation came before/);
 	const web = new internals.IosDevice(
 		new internals.Core({ ...target, browser: 'wkwebview' }, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results'),
 		info,
-		() => true,
-		new Token()
+		() => true
 	);
 	await assert.rejects(web.opened(), /loads window\.open into its one web view/);
 	assert.deepEqual(sent, []);
@@ -359,7 +366,7 @@ test("a Home Screen web app is asked itself while Safari's page is still listed 
 		},
 		execute: async () => asked
 	});
-	const app = new internals.IosDevice(core, info, (c) => c.bundleId === installed.bundleId, new Token());
+	const app = new internals.IosDevice(core, info, (c) => c.bundleId === installed.bundleId);
 	core.expected = url;
 	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'as soon as it is found');
 	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'and at every question after');
@@ -539,14 +546,15 @@ async function minimized({ opens, late = 0, keysCome = true, shows = 1, menuGoes
 		}
 	});
 	const window = { width: 820, height: 1180 };
-	const field = device as unknown as { keysUp(css: string): Promise<void>; native: { window(): Promise<object> }; keyboardEvidence(): Promise<string>; acted: string[] };
+	const field = device as unknown as { keysUp(css: string): Promise<void>; native: { window(): Promise<object> }; keyboardEvidence(): Promise<string>; acted: string[]; events(): unknown[] };
 	field.native.window = async () => window;
 	field.keyboardEvidence = async () => {
 		time.end();
 		return 'kept';
 	};
 	const done = field.keysUp('input').finally(time.end);
-	return { clicks, acted: field.acted, failed: await done.then(() => undefined, (error: Error) => error.message) };
+	const failed = await done.then(() => undefined, (error: Error) => error.message);
+	return { clicks, acted: field.acted, events: field.events(), failed };
 }
 
 test("a minimized keyboard's bar: its menu is waited for, and a press that opened none is made once more", async () => {
@@ -557,6 +565,7 @@ test("a minimized keyboard's bar: its menu is waited for, and a press that opene
 	const lost = await minimized({ opens: 2 });
 	assert.deepEqual([lost.clicks, lost.failed], [['bar', 'bar', 'show'], undefined]);
 	assert.match(lost.acted.join(), /"Keyboard" of the minimized keyboard's bar opened no menu, pressed once more/);
+	assert.deepEqual(lost.events, [{ event: 'pressed-again', why: 'menu' }]);
 });
 
 test("a minimized keyboard's menu whose press did nothing is pressed once more, and only while it still stands", { timeout: 60_000 }, async () => {
@@ -564,6 +573,7 @@ test("a minimized keyboard's menu whose press did nothing is pressed once more, 
 	const lost = await minimized({ opens: 1, shows: 2 });
 	assert.deepEqual([lost.clicks, lost.failed], [['bar', 'show', 'show'], undefined]);
 	assert.match(lost.acted.join(), /"Show Keyboard" of the minimized keyboard's menu did nothing in 5 s, the menu still there: pressed once more/);
+	assert.deepEqual(lost.events, [{ event: 'pressed-again', why: 'menu' }]);
 	const gone = await minimized({ opens: 1, keysCome: false, menuGoes: true });
 	assert.deepEqual(gone.clicks, ['bar', 'show'], 'a menu that closed took the press');
 	assert.match(gone.failed!, /\(for the minimized keyboard: "Keyboard", then "Show Keyboard"\); kept/);

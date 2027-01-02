@@ -79,9 +79,6 @@ export const CAMERA_REFUSED =
 	'**/XCUIElementTypeAlert[`label CONTAINS[c] "Access the Camera" OR label CONTAINS[c] "use your camera"`]' +
 	`/**/XCUIElementTypeButton[\`label IN {${[...DONT_ALLOW, 'Cancel'].map(quote).join(', ')}}\`]`;
 
-/** Every window over the page: alerts and sheets, the page's own `alert()` included. */
-export const WINDOWS = 'type IN {"XCUIElementTypeAlert", "XCUIElementTypeSheet"}';
-
 /** Alerts, sheets, and the region outside a popover or menu that closes it when touched. */
 export const COVERS = 'type IN {"XCUIElementTypeAlert", "XCUIElementTypeSheet"} OR name == "PopoverDismissRegion"';
 

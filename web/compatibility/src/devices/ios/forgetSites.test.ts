@@ -3,11 +3,14 @@
 // scenarios (CI run 52878852159). The device is a stand-in; the database is SQLite's own.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { tempFolder } from '../../core/temp.ts';
 import { DeviceDied, DeviceFault } from '../device.ts';
 import { tellsOfACrash, tellsOfTheBrowser } from './provision.ts';
 import { forgetSites, restore } from './settings.ts';
-import { CAMERA_DENIED_SQL, CAMERA_READ_SQL, SITE_TABLES_SQL, bodySize, forgetSitesSql } from './versions.ts';
+import { deniesCamera, denyCamera, forgetSitesIn } from './sitePreferences.ts';
+import { bodySize } from '../../config/iosText.ts';
 
 const ORIGIN = 'http://127.0.0.1:4000';
 
@@ -29,7 +32,6 @@ function phone({ forgets = true, named = 'safari' } = {}) {
 	const browser = new Proxy({}, { get: (_, call) => async () => (/^find/.test(String(call)) ? [] : Promise.reject(new DeviceFault("Safari's page menu stayed open"))) });
 	const d = {
 		core,
-		token: { check() {} },
 		native: { browser, native: async () => {}, window: async () => ({ width: 440, height: 956 }), bundle: 'com.apple.mobilesafari' },
 		sim: () => ({ terminateApp: async () => void did.push('end') }),
 		open: async (url: string) => void did.push(`open ${url}`),
@@ -83,23 +85,47 @@ test("only a failure of the device's side is answered so, and only in Safari", a
 	assert.deepEqual([...did, ...other.did], []);
 });
 
-test("every table with a row per site is emptied, and the camera's answer for all sites stays", () => {
-	const db = new DatabaseSync(':memory:');
+test("every table with a row per site is emptied, and the camera's answer for all sites stays", async () => {
+	await using folder = await tempFolder('sites');
+	const file = join(folder.path, 'PerSitePreferences.db');
+	using db = new DatabaseSync(file);
 	db.exec(`CREATE TABLE preference_values (id INTEGER PRIMARY KEY, domain TEXT, preference TEXT, preference_value);
 		CREATE TABLE default_preferences (id INTEGER PRIMARY KEY, preference TEXT, default_value);
 		CREATE TABLE "of ""others""" (domain TEXT);
-		CREATE TABLE metadata (key TEXT, value TEXT);
+		CREATE TABLE metadata (key TEXT, value TEXT, site INTEGER REFERENCES preference_values (id));
 		INSERT INTO preference_values (domain, preference, preference_value) VALUES ('127.0.0.1', 'PageZoom', 3);
 		INSERT INTO "of ""others""" VALUES ('127.0.0.1');
-		INSERT INTO metadata VALUES ('version', '7');`);
-	db.exec(CAMERA_DENIED_SQL);
-	const tables = db.prepare(SITE_TABLES_SQL).all().map((row) => String(row['name']));
+		INSERT INTO metadata VALUES ('version', '7', 1);`);
+	// Safari's own answer, allowing it, is there before.
+	db.exec("INSERT INTO default_preferences (preference, default_value) VALUES ('PerSitePreferencesCamera', 2), ('PerSitePreferencesAutoplay', 3)");
+	assert.equal(deniesCamera(file), false);
+	denyCamera(file);
+	const tables = forgetSitesIn(file);
 	assert.deepEqual(tables.sort(), ['of "others"', 'preference_values']);
-	db.exec(forgetSitesSql(tables));
 	const count = (table: string) => db.prepare(`SELECT count(*) AS n FROM "${table.replaceAll('"', '""')}"`).get()!['n'];
 	assert.deepEqual([...tables, 'metadata'].map(count), [0, 0, 1]);
-	assert.equal(db.prepare(CAMERA_READ_SQL).get()!['default_value'], 1);
-	db.close();
+	const answers = db.prepare('SELECT preference, default_value AS answer FROM default_preferences ORDER BY id').all();
+	assert.deepEqual(answers.map((row) => [row['preference'], row['answer']]), [['PerSitePreferencesAutoplay', 3], ['PerSitePreferencesCamera', 1]]);
+	assert.equal(deniesCamera(file), true);
+});
+
+test("a camera's answer the database does not keep is an error", async () => {
+	await using folder = await tempFolder('sites');
+	const file = join(folder.path, 'PerSitePreferences.db');
+	using db = new DatabaseSync(file);
+	db.exec(`CREATE TABLE default_preferences (preference TEXT, default_value);
+		CREATE TRIGGER allowed AFTER INSERT ON default_preferences BEGIN UPDATE default_preferences SET default_value = 2; END;`);
+	assert.throws(() => denyCamera(file), /kept the camera's default at 2 after it was set to 1 \(Deny\)/);
+});
+
+test("Safari's default_preferences table must have the columns written", async () => {
+	await using folder = await tempFolder('sites');
+	const file = join(folder.path, 'PerSitePreferences.db');
+	using db = new DatabaseSync(file);
+	assert.throws(() => denyCamera(file), /no default_preferences .*: no such table$/);
+	assert.equal(deniesCamera(file), false);
+	db.exec('CREATE TABLE default_preferences (preference TEXT, value)');
+	assert.throws(() => denyCamera(file), /no default_preferences .*: preference, value$/);
 });
 
 test("the simulator's shell and the driver are kept with the browser's crashes, other programs' are not", () => {

@@ -1,13 +1,14 @@
 // When the audit's line about fixed parts is Safari 26.0's own fault and the scenario may end as skipped
 // (src/suite/safariShift.ts): exactly 24 points short with no keyboard, and a plain page just as wrong in the
 // same browser. Anything else stays a failure.
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { targets } from '../config/matrix.ts';
 import type { Device } from '../devices/device.ts';
-import { ADRIFT, BARE_TOO } from '../page/options.ts';
+import { sentence, type AuditFinding } from '../page/findings.ts';
 import { begin, type Context } from './context.ts';
-import { audit } from './steps.ts';
+import { audit } from './check.ts';
 import { mayShift, plainToo, SafariShift, short, type Look } from './safariShift.ts';
 
 /** The study plan and the plain page as the iPhone with 26.0 gave them (rented Mac, 27 Dec 2026). */
@@ -15,13 +16,13 @@ const app: Look = { width: 393, inner: 739, shown: 715, top: null, keyboard: fal
 const plain: Look = { ...app, top: -24 };
 const right: Look = { ...app, shown: 739, top: 0 };
 
-const bar = `${ADRIFT}nav.tabbar "Navigazione principale"${BARE_TOO}`;
-const under = 'The end of the page stays under the tab bar: dd.value "2024/25"';
+const bar: AuditFinding = { rule: 'adrift', at: 'nav.tabbar "Navigazione principale"', bareToo: true };
+const under: AuditFinding = { rule: 'end-hidden', at: 'dd.value "2024/25"', how: 'under the tab bar' };
 
 beforeEach(() => begin({ unprevented: new Set() } as unknown as Context));
 
 /** An iPhone whose app page has the problems, whose windows read as given, and what it was asked to do. */
-function phone(problems: string[], at: Look, then: Look, broken = false) {
+function phone(problems: AuditFinding[], at: Look, then: Look, broken = false) {
 	const done: string[] = [];
 	const calls: unknown[][] = [];
 	let on = at;
@@ -85,7 +86,7 @@ describe('the audit’s problems with the fault', () => {
 	});
 
 	it('keep a part of the app’s that hangs in the page while Safari is as wrong', async () => {
-		const own = `${ADRIFT}a.fab "Modifica percorso"`;
+		const own: AuditFinding = { rule: 'adrift', at: 'a.fab "Modifica percorso"' };
 		const { shift } = phone([], app, plain);
 		assert.deepEqual(await shift.keep('the study plan', [bar, own]), [own]);
 	});
@@ -98,7 +99,7 @@ describe('the audit’s problems with the fault', () => {
 	it('come back when the plain page is right: the shift is the app’s own', async () => {
 		const { shift } = phone([], app, right);
 		assert.deepEqual(await shift.keep('the study plan', [bar]), []);
-		assert.deepEqual(await shift.judge(), [`the study plan: ${bar}`]);
+		assert.deepEqual(await shift.judge(), [`the study plan: ${sentence(bar)}`]);
 	});
 
 	it('come back, all of them, when the plain page explains only one', async () => {
@@ -108,13 +109,13 @@ describe('the audit’s problems with the fault', () => {
 		device.call = (async (name: string, args: unknown[]) => (name === 'windowShown' ? app : read(name as 'windowShown', args as []))) as Device['call'];
 		await shift.keep('upright', [bar]);
 		device.call = read;
-		assert.deepEqual(await shift.judge(), [`turned: ${bar}`, `upright: ${bar}`]);
+		assert.deepEqual(await shift.judge(), [`turned: ${sentence(bar)}`, `upright: ${sentence(bar)}`]);
 	});
 
 	it('come back when the plain page cannot be asked', async () => {
 		const { shift } = phone([], app, plain, true);
 		await shift.keep('the study plan', [bar]);
-		assert.deepEqual(await shift.judge(), [`the study plan: ${bar}`, 'The plain page could not be asked: the page did not load']);
+		assert.deepEqual(await shift.judge(), [`the study plan: ${sentence(bar)}`, 'The plain page could not be asked: the page did not load']);
 	});
 
 	it('stay in a window that is not short, and no plain page is asked', async () => {

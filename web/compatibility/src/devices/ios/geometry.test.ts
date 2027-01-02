@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PNG } from 'pngjs';
 import type { Viewport } from '../../page/contract.ts';
 import {
 	aboveFormBar,
-	crop,
-	decode,
-	encode,
 	estimate,
 	formBar,
 	learn,
@@ -16,8 +12,6 @@ import {
 	nativeControls,
 	screenBand,
 	nativeElements,
-	orient,
-	pngSize,
 	predict,
 	same,
 	toPoints,
@@ -102,19 +96,26 @@ test("the browser's own controls are read from the tree, the page's and the keyb
 	);
 });
 
+test('a label reads as it is written, and a sign in it loses no element', () => {
+	const named = (label: string) => `<AppiumAUT><XCUIElementTypeButton label="${label}" visible="true" x="1" y="2" width="3" height="4"/></AppiumAUT>`;
+	assert.deepEqual(nativeElements(named('Tasse &amp; pagamenti')).elements.map((e) => e.label), ['Tasse & pagamenti']);
+	assert.deepEqual(nativeElements(named('a > b')).elements.map((e) => e.label), ['a > b']);
+	assert.deepEqual(nativeElements('').elements, []);
+});
+
 test('the bars are measured from the browser’s controls, at least the status bar', () => {
 	const screen = { width: 390, height: 844 };
-	assert.deepEqual(nativeBars(SOURCE, screen, 47), { top: 47, bottom: 104 });
+	assert.deepEqual(nativeBars(nativeElements(SOURCE), screen, 47), { top: 47, bottom: 104 });
 	const top = SOURCE.replace('y="740"', 'y="54"');
-	assert.deepEqual(nativeBars(top, screen, 47), { top: 98, bottom: 54 });
+	assert.deepEqual(nativeBars(nativeElements(top), screen, 47), { top: 98, bottom: 54 });
 });
 
 test('the browser’s controls around the page are named, whatever their height on the screen', () => {
-	const names = nativeControls(SOURCE);
+	const names = nativeControls(nativeElements(SOURCE));
 	assert.ok(names.includes('Address') && names.includes('Back'), names.join(', '));
 	// A phone on its side: Safari's one bar is no lower than the status bar of the phone upright.
 	const turned = SOURCE.replace('y="740"', 'y="10"');
-	assert.deepEqual(nativeControls(turned), names);
+	assert.deepEqual(nativeControls(nativeElements(turned)), names);
 });
 
 test('the viewport box comes from the web view, the bars and the page’s own height', () => {
@@ -138,55 +139,6 @@ test('points from pixels', () => {
 test('a control that moved by more than a pixel', () => {
 	assert.equal(same({ x: 1, y: 2, width: 3, height: 4 }, { x: 1.5, y: 2.9, width: 3, height: 4 }), true);
 	assert.equal(same({ x: 1, y: 2, width: 3, height: 4 }, { x: 1, y: 4, width: 3, height: 4 }), false);
-});
-
-/** A picture whose every pixel says where it is: red = x, green = y. */
-function picture(width: number, height: number) {
-	const png = new PNG({ width, height });
-	for (let y = 0; y < height; y++)
-		for (let x = 0; x < width; x++) {
-			const i = (y * width + x) * 4;
-			png.data[i] = x;
-			png.data[i + 1] = y;
-			png.data[i + 2] = 0;
-			png.data[i + 3] = 255;
-		}
-	return encode(png);
-}
-const pixel = async (png: Buffer, x: number, y: number) => {
-	const image = await decode(png);
-	const i = (y * image.width + x) * 4;
-	return [image.data[i], image.data[i + 1]];
-};
-
-test('a portrait buffer turned to landscape is turned upright', async () => {
-	const upright = await orient(await picture(3, 5), true);
-	assert.deepEqual(pngSize(upright), { width: 5, height: 3 });
-	// A quarter counter-clockwise: the portrait's top-right corner is the landscape's top-left.
-	assert.deepEqual(await pixel(upright, 0, 0), [2, 0]);
-	assert.deepEqual(await pixel(upright, 4, 0), [2, 4]);
-	assert.deepEqual(await pixel(upright, 0, 2), [0, 0]);
-	assert.deepEqual(await pixel(upright, 4, 2), [0, 4]);
-});
-
-test('pictures already upright are left alone', async () => {
-	const portrait = await picture(3, 5);
-	assert.equal(await orient(portrait, false), portrait);
-	const wide = await picture(5, 3);
-	assert.equal(await orient(wide, true), wide);
-});
-
-test('crop keeps the box, and scales it when asked', async () => {
-	const source = await picture(10, 10);
-	const cut = await crop(source, { x: 2, y: 3, width: 4, height: 5 });
-	assert.deepEqual(pngSize(cut), { width: 4, height: 5 });
-	assert.deepEqual(await pixel(cut, 0, 0), [2, 3]);
-	assert.deepEqual(await pixel(cut, 3, 4), [5, 7]);
-	const half = await crop(source, { x: 0, y: 0, width: 8, height: 8 }, { width: 4, height: 4 });
-	assert.deepEqual(pngSize(half), { width: 4, height: 4 });
-	// Each pixel is the mean of the two it stands for.
-	assert.deepEqual(await pixel(half, 0, 0), [1, 1]);
-	assert.deepEqual(await pixel(half, 3, 3), [7, 7]);
 });
 
 test('screenBand: the part of the window the screen shows, from the marks it showed', () => {
@@ -232,11 +184,11 @@ const barTree = (buttons = button('Previous', 21, 46) + button('Next', 80, 47) +
 const bar = { x: 0, y: 515, width: 402, height: 49 };
 
 test("formBar: Safari's bar over the keys by its three buttons, and no other toolbar", () => {
-	assert.deepEqual(formBar(barTree()), bar);
-	assert.equal(formBar(barTree(button('Done', 335, 46))), undefined, 'a toolbar with Done alone');
-	assert.equal(formBar(barTree().replace('type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true"', 'type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="false"')), undefined, 'not shown');
+	assert.deepEqual(formBar(nativeElements(barTree())), bar);
+	assert.equal(formBar(nativeElements(barTree(button('Done', 335, 46)))), undefined, 'a toolbar with Done alone');
+	assert.equal(formBar(nativeElements(barTree().replace('type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true"', 'type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="false"'))), undefined, 'not shown');
 	const page = barTree().replace('height="874"></XCUIElementTypeWebView>', 'height="874">') .replace('</XCUIElementTypeToolbar>', '</XCUIElementTypeToolbar></XCUIElementTypeWebView>');
-	assert.equal(formBar(page), undefined, "the page's own toolbar");
+	assert.equal(formBar(nativeElements(page)), undefined, "the page's own toolbar");
 });
 
 test('aboveFormBar: only where the visible part Safari tells of ends between the bar and the keys', () => {

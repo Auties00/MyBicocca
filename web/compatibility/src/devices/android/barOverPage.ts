@@ -6,7 +6,7 @@
 // the Password row under it (device run 52738710207). The page's own content takes the tap where the finger is.
 // The cause, read from Firefox's and Android's sources and not proven by a run: with animations off Android's layout drops the one message that the bar moved;
 // from Firefox 133 the page is moved by a second way. The page cannot tell, and cannot move Firefox's bar.
-// A student ends it with a scroll that moves the bar; so does the suite, before a press (device.ts), and says so.
+// A student ends it with a scroll that moves the bar; so does the suite, before a press (input/scroll.ts), and says so.
 
 /**
  * What a press's failure says where the bar lay over the page as it was made, a layer open (no scroll ends it
@@ -32,6 +32,20 @@ export async function scrolledOff(over: () => Promise<number | undefined>, scrol
 		still = await over();
 	} while (still !== undefined && scrolls < most);
 	return { still, scrolls };
+}
+
+/** Less than this (CSS px) from its top a page counts as at it: a finger drawn down there has Firefox load it again. */
+const AT_TOP = 8;
+
+/**
+ * Brings a bar that was folded away back by a finger: up the page a little, and down again. Not down where the page
+ * then still stands at its top, for it has nothing to scroll. Firefox would load it again for that. Whether it did.
+ */
+export async function backByFinger(does: { up: () => Promise<void>; scrolled: () => Promise<number>; down: () => Promise<void> }): Promise<boolean> {
+	await does.up();
+	if ((await does.scrolled()) < AT_TOP) return false;
+	await does.down();
+	return true;
 }
 
 /** What the report says of it. */
@@ -64,12 +78,9 @@ export async function barBetweenPages(does: { foot?: boolean; over: () => Promis
 	return `Setup: Firefox's address bar ${lay} between two scenarios (Firefox up to ${LAST_FIREFOX}, ${does.foot ? '' : 'bar on top, '}animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
 }
 
-/**
- * The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. So is one that says
- * at its end what the control waits for: the steps read it there and wait on (suite/steps.ts `onceFree`, `pressSteadily`).
- */
+/** The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. */
 export function withBarOver(error: unknown, sign: string | undefined): unknown {
-	if (sign && error instanceof Error && !error.message.endsWith(sign) && !/: (busy|disabled|missing)$/.test(error.message)) error.message += `; ${sign}`;
+	if (sign && error instanceof Error && !error.message.endsWith(sign)) error.message += `; ${sign}`;
 	return error;
 }
 

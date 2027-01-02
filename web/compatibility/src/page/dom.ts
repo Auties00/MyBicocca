@@ -1,5 +1,6 @@
 // Helpers shared by the page's checks. Nothing here runs on import.
 import type { Viewport } from './contract.ts';
+import type { AuditFinding } from './findings.ts';
 
 /** Any element that can be pressed, with what a field has where it is one. */
 export type Control = HTMLElement &
@@ -402,8 +403,8 @@ const unread = new Map<string, { at: string; more: number }>();
  * What `read` finds, one after the other. Where it throws, what it had found stays, and `couldNotRead`
  * says where it was: one element that cannot be read must not cost all the rest.
  */
-export function collect(at: Element | string, read: () => Iterable<string | undefined>): string[] {
-	const found: string[] = [];
+export function collect<T>(at: Element | string, read: () => Iterable<T | undefined>): T[] {
+	const found: T[] = [];
 	try {
 		for (const problem of read()) if (problem) found.push(problem);
 	} catch (error) {
@@ -420,11 +421,9 @@ export function notRead(at: Element | string, error: unknown) {
 	else unread.set(why, { at: typeof at === 'string' ? at : describe(at), more: 0 });
 }
 
-/** What threw since it was last asked, as problems. */
-export function couldNotRead(): string[] {
-	const all = [...unread].map(
-		([why, { at, more }]) => `The audit could not read ${at}${more ? ` and ${more} more` : ''}: ${why}`
-	);
+/** What threw since it was last asked, as findings. */
+export function couldNotRead(): AuditFinding[] {
+	const all = [...unread].map(([why, { at, more }]) => ({ rule: 'unread' as const, at, more, why }));
 	unread.clear();
 	return all;
 }

@@ -17,6 +17,9 @@
 // - Popups are prevented while provisioning; `popups.answer` is only the fallback.
 import type { z } from 'zod';
 import type { Browser as BrowserSchema, DeviceInfo as DeviceInfoSchema } from '../config/schema.ts';
+import { find, MachineError, SuiteError } from '../core/errors.ts';
+import type { ScenarioEvent } from '../contracts/outcome.ts';
+import type { Sought } from '../page/contract.ts';
 import type { PageApi } from '../page/index.ts';
 
 export type Browser = z.infer<typeof BrowserSchema>;
@@ -25,8 +28,8 @@ export type Browser = z.infer<typeof BrowserSchema>;
 export type DeviceInfo = z.infer<typeof DeviceInfoSchema>;
 
 /** Thrown when the browser or its driver stopped answering. */
-export class DeviceDied extends Error {
-	override name = 'DeviceDied';
+export class DeviceDied extends MachineError {
+	override readonly code = 'device-died';
 }
 
 /**
@@ -34,8 +37,34 @@ export class DeviceDied extends Error {
  * browser, system or device. The suite turns it into a skip with the message as the reason; any other
  * error is a failure.
  */
-export class Unsupported extends Error {
-	override name = 'Unsupported';
+export class Unsupported extends SuiteError {
+	readonly code = 'unsupported';
+}
+
+/**
+ * A control no finger can press now, none being down yet: what the page's `seek` says of it, or that it went
+ * after `seek` had marked it (`gone`). A finding about the page, not a fault of the machine.
+ */
+export class NotPressable extends SuiteError {
+	readonly code = 'not-pressable';
+	readonly why: Exclude<Sought, 'found'> | 'gone';
+	/** What keeps each match of the selector from a press, in the page's words (`unseen`); empty where nothing matches. */
+	readonly unseen: string;
+	constructor(message: string, why: NotPressable['why'], unseen = '') {
+		super(message);
+		this.why = why;
+		this.unseen = unseen;
+	}
+}
+
+/** A press that would reach something else than its control: what the page says lies there (`aimed`). */
+export class PressCovered extends SuiteError {
+	readonly code = 'press-covered';
+	readonly by: string;
+	constructor(message: string, by: string) {
+		super(message);
+		this.by = by;
+	}
 }
 
 /**
@@ -46,8 +75,8 @@ export class Unsupported extends Error {
  * does not answer). When in doubt, a failure is left unmarked: unmarked costs run time, marked wrongly
  * hides findings.
  */
-export class DeviceFault extends Error {
-	override name = 'DeviceFault';
+export class DeviceFault extends MachineError {
+	override readonly code: string = 'device-fault';
 }
 
 /**
@@ -57,7 +86,7 @@ export class DeviceFault extends Error {
  * (suite/context.ts `ranAgainFor`). A browser or page that hangs answers that screenshot and is no such fault.
  */
 export class SimulatorStill extends DeviceFault {
-	override name = 'SimulatorStill';
+	override readonly code = 'simulator-still';
 	/** Seconds without an answer: the touch's bound and the screenshot's wait. */
 	readonly stillFor: number;
 	constructor(message: string, stillFor: number) {
@@ -67,18 +96,13 @@ export class SimulatorStill extends DeviceFault {
 }
 
 /** Whether the error, or one of its causes, is a DeviceFault. */
-export function isDeviceFault(error: unknown): boolean {
-	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof DeviceFault) return true;
-	return false;
-}
+export const isDeviceFault = (error: unknown): boolean => find(error, DeviceFault) !== undefined;
 
 /**
  * Thrown by every method of a lease once it has been abandoned (a scenario given up on its time): the
  * calls it left running end, and none reaches the next scenario's browser.
  */
-export class Abandoned extends Error {
-	override name = 'Abandoned';
-}
+export { Abandoned } from '../core/lease.ts';
 
 /** A control as messages name it: its selector, and the text `seek` looks for in it. */
 export function describeControl(what: { css: string; text?: string }): string {
@@ -166,7 +190,7 @@ export interface Device {
 	open(url: string): Promise<void>;
 	/**
 	 * The same, in a browser started anew where a keyboard opened in it earlier left a mark that lasts until it
-	 * ends (Safari on iOS 26.0, ios/versions.ts `keepsKeyboardMark`). Absent where no browser keeps one.
+	 * ends (Safari on iOS 26.0, config/ios.ts `keepsKeyboardMark`). Absent where no browser keeps one.
 	 */
 	openUnmarked?: (url: string) => Promise<void>;
 	back(): Promise<void>;
@@ -218,6 +242,8 @@ export interface Device {
 	resetNotes?: () => string[];
 	/** What the device did of its own during the scenario, worth saying with it (Android: a first swipe made again); taken once. */
 	actionNotes?: () => string[];
+	/** Of these, what the report counts, as data; taken once. */
+	events?: () => ScenarioEvent[];
 	/**
 	 * The texts on the screen as its accessibility tree has them (Android; a node's description where it
 	 * has no text): each with whether it lies in the page's view, whether its top edge and its bottom

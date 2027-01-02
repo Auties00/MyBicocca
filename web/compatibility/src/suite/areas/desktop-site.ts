@@ -3,10 +3,8 @@
 // foldable whose browser does (Firefox 152: its other scenarios run on the desktop site, as a student
 // gets it). The pages and the dialog must work either way.
 import { area, scenario, skip } from '../context.ts';
-import { openPin } from '../layers.ts';
+import { auditInTurn } from '../layers.ts';
 import { apply } from '../settings.ts';
-import { audit, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
 
 area((c) => {
 	const ipad = c.target.kind === 'ios' && c.target.family === 'tablet';
@@ -27,13 +25,6 @@ area((c) => {
 			if (large && !desktopSite && !(await d.call('asksDesktop', [], { again: true })))
 				skip(`${d.info.browser} asks for the mobile site here by default: every other scenario runs on it`);
 			await apply(d, { desktopSite });
-			const problems: string[] = [];
-			for (const route of ['services', 'calendar?view=week', 'elearning/5101', 'map']) {
-				await visit(d, c.site, route);
-				await audit(d, route).catch((e: unknown) => problems.push(messageOf(e)));
-			}
-			await openPin(d, c.site);
-			await audit(d, 'the dialog').catch((e: unknown) => problems.push(messageOf(e)));
-			if (problems.length) throw Error(problems.join(' || '));
+			await auditInTurn(d, c.site, ['services', 'calendar?view=week', 'elearning/5101', 'map']);
 		});
 });

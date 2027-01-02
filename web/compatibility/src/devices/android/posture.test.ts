@@ -37,6 +37,20 @@ function tablet(override?: { width: number; height: number }) {
 	return { h, set, rotation: () => rotation };
 }
 
+test('the dumps are compared once, as the screen leaves a turn, never between a turn and what follows it', async (t) => {
+	const lines: string[] = [];
+	t.mock.method(console, 'log', (line: string) => void lines.push(line));
+	const { h } = tablet({ width: 1200, height: 1920 });
+	await turn(h, true);
+	assert.deepEqual(lines, []);
+	await turn(h, false);
+	assert.equal(lines.length, 1);
+	assert.match(lines[0], /^Dumps compared, the screen turned, .*rotation DIFFERS: text 1,/);
+	await turn(h, true);
+	await turn(h, false);
+	assert.equal(lines.length, 1);
+});
+
 test('the natural shape is the size override, which Android lays out unturned, else the panel', async () => {
 	assert.deepEqual(await naturalShape(tablet({ width: 1200, height: 1920 }).h), { width: 1200, height: 1920 });
 	assert.deepEqual(await naturalShape(tablet().h), { width: 2560, height: 1600 });

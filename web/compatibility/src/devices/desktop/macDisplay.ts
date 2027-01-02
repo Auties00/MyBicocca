@@ -4,87 +4,36 @@
 // a 390×844 phone viewport nor Safari's 1280×800 window: every layer then reported its lowest
 // control "not drawn" (run 51154186076, macos-26-msedge and macos-26-safari). Nothing is
 // downloaded: CoreGraphics, through the Swift that Xcode puts on the images.
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { run } from '../../core/process.ts';
 import { FRAME, screenNeed, screenNeeds, sizeText, type Size, WINDOW } from './display.ts';
 
 /**
  * What macOS keeps of the screen besides the windows, in points: the menu bar (24 to 37 with a
  * notch) and the Dock along the bottom (the images keep it shown, some 70). The start measures the
- * room that is left (Desktop.checkScreen).
+ * room that is left (screenCheck.ts).
  */
 export const MAC_RESERVED: Size = { width: 0, height: 37 + 70 };
 
-/**
- * Lists the main display's modes (`mode WxH PWxPH refresh usable`, sizes in points, then pixels),
- * its current one (`current WxH PWxPH`) and, given a size in points, sets the usable mode of that
- * size with the most pixels (`set N`, CGCompleteDisplayConfiguration's result, then `after`).
- */
-export const MAC_DISPLAY_SWIFT = `import CoreGraphics
-import Foundation
-let display = CGMainDisplayID()
-let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
-let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []
-for m in modes {
-	print("mode \\(m.width)x\\(m.height) \\(m.pixelWidth)x\\(m.pixelHeight) \\(m.refreshRate) \\(m.isUsableForDesktopGUI() ? 1 : 0)")
-}
-if let m = CGDisplayCopyDisplayMode(display) {
-	print("current \\(m.width)x\\(m.height) \\(m.pixelWidth)x\\(m.pixelHeight)")
-}
-let args = CommandLine.arguments
-if args.count >= 3, let w = Int(args[1]), let h = Int(args[2]) {
-	let fitting = modes.filter { $0.width == w && $0.height == h && $0.isUsableForDesktopGUI() }
-	if let mode = fitting.max(by: { $0.pixelWidth < $1.pixelWidth }) {
-		var config: CGDisplayConfigRef?
-		CGBeginDisplayConfiguration(&config)
-		CGConfigureDisplayWithDisplayMode(config, display, mode, nil)
-		print("set \\(CGCompleteDisplayConfiguration(config, .permanently).rawValue)")
-	} else {
-		print("set none")
-	}
-	if let m = CGDisplayCopyDisplayMode(display) {
-		print("after \\(m.width)x\\(m.height) \\(m.pixelWidth)x\\(m.pixelHeight)")
-	}
-}
-`;
-
-export interface MacMode {
+const SizeSaid = z.object({ width: z.int(), height: z.int() });
+const MacMode = z.object({
 	/** In points: what the windows and the browser's CSS pixels are measured in. */
-	points: Size;
-	pixels: Size;
-	refresh: number;
-	usable: boolean;
-}
+	points: SizeSaid,
+	pixels: SizeSaid,
+	refresh: z.number(),
+	usable: z.boolean()
+});
+type MacMode = z.infer<typeof MacMode>;
 
-export interface MacDisplay {
-	modes: MacMode[];
-	current?: { points: Size; pixels: Size };
-	/** CGCompleteDisplayConfiguration's result, or `none` where no usable mode had the size. */
-	set?: number | 'none';
-	after?: { points: Size; pixels: Size };
-}
-
-const pair = (text: string): Size | undefined => {
-	const m = /^(\d+)x(\d+)$/.exec(text);
-	return m ? { width: Number(m[1]), height: Number(m[2]) } : undefined;
-};
-
-/** The Swift script's output. */
-export function parseMacDisplay(out: string): MacDisplay {
-	const display: MacDisplay = { modes: [] };
-	for (const line of out.split(/\r?\n/)) {
-		const [kind, a = '', b = '', refresh = '0', usable = '0'] = line.trim().split(/\s+/);
-		const points = pair(a);
-		const pixels = pair(b);
-		if (kind === 'mode' && points && pixels)
-			display.modes.push({ points, pixels, refresh: Number(refresh), usable: usable === '1' });
-		else if ((kind === 'current' || kind === 'after') && points && pixels) display[kind] = { points, pixels };
-		else if (kind === 'set') display.set = a === 'none' ? 'none' : Number(a);
-	}
-	return display;
-}
+/** What scripts/display.swift says. */
+export const MacDisplay = z.object({
+	modes: z.array(MacMode),
+	/** CGCompleteDisplayConfiguration's result; absent where no size was asked for, or no usable mode has it. */
+	set: z.int().optional(),
+	/** Its mode, after any change. */
+	current: MacMode.optional()
+});
 
 /** The modes in words, one size per line's worth: for the job's log. */
 export function macModesText(modes: readonly MacMode[]): string {
@@ -112,29 +61,20 @@ export function chooseMacMode(modes: readonly MacMode[], need: Size): MacMode | 
 		.sort((a, b) => area(a.points) - area(b.points) || b.pixels.width - a.pixels.width)[0];
 }
 
-function runSwift(args: string[] = []): MacDisplay {
-	const folder = mkdtempSync(join(tmpdir(), 'ci-display-'));
-	try {
-		const file = join(folder, 'display.swift');
-		writeFileSync(file, MAC_DISPLAY_SWIFT);
-		const done = spawnSync('xcrun', ['swift', file, ...args], { encoding: 'utf8', timeout: 180_000 });
-		if (done.error) throw done.error;
-		if (done.status !== 0)
-			throw Error(`The display script failed (${done.status}): ${(done.stderr || done.stdout).trim().slice(-800)}`);
-		return parseMacDisplay(done.stdout);
-	} finally {
-		rmSync(folder, { recursive: true, force: true });
-	}
+/** Reads the main display; given a size in points, sets it first (scripts/display.swift). */
+async function runSwift(args: string[] = []) {
+	const { stdout } = await run('xcrun', ['swift', fileURLToPath(new URL('./scripts/display.swift', import.meta.url)), ...args], { limit: 180_000 });
+	return MacDisplay.parse(JSON.parse(stdout));
 }
 
 /**
  * Sets the main display to the smallest usable mode that holds the suite's windows, and returns
- * the screen in pixels, which the start checks the browser sees (Desktop.checkScreen) and the
+ * the screen in pixels, which the start checks the browser sees (screenCheck.ts) and the
  * evidence records. Fails, listing the modes, where none is big enough or the mode does not take.
+ * `target`: its id, which names it in a failure.
  */
-/** Sets the Mac's display for a target (its id names it in a failure) and returns its size in pixels. */
-export function macScreen(target: string): Size {
-	const before = runSwift();
+export async function macScreen(target: string): Promise<Size> {
+	const before = await runSwift();
 	const need = macNeed();
 	console.log(
 		`The display offers ${macModesText(before.modes)}; it is at ${before.current ? `${sizeText(before.current.points)} (${sizeText(before.current.pixels)} pixels)` : 'an unknown mode'}. The suite's windows, the browser's frame and macOS's bars take ${sizeText(need)} points`
@@ -149,11 +89,11 @@ export function macScreen(target: string): Size {
 		console.log(`The display is at ${sizeText(mode.points)} already`);
 		return mode.pixels;
 	}
-	const after = runSwift([String(mode.points.width), String(mode.points.height)]);
-	if (after.set !== 0 || !same(after.after?.points, mode.points))
+	const after = await runSwift([String(mode.points.width), String(mode.points.height)]);
+	if (after.set !== 0 || !same(after.current?.points, mode.points))
 		throw Error(
-			`${target}: setting the display to ${sizeText(mode.points)} failed (result ${after.set}); it is at ${after.after ? sizeText(after.after.points) : 'an unknown mode'}`
+			`${target}: setting the display to ${sizeText(mode.points)} failed (result ${after.set ?? 'none'}); it is at ${after.current ? sizeText(after.current.points) : 'an unknown mode'}`
 		);
-	console.log(`Display set to ${sizeText(mode.points)} (${sizeText(after.after!.pixels)} pixels)`);
-	return after.after!.pixels;
+	console.log(`Display set to ${sizeText(mode.points)} (${sizeText(after.current!.pixels)} pixels)`);
+	return after.current!.pixels;
 }

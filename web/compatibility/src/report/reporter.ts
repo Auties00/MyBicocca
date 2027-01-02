@@ -1,5 +1,5 @@
 // The suite's node:test reporter: one CTRF report per screen configuration, written with npm `ctrf`
-// to `<results>/ctrf.json` (src/report/contract.ts, src/report/build.ts). It runs in the
+// to `<results>/ctrf.json` (src/contracts/report.ts, src/report/build.ts). It runs in the
 // configuration's own process, next to the tests (isolation none), so it reads the context and what
 // `install`'s hooks recorded.
 //
@@ -28,10 +28,11 @@
 import { join } from 'node:path';
 import type { TestEvent } from 'node:test/reporters';
 import { validate } from 'ctrf';
+import { DeviceDied } from '../devices/device.ts';
 import { type Context, context as currentContext } from '../suite/context.ts';
 import { type Raw, buildReport, save, saveSync } from './build.ts';
 import { remembered } from '../suite/locations.ts';
-import { INTERRUPTED } from './contract.ts';
+import { INTERRUPTED } from '../contracts/report.ts';
 import { type Entry, type Recorder, errorText, recorderFor } from './evidence.ts';
 import { fromMachinery } from './kind.ts';
 import { REPORT_FILE } from './names.ts';
@@ -61,7 +62,7 @@ function failure(error: unknown) {
 	return {
 		message: message.slice(0, 8000),
 		trace: source instanceof Error && source.stack ? source.stack.slice(0, 16000) : undefined,
-		errorName: source instanceof Error ? source.name : undefined,
+		error: source,
 		failureType: failed?.failureType,
 		machinery: fromMachinery(source)
 	};
@@ -129,7 +130,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 			}
 		};
 		/** A scenario without a result yet, as the report has it meanwhile: failed if it already had, else interrupted. */
-		const unfinished = ({ name, started, error, machinery }: Entry, signal: NodeJS.Signals): Raw => {
+		const unfinished = ({ name, started, error, thrown, machinery }: Entry, signal: NodeJS.Signals): Raw => {
 			const raw: Raw = {
 				name,
 				suite: stack.slice(0, Math.max(0, stack.lastIndexOf(name))),
@@ -138,6 +139,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 				duration: now() - started,
 				reported: now(),
 				...(error === undefined ? {} : { message: error }),
+				error: thrown,
 				machinery,
 				notes: []
 			};
@@ -178,6 +180,8 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		};
 		try {
 			for await (const event of source) {
+				// Of node:test's many events, the ones a report is made of.
+				// eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
 				switch (event.type) {
 					case 'test:start':
 						stack[event.data.nesting] = event.data.name;
@@ -228,8 +232,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 								break;
 							}
 							if (data.todo !== undefined) {
-								raw.status = 'pending';
-								raw.rawStatus = 'todo';
+								Object.assign(raw, { status: 'pending', rawStatus: 'todo', said: f.message, error: f.error, machinery: f.machinery });
 								raw.message = typeof data.todo === 'string' ? `${data.todo} (failed: ${f.message.split('\n')[0]})` : f.message;
 								record(raw, data.nesting, place);
 								yield line(raw);
@@ -245,12 +248,12 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 										? `A hook failed: ${f.message}`
 										: f.message,
 								trace: f.trace,
-								errorName: f.errorName,
+								error: f.error,
 								failureType: f.failureType,
 								machinery: f.machinery
 							});
 							if (rec.stopped && rec.cutShort(raw.name)) raw = interruptedBy(rec.stopped, raw);
-							else if (f.errorName === 'DeviceDied') rec.declareDeath(raw.name, f.message);
+							else if (f.error instanceof DeviceDied) rec.declareDeath(raw.name, f.message);
 						}
 						record(raw, data.nesting, place);
 						yield line(raw);
@@ -293,6 +296,3 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		yield `${s.passed} passed, ${s.failed} failed, ${s.skipped} skipped${s.pending ? `, ${s.pending} todo` : ''} · ${join(ctx.results, REPORT_FILE)}\n`;
 	};
 }
-
-/** For `--test-reporter`: the suite's current context. */
-export default reporter();

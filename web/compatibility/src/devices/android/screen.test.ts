@@ -4,7 +4,8 @@ import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { makeBuilds } from '../../site/sampleBuilds.ts';
 import { serveWith } from '../../site/server.ts';
-import { deviceFault } from '../../suite/context.ts';
+import { messageOf } from '../../errors.ts';
+import { isDeviceFault } from '../device.ts';
 import { apiLevel } from './pins.ts';
 import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, reachSite, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, screenOn, threeButtonsOnPie, type Overlays } from './screen.ts';
 
@@ -113,13 +114,19 @@ test('device names and physical sizes', () => {
 
 // Every screen the matrix runs, on an image of its API level as AOSP ships it: what the
 // configuration asks for must exist there.
-for (const t of targets)
-	if (t.kind === 'android') {
+test('every screen of the matrix can be set on its API level', () => {
+	const wrong = targets.flatMap((t) => {
+		if (t.kind !== 'android') return [];
 		const api = apiLevel(t.api);
-		test(`the matrix's ${t.id} screens can be set`, () => {
+		try {
 			for (const screen of t.screens) screenCommands(screen, pixel5, image(api), api);
-		});
-	}
+			return [];
+		} catch (error) {
+			return [`${t.id}: ${messageOf(error)}`];
+		}
+	});
+	assert.deepEqual(wrong, []);
+});
 
 test('a touch lands on the panel where the display shows the point, however it is turned and fitted', () => {
 	const display = { width: 1440, height: 3200 };
@@ -193,9 +200,9 @@ test("a device that reaches the site on no port, or not at all, is the machine's
 		return { prod: 1000, demo: 2000, moves: 0, async move() { this.moves++; this.prod = ++next; } };
 	};
 	const full = site();
-	await assert.rejects(reachSite(device(() => true), full), (error: Error) => deviceFault(error) && /^The device had each of 5 ports for the site in use, last 2004: /.test(error.message));
+	await assert.rejects(reachSite(device(() => true), full), (error: Error) => isDeviceFault(error) && /^The device had each of 5 ports for the site in use, last 2004: /.test(error.message));
 	assert.equal(full.moves, 4);
 	const gone = site();
-	await assert.rejects(reachSite(device(() => true, 'adb: device offline'), gone), (error: Error) => deviceFault(error) && /does not reach the site's port 1000: adb: device offline$/.test(error.message));
+	await assert.rejects(reachSite(device(() => true, 'adb: device offline'), gone), (error: Error) => isDeviceFault(error) && /does not reach the site's port 1000: adb: device offline$/.test(error.message));
 	assert.equal(gone.moves, 0, 'another port does not help there');
 });

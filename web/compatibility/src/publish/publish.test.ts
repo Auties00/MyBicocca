@@ -7,15 +7,18 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
 import { encode } from 'uqr';
-import { GROUPS, SETUP_STOPPED_STEP, groupOf, jobName } from '../config/groups.ts';
+import { GROUPS, SETUP_STOPPED_STEP, groupOf, jobName, targetOfJob } from '../config/groups.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
 import { FONTS, PAGE_FILES, pageFile, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { summaryText } from './comment.ts';
 import { LINK_TEXT, MARKER } from './github.ts';
-import { buildModel, problemId } from './page/model.ts';
+import { checkKey, empty } from './history.ts';
+import { buildModel, deviceWords, problemId } from './page/model.ts';
+import { newer, pointPullRequest } from './page/upload.ts';
 import { pageWords, plainTitle } from './page/words.ts';
+import type { Kind } from '../report/kind.ts';
 import { type JobResult, Jobs, Matrix, collect, readJson } from './load.ts';
 import { publish, referenced, runContext } from './run.ts';
 import { r2Env } from './store.ts';
@@ -112,6 +115,48 @@ describe('reading a run', () => {
 	});
 });
 
+describe('a device passes only', () => {
+	/** The run with every failed check passed, so that only the jobs and the files left can tell. */
+	let root: string;
+	beforeEach(() => {
+		root = copy('green-');
+		for (const report of ['report-ubuntu-24.04-chrome/run', 'report-android-35-chrome-phone/0']) {
+			const file = join(root, report, 'ctrf.json');
+			const read = JSON.parse(readFileSync(file, 'utf8'));
+			for (const t of read.results.tests) if (t.status === 'failed') t.status = 'passed';
+			writeFileSync(file, JSON.stringify(read));
+		}
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+	/** How a device counts when its job ended so. */
+	const ended = (id: string, how: { conclusion: string; runner_name?: string }) => {
+		const jobs = readJson(join(root, 'jobs.json'), Jobs, 'jobs').map((j) => (targetOfJob(j.name) === id ? { ...j, ...how } : j));
+		const { status, why } = byId(collect(root, { jobs, matrix: targets }), id);
+		return why === undefined ? [status] : [status, why];
+	};
+
+	test('when its job passed too: a whole report without a failure is not enough', () => {
+		const id = 'ubuntu-24.04-chrome';
+		assert.deepEqual(ended(id, { conclusion: 'success' }), ['passed']);
+		assert.deepEqual(ended(id, { conclusion: 'failure' }), ['broken', 'the job ended in failure']);
+		assert.deepEqual(ended(id, { conclusion: 'timed_out' }), ['broken', 'the job ended in timed_out']);
+		assert.deepEqual(ended(id, { conclusion: 'cancelled' }), ['cancelled', 'cancelled']);
+	});
+
+	test('when each of its screen configurations left a report', () => {
+		const id = 'android-35-chrome-phone';
+		assert.deepEqual(ended(id, { conclusion: 'success' }), ['passed']);
+		rmSync(join(root, 'report-android-35-chrome-phone/1'), { recursive: true });
+		assert.deepEqual(ended(id, { conclusion: 'success' }), ['broken', 'stopped early'], 'the second of its two screens is missing');
+	});
+
+	test('when a machine took it: one that none took is said so, apart from one that was cancelled', () => {
+		const id = 'macos-15-safari';
+		assert.deepEqual(ended(id, { conclusion: 'cancelled', runner_name: '' }), ['not run', 'no runner took it, in any wave']);
+		assert.deepEqual(ended(id, { conclusion: 'cancelled', runner_name: 'GitHub Actions 7' }), ['cancelled', 'cancelled before any check']);
+	});
+});
+
 describe('the report page’s data', () => {
 	const model = (jobs = load(), more: Partial<Parameters<typeof buildModel>[0]> = {}) =>
 		buildModel({ jobs, sha: '0123456789abcdef', run: { id: '9', attempt: '2' }, pr: 7, state: 'done', has: (p) => !p.includes('003-map'), today: TODAY, ...more });
@@ -186,6 +231,67 @@ describe('the report page’s data', () => {
 		]);
 	});
 
+	test('a failure that comes and goes on main is flaky: from four runs there, and a flip in five', () => {
+		const chrome = byId(load(), 'ubuntu-24.04-chrome');
+		const configuration = chrome.configurations[0];
+		const failing = configuration.scenarios.find((s) => s.test.status === 'failed')!;
+		/** The state of that failure when main's runs of it ended so (p passed, f failed), oldest first. */
+		const after = (runs: string) => {
+			const history = empty();
+			history.checks[checkKey(chrome.id, configuration, failing)] = [...runs].map((r, i) => [String(i), r === 'p' ? 'passed' : 'failed', 1000]);
+			const row = model(load(), { history }).report.problems.find((p) => p.check === failing.test.name)!;
+			return [row.state, row.flakeRate];
+		};
+		assert.deepEqual(after('pfp'), ['new', 1], 'three runs say too little');
+		assert.deepEqual(after('ppfp'), ['flaky', 0.67]);
+		assert.deepEqual(after('pppppf'), ['flaky', 0.2], 'one flip in five');
+		assert.deepEqual(after('ppppppf'), ['new', 0.17], 'one in six');
+		assert.deepEqual(after('ffff'), ['new', 0], 'always red is not flaky');
+	});
+
+	test('a check that never ran is no new failure of the app', () => {
+		const jobs = load();
+		const failing = byId(jobs, 'ubuntu-24.04-chrome').configurations[0].scenarios.find((s) => s.test.status === 'failed')!;
+		failing.test.message = 'Not run: the browser did not start';
+		const { report } = model(jobs.filter((j) => j.id === 'ubuntu-24.04-chrome'));
+		assert.deepEqual(report.problems.map((p) => [p.check, p.state]), [[failing.test.name, 'not run']]);
+		assert.deepEqual([report.totals.checks.failed, report.totals.checks.notRun], [0, 1]);
+	});
+
+	test('says whose failure it is: the product’s if any place says so, unknown when none says', () => {
+		const kinds = (chrome: Kind | undefined, android: Kind | undefined) => {
+			const jobs = load();
+			const of = (id: string, kind: Kind | undefined) => {
+				const s = byId(jobs, id).configurations[0].scenarios.find((s) => s.test.name.startsWith('the exam dialog fits'))!;
+				s.test.message = 'The dialog overflows the viewport by 12 px';
+				s.extra.kind = kind;
+			};
+			of('ubuntu-24.04-chrome', chrome);
+			of('android-35-chrome-phone', android);
+			const row = model(jobs).report.problems.find((p) => p.check.startsWith('the exam dialog fits'))!;
+			assert.equal(row.devices, 2, 'one problem on two devices');
+			return row.kind;
+		};
+		assert.equal(kinds('infrastructure', 'product'), 'product');
+		assert.equal(kinds('infrastructure', 'unknown'), 'unknown');
+		assert.equal(kinds('infrastructure', 'infrastructure'), 'infrastructure');
+		assert.equal(kinds('infrastructure', undefined), 'unknown', 'a report without the word');
+	});
+
+	test('a device the gate does not count says why: report only, or quarantined until its last day', () => {
+		const tagged = (today: string) => Object.fromEntries(model(load(), { today }).report.devices.filter((d) => d.tags.length).map((d) => [d.id, d.tags]));
+		assert.deepEqual(tagged('2027-01-31'), { 'ubuntu-24.04-chrome-beta': ['report only'], 'windows-2025-msedge': ['quarantined until 2027-01-31'] });
+		assert.deepEqual(tagged('2027-02-01'), { 'ubuntu-24.04-chrome-beta': ['report only'] }, 'no longer the day after');
+	});
+
+	test('names a device the matrix no longer has by its id', () => {
+		const words = (id: string) => deviceWords({ id, configurations: [], status: 'not run' });
+		assert.equal(words('android-30-tablet-opera-part2'), 'Android 11 tablet, part 2');
+		assert.equal(words('ios-18.5-phone-2'), 'iPhone, iOS 18.5');
+		assert.equal(words('ios-26.1-tablet'), 'iPad, iOS 26.1');
+		assert.equal(words('toaster'), 'toaster');
+	});
+
 	test('the summary is a few plain lines and the link', () => {
 		const jobs = load();
 		jobs[0].configurations[0].scenarios.find((s) => s.test.status === 'failed')!.test.message = 'a [link](https://x) and <b>bold</b> | pipe';
@@ -202,7 +308,7 @@ describe('plain words', () => {
 			['page zoom 200%', 'services at zoom 200%: Covered: a.tab "Calendario" by nothing (at -29 of 108, scrolled 3786 of 3691); Covered: a.tab "E-learning" by nothing', 'Services at zoom 200%: the tab “Calendario” is covered'],
 			['a page left while it creates its storage', 'Exceptions: #9 asked another host, stopped: http://127.0.0.1:32961/favicon-32.png (http://127.0.0.1:37745/__ci/blank, img-src)', 'A page left while it creates its storage: an error: asked another host, stopped: /favicon-32.png'],
 			['text spacing (WCAG 1.4.12)', 'services with text spacing at its screen: Cannot be scrolled into view: a.inner.interactive "Tasse Pagamenti e fatture" (at 16,242 370x130; shown 0,0 402x216)', 'Services with text spacing at its screen: the link “Tasse Pagamenti e fatture” cannot be scrolled into view'],
-			['reduced motion: flows 1 of 2', 'sign-in-given-up: Step "press main button "Continua"": main button "Continua": no marker on the 1440×3200 screen: something hides the control (the keyboard, a bar, another window)', 'Sign in given up: the button “Continua”: something hides the control'],
+			['reduced motion: flows 1 of 3', 'sign-in-given-up: Step "press main button "Continua"": main button "Continua": no marker on the 1440×3200 screen: something hides the control (the keyboard, a bar, another window)', 'Sign in given up: the button “Continua”: something hides the control'],
 			['flow coffeecapp-password', 'coffeecapp-password: main input[type=password]: no click reached the page in 5 s', 'CoffeecApp password: the password field: no click reached the page in 5 s'],
 			['layer player-menu', 'player-menu: button[aria-label="Impostazioni"]: the browser cancelled the press', 'Player menu: the button “Impostazioni”: the browser cancelled the press']
 		];
@@ -957,6 +1063,19 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.equal(again.report.previous?.run, '10/1');
 	});
 
+	test('of a run started again, the later attempt has the page, whichever ends last', async () => {
+		const s3 = mockedS3();
+		const point = (run: string, attempt: string) => pointPullRequest(s3.store, 7, { run, attempt, sha: 'head1234567', folder: `../../runs/${run}/${attempt}/`, state: 'done' });
+		const read = (file: string) => JSON.parse(s3.objects.get(`web-compatibility/pr/7/${file}`)!.body.toString());
+		assert.equal(await point('9', '2'), true);
+		assert.equal(await point('9', '1'), false, 'the first attempt ends after the second');
+		assert.deepEqual([read('latest.json').run, read('latest.json').attempt], ['9', '2']);
+		assert.equal(await point('9', '10'), true);
+		assert.deepEqual(read('runs.json').runs.map((r: { attempt: string }) => r.attempt), ['10', '2', '1'], 'as numbers: 10 comes after 2');
+		assert.equal(newer({ run: '9', attempt: '2' }, { run: '9', attempt: '2' }), false, 'a run is not newer than itself');
+		assert.equal(newer({ run: '9', attempt: '7' }, { run: '10', attempt: '1' }), false, 'attempts count within one run only');
+	});
+
 	test('leaves the pull request’s page and comment when the PR moved on, the run was cancelled, or GitHub cannot be asked', async () => {
 		for (const [gh, noToken] of [
 			[github('newer99'), false],
@@ -1180,6 +1299,18 @@ describe('the environment and the files referred to', () => {
 		const ok = r2Env({ R2_ACCOUNT_ID: 'a1', R2_ACCESS_KEY_ID: 'b', R2_SECRET_ACCESS_KEY: 'c', R2_BUCKET: 'd', R2_PUBLIC_URL: 'https://r2.example/' });
 		assert.ok(ok.ok && ok.env.R2_PUBLIC_URL === 'https://r2.example');
 	});
+	test('takes a film’s chapters with it', () => {
+		const root = copy('chapters-');
+		try {
+			const run = 'report-ubuntu-24.04-chrome/run';
+			assert.ok(!referenced(root, load(root)).some((f) => f.endsWith('.vtt')), 'none was written');
+			for (const file of ['film.vtt', 'other.vtt']) writeFileSync(join(root, run, file), 'WEBVTT\n');
+			assert.deepEqual(referenced(root, load(root)).filter((f) => f.endsWith('.vtt')), [`${run}/film.vtt`], 'the film’s, not every file of the kind');
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	test('never refers to a file outside the reports folder, a missing one, or an empty film', () => {
 		const jobs = load();
 		const chrome = byId(jobs, 'ubuntu-24.04-chrome');

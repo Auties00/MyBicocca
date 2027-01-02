@@ -47,12 +47,6 @@ export interface Site {
 	 */
 	language: string;
 	/**
-	 * Also stores `language` as the app's own choice (`mybicocca:language`, `PARAGLIDE_LOCALE`) where
-	 * none is stored yet, for a scenario that needs a chosen language rather than the system's. False
-	 * unless a scenario sets it; `reset` puts it back.
-	 */
-	seedLanguage: boolean;
-	/**
 	 * Loses the page's storage just before its Nth IndexedDB transaction (the scenarios use 1, 2, 3,
 	 * 5, 8), so the loss lands exactly between two reads, on every device alike.
 	 */

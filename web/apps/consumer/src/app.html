@@ -857,8 +857,11 @@
 					var narrow = Math.min(screen.width, screen.height);
 					// In a free window of its own Firefox goes on telling the whole screen's width there: a
 					// third of the page was a pan away. Its outerWidth follows the window, a few pixels too
-					// small also where the window fills the screen: asked only where it is clearly less.
-					if (narrow < 320 && outerWidth > 0 && outerWidth < 0.9 * narrow) narrow = outerWidth;
+					// small also where the window fills the screen: asked only where it is clearly less. Firefox
+					// draws in whole 60ths of a pixel, the nearest, and outerWidth leaves that out: 107 of the
+					// 120 pixels of a phone with the text at 400 % (Firefox 122).
+					var least = Math.min(0.9, 1 - (window.devicePixelRatio || 1) / 60);
+					if (narrow < 320 && outerWidth > 0 && outerWidth < least * narrow) narrow = outerWidth;
 					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
 					// Not the width on its side: the browser itself widens the page to what is visible, and
 					// Firefox 136 tells which way the screen stands one turn late.

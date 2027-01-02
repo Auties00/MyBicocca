@@ -33,7 +33,7 @@ import {
 	ensureScreen,
 	holding,
 	killTree,
-	listProcessesLater,
+	listProcesses,
 	ownChild,
 	processAt,
 	processesWith,
@@ -41,12 +41,8 @@ import {
 } from './processes.ts';
 import { macScreen } from './macDisplay.ts';
 import { NoVirtualDisplay, virtualScreen } from './virtualDisplay.ts';
-import {
-	installArtifact,
-	readLock,
-	resolveChromedriver,
-	resolveRelease
-} from './releases.ts';
+import { readLock } from '../../config/releases.ts';
+import { installArtifact, resolveChromedriver, resolveRelease } from '../releases.ts';
 
 /**
  * Gives a Windows runner a screen that holds, at the target's scaling and besides the taskbar, the
@@ -62,28 +58,28 @@ async function windowsScreen(
 	scale: number,
 	cacheDir: string
 ): Promise<Pick<Installed, 'screen' | 'scaling'>> {
-	const hosted = readDisplay();
+	const hosted = await readDisplay();
 	if (!needsVirtual(hosted, scale)) {
 		console.log(`The hosted display holds a target at ${Math.round(scale * 100)}%: no virtual display`);
-		return { screen: hostedScreen(hosted, scale) };
+		return { screen: await hostedScreen(hosted, scale) };
 	}
 	try {
 		return await virtualScreen(scale, cacheDir);
 	} catch (error) {
 		if (!(error instanceof NoVirtualDisplay)) throw error;
 		console.warn(`No virtual display, the hosted one is used: ${error.message}`);
-		return { screen: hostedScreen(readDisplay(), scale) };
+		return { screen: await hostedScreen(await readDisplay(), scale) };
 	}
 }
 
 /**
  * Sets the hosted display (the images start at 1024×768), as `before` read it, to the smallest
  * mode it offers that holds the screen's needs, and reads it back. Where none does it sets the largest: the configuration then
- * fails at start (Desktop.checkScreen), naming what does not fit and the modes offered, and
+ * fails at start (screenCheck.ts), naming what does not fit and the modes offered, and
  * provisioning goes on. A mode that does not take fails provisioning. Windows stays at 100%: the
  * browser alone is scaled.
  */
-function hostedScreen(before: Display, scale: number): Size {
+async function hostedScreen(before: Display, scale: number): Promise<Size> {
 	const { mode, fits, needs, reserved } = hostedMode(before, scale);
 	const taken = needs.map((n) => `${n.what} takes ${sizeText(n.size)}`).join(', ');
 	console.log(
@@ -95,7 +91,7 @@ function hostedScreen(before: Display, scale: number): Size {
 	);
 	const same = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
 	if (same(before.current, mode)) return mode;
-	const after = readDisplay(mode);
+	const after = await readDisplay(mode);
 	if (after.set !== 0)
 		throw Error(
 			`Setting the display to ${sizeText(mode)} failed: ChangeDisplaySettingsEx returned ${after.set} (${changeMeaning(after.set ?? NaN)}); the display offers ${sizesText(after.offered)}`
@@ -211,7 +207,7 @@ export function linuxPackages(target: Pick<Target, 'id' | 'kind'>, run: typeof s
 		.split('\n')[0]
 		?.split(' ')[0];
 	// Without them Firefox says that it cannot play the lessons, and what needs one to play would be skipped
-	// in a green job (suite/steps.ts `cannotPlay`). The width sweeps alone play none.
+	// in a green job (suite/visit.ts `cannotPlay`). The width sweeps alone play none.
 	if (!codec) {
 		const missing = "No FFmpeg package (libavcodec and its number) in Ubuntu's sources, through which Firefox plays the lessons";
 		if (target.kind !== 'sweep') throw Error(missing);
@@ -340,10 +336,10 @@ async function engineOf(binary: string): Promise<number> {
 		}
 		throw Error(`${binary} never told DevTools its engine`);
 	} finally {
+		const list = await listProcesses();
 		// Only while it runs: an ended child's pid may be anyone's now. What it started, by the profile.
-		if (child.exitCode === null && child.signalCode === null) killTree(processAt(child.pid), ownChild);
-		const list = await listProcessesLater();
-		for (const leftover of processesWith(profile, list)) killTree(leftover, holding(profile), () => list);
+		if (child.exitCode === null && child.signalCode === null) killTree(processAt(child.pid, list), ownChild, list);
+		for (const leftover of processesWith(profile, list)) killTree(leftover, holding(profile), list);
 		// The probe's own screen: each configuration's process starts the one it films.
 		if (started) stopScreen();
 		rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
@@ -395,7 +391,8 @@ function binaryVersion(binary: string): string | undefined {
 		return sh('powershell', [
 			'-NoProfile',
 			'-Command',
-			`(Get-Item '${binary}').VersionInfo.ProductVersion`
+			// No command of a module: powershell.ts says why.
+			`[Diagnostics.FileVersionInfo]::GetVersionInfo('${binary}').ProductVersion`
 		]).trim();
 	return versionIn(sh(binary, ['--version']));
 }
@@ -467,9 +464,9 @@ export async function provision(
 			installed,
 			await windowsScreen(target.kind === 'desktop' ? target.scale : 1, cacheDir)
 		);
-	if (system && isHostedWindows()) await clearDesktop({ x: 0, y: 0, ...(installed.screen ?? readDisplay().current) });
+	if (system && isHostedWindows()) await clearDesktop({ x: 0, y: 0, ...(installed.screen ?? (await readDisplay()).current) });
 	// A Mac's display, set to a mode that holds the suite's windows; none does, and the target fails here (macDisplay.ts).
-	if (system && process.platform === 'darwin') installed.screen = macScreen(target.id);
+	if (system && process.platform === 'darwin') installed.screen = await macScreen(target.id);
 	if (system) {
 		writePolicies(
 			policySteps(

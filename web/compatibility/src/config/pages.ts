@@ -208,5 +208,8 @@ export const SIGNED_IN_WITHOUT: Readonly<Record<string, string>> = {
 	'services/appointments': 'Nessun appuntamento'
 };
 
+/** A route, or whatever else names a page, as a file's name. */
+export const fileName = (route: string) => route.replace(/[^\w.-]+/g, '_');
+
 /** Whether a page shows the app's own words alone: one of the above, and all of the settings. */
 export const ownWords = (route: string) => OWN_WORDS.includes(route) || /^settings\b/.test(route);

@@ -1,0 +1,25 @@
+// Exports nobody imports, files nobody reaches and dependencies nobody uses (`npm run structure`).
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	// What a workflow, another process or the browser starts by its path.
+	"entry": [
+		"src/cli/*.ts",
+		"src/page/{entry,setup}.ts",
+		"src/publish/{earlier,start}.ts",
+		"src/report/trim.ts",
+		"src/devices/android/{download,emulator,markers-worker,prototype}.ts",
+		"src/devices/android/apps/build.ts",
+		"src/suite/areas/*.ts",
+		"src/**/fixtures/*.ts",
+		"src/**/*.test.ts"
+	],
+	"project": ["src/**/*.ts"],
+	"ignore": ["src/devices/android/gen/**"],
+	"ignoreExportsUsedInFile": true,
+	// The system's, or installed by the job; the last is missing on purpose (devices/desktop/processes.test.ts).
+	"ignoreBinaries": ["Xvfb", "ldd", "DisplaySwitch.exe", "no-such-driver"],
+	"ignoreIssues": {
+		// Read through the whole module as a value (windows.ts, `hands`), which knip does not see.
+		"src/devices/ios/ui.ts": ["exports"]
+	}
+}

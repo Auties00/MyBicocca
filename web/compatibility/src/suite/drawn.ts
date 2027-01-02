@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
-import { allOneColour } from '../devices/ios/geometry.ts';
+import { allOneColour } from '../devices/picture/oneColour.ts';
 import type { Viewport } from '../page/contract.ts';
 import type { Covered, Fonts, LeftOut, TextBox } from '../page/drawn.ts';
 import { asWide, pictured } from './pixels.ts';

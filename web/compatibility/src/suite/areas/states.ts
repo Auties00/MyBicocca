@@ -4,8 +4,11 @@
 import type { Target } from '../../config/schema.ts';
 import type { Fixture } from '../../page/options.ts';
 import { area, scenario } from '../context.ts';
-import { audit, fatal, path, runSteps, shown, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
+import { Problems } from '../problems.ts';
+import { audit } from '../check.ts';
+import { path } from '../wait.ts';
+import { runSteps } from '../steps.ts';
+import { shown, visit } from '../visit.ts';
 
 const ROUTES = [
 	'calendar?view=week',
@@ -36,10 +39,10 @@ area(() => {
 		scenario(`fixture ${fixture}`, async (t, c) => {
 			const d = c.device;
 			c.site.fixture = fixture;
-			const problems: string[] = [];
+			const problems = new Problems();
 			const empty: string[] = [];
 			for (const route of ROUTES) {
-				try {
+				await problems.of(async () => {
 					await visit(d, c.site, route, { timeout: 90_000, redirect: true });
 					// An account with several careers picks one first, as its student does.
 					if ((await path(d)) === '/login/career') {
@@ -59,13 +62,10 @@ area(() => {
 						if (empties.length) empty.push(`${route}: ${empties.join(', ')}`);
 					}
 					await audit(d, `${route} with ${fixture}`);
-				} catch (error) {
-					if (fatal(error)) throw error;
-					problems.push(messageOf(error));
-				}
+				});
 			}
 			if (empty.length) t.diagnostic(`Empty states: ${empty.join(' | ')}`);
-			if (fixture === 'empty' && !empty.length) problems.push('No page showed an empty state with no data');
-			if (problems.length) throw Error(problems.join(' || '));
+			if (fixture === 'empty' && !empty.length) problems.add('No page showed an empty state with no data');
+			problems.judge();
 		}, { last: fixture === 'empty' ? emptyLast : undefined });
 });

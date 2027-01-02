@@ -1,6 +1,5 @@
 // Node side: what the page's checks need from the web app's own sources, derived from them so they
-// cannot drift. The site serves `uiStrings()` at UI_STRINGS_PATH for `englishUi`; bundle.ts puts
-// `appLocales()` into the setup bundle for language seeding.
+// cannot drift. The site serves `uiStrings()` at UI_STRINGS_PATH for `englishUi`.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_DIR } from '../config/app.ts';
@@ -58,13 +57,4 @@ export async function uiStrings(): Promise<UiStrings> {
 			}
 		}
 	return { exact: [...exact].sort(), parts: [...parts].sort() };
-}
-
-/** The app's locales, base locale first, from its inlang project (`project.inlang/settings.json`). */
-export async function appLocales(): Promise<string[]> {
-	const settings = JSON.parse(await readFile(join(APP_DIR, 'project.inlang/settings.json'), 'utf8')) as {
-		baseLocale: string;
-		locales: string[];
-	};
-	return [settings.baseLocale, ...settings.locales.filter((l) => l !== settings.baseLocale)];
 }

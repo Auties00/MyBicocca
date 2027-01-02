@@ -5,14 +5,14 @@ import { firefoxKeptOld } from './firefoxWaiting.ts';
 
 const firefox = { kind: 'android', browser: 'firefox', id: 'android-32-phone-firefox-1' } as unknown as Target;
 // As run 51924981772 saw it on Firefox 122: the page new, the old worker in charge, the new one waiting.
-const seen = {
+const seen: Parameters<typeof firefoxKeptOld>[0] = {
 	target: firefox,
 	endedBrowser: true,
 	version: '1798275977378-ci1',
 	before: '1798275977378',
 	page: '1798275977378-ci1',
 	inCharge: '1798275977378',
-	states: ['installing:- waiting:installed active:activated'],
+	states: [{ installing: null, waiting: 'installed', active: 'activated' }],
 	installedAgain: true
 };
 
@@ -28,6 +28,8 @@ test("Firefox for Android's waiting worker forgotten at its end is the known lim
 	// A third version in charge, or none; nothing waiting, or not installed again since the start.
 	assert.equal(firefoxKeptOld({ ...seen, inCharge: 'another' }), false);
 	assert.equal(firefoxKeptOld({ ...seen, inCharge: '' }), false);
-	assert.equal(firefoxKeptOld({ ...seen, states: ['installing:- waiting:- active:activated'] }), false);
+	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: null, active: 'activated' }] }), false);
+	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: 'installed', active: 'activating' }] }), false);
+	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: 'installing', active: 'activated' }] }), false);
 	assert.equal(firefoxKeptOld({ ...seen, installedAgain: false }), false);
 });

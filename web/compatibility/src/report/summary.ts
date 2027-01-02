@@ -15,8 +15,9 @@
 // The job summary comes from ctrf-io/github-test-reporter (.github/actions/compatibility-results),
 // with `annotate: false` because annotations are written here, with the configuration in the title.
 import * as core from '@actions/core';
-import type { CTRFReport } from 'ctrf';
-import { DeviceExtra } from './contract.ts';
+import type { CTRFReport, Test } from 'ctrf';
+import type { ScenarioEvent } from '../contracts/outcome.ts';
+import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { readable, shorten } from './names.ts';
 
 /** GitHub shows at most this many error annotations of one step. */
@@ -59,37 +60,22 @@ export function github(report: CTRFReport) {
 		});
 }
 
-/** The words whose notes say a page had them whole only some time after they were typed (devices/ios/device.ts `fill`), with how long. */
-export function lateWords(report: CTRFReport): string[] {
-	return report.results.tests.flatMap((t) => {
-		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
-		if (!Array.isArray(notes)) return [];
-		return notes
-			.map((n) => (typeof n === 'string' ? /^late word: .* (\d+) ms after it was typed$/.exec(n) : null))
-			.filter((m) => m !== null)
-			.map((m) => `${t.name} (${m[1]} ms)`);
-	});
+/** Each event of this kind with the test it came in. */
+function events<K extends ScenarioEvent['event']>(report: CTRFReport, kind: K): { test: Test; event: Extract<ScenarioEvent, { event: K }> }[] {
+	return report.results.tests.flatMap((test) =>
+		(ScenarioExtra.safeParse(test.extra ?? {}).data?.events ?? [])
+			.filter((event): event is Extract<ScenarioEvent, { event: K }> => event.event === kind)
+			.map((event) => ({ test, event }))
+	);
 }
 
-/**
- * The scenarios whose notes say a press was made once more, one per such note: its click reached something else
- * or its place was taken (devices/clicked.ts), or the simulator lost the finger's lift (devices/ios/device.ts), which is said.
- */
-export function pressedAgain(report: CTRFReport): string[] {
-	return report.results.tests.flatMap((t) => {
-		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
-		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map((n) => (/lost the finger's lift/.test(n) ? `${t.name} (the simulator lost the finger)` : /then no click, and nothing of the page changed since/.test(n) ? `${t.name} (Safari lost the click)` : t.name)) : [];
-	});
-}
+/** The words a page had whole only some time after they were typed, with how long. */
+export const lateWords = (report: CTRFReport): string[] => events(report, 'late-word').map(({ test, event }) => `${test.name} (${event.ms} ms)`);
 
-/** The scenarios whose notes say they ran again because the simulator stood still (suite/context.ts `ranAgainFor`), with how long. */
-export function ranAgain(report: CTRFReport): string[] {
-	return report.results.tests.flatMap((t) => {
-		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
-		if (!Array.isArray(notes)) return [];
-		return notes
-			.map((n) => (typeof n === 'string' ? /^ran again: the simulator stood still for (\d+) s/.exec(n) : null))
-			.filter((m) => m !== null)
-			.map((m) => `${t.name} (${m[1]} s, ${t.status})`);
-	});
-}
+const LOST = { moved: '', menu: '', 'lost-finger': ' (the simulator lost the finger)', 'lost-click': ' (Safari lost the click)' };
+
+/** The scenarios in which a press was made once more, one for each press. */
+export const pressedAgain = (report: CTRFReport): string[] => events(report, 'pressed-again').map(({ test, event }) => test.name + LOST[event.why]);
+
+/** The scenarios that ran again because the simulator stood still, with how long and how they ended. */
+export const ranAgain = (report: CTRFReport): string[] => events(report, 'ran-again').map(({ test, event }) => `${test.name} (${event.stillFor} s, ${test.status})`);

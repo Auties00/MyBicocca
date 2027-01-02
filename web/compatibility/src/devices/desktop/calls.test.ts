@@ -1,5 +1,7 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { Abandoned, lease } from '../../core/lease.ts';
 import { PageCalls } from './calls.ts';
 import type { Engine } from './capabilities.ts';
 
@@ -154,6 +156,36 @@ describe('a call that leaves its document', () => {
 		await assert.rejects(asked('safari', 'url', login), /no such window/);
 		await assert.rejects(asked('firefox', 'go', login), /no such window/);
 	});
+});
+
+it('a page call is given 30 s, or the time asked for, and a page that does not keep to it 30 s more', async () => {
+	for (const [options, limit] of [[{}, 30_000], [{ timeout: 2000 }, 2000]] as const) {
+		const given: number[] = [];
+		const executeScript = async (_script: string, args: unknown[]) => {
+			if (args.length < 4) return { pending: true };
+			given.push(args[2] as number);
+			return { started: true, origin: 'doc-1' };
+		};
+		const session = { isBidi: false, setTimeouts: async () => {}, executeScript, getUrl: async () => '' };
+		const began = Date.now();
+		await assert.rejects(new PageCalls().call(page('safari', session), 'url', [], options), new RegExp(`url did not answer in ${limit} ms`));
+		const took = Date.now() - began;
+		assert.ok(given.length === 1 && given[0]! > limit - 1000 && given[0]! <= limit, String(given));
+		assert.ok(took >= limit + 30_000 && took < limit + 35_000, `${took} ms`);
+	}
+});
+
+it('a page call of a scenario given up ends as given up, not as a page that gave no answer', async () => {
+	const calls = new PageCalls();
+	let asked!: () => void;
+	const waits = new Promise<void>((resolve) => (asked = resolve));
+	const executeScript = async (_script: string, args: unknown[]) => (args.length < 4 ? (asked(), { pending: true }) : { started: true, origin: 'doc-1' });
+	const session = { isBidi: false, setTimeouts: async () => {}, executeScript, getUrl: async () => '' };
+	const { view, abandon } = lease({ call: () => calls.call(page('safari', session), 'url', [], {}) });
+	const going = assert.rejects(view.call(), Abandoned);
+	await waits;
+	abandon('This scenario timed out: its device was abandoned');
+	await going;
 });
 
 describe('a classic driver that answers null, its document going away under the script', () => {

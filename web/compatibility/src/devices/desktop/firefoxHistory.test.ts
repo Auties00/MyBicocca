@@ -1,5 +1,6 @@
 // Back and Forward in a Firefox that refuses an event WebdriverIO waits for (firefoxHistory.ts): done only
 // when the history moved and the page is there, as strict as WebdriverIO's own way.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runInNewContext } from 'node:vm';

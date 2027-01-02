@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { validate } from 'ctrf';
 import { targets } from '../config/matrix.ts';
 import type { Target } from '../config/schema.ts';
+import { JobOutcome, OUTCOME_FILE } from '../contracts/job.ts';
 import { makeBuilds } from '../site/sampleBuilds.ts';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -78,10 +79,25 @@ function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = andr
 const status = (report: { results: { tests: { name: string; status: string }[] } }, name: string) =>
 	report.results.tests.find((t) => t.name === name)?.status;
 
+/** How the job says it ended, by the command its results step runs (cli/outcome.ts); without the version and the run. */
+async function ended(target: Target, results: string) {
+	const env = { ...process.env, MYBICOCCA_TEST_TARGETS: JSON.stringify([target]) };
+	await promisify(execFile)(process.execPath, [here('../cli/outcome.ts'), target.id, results], { env });
+	const { job, screens } = JobOutcome.parse(JSON.parse(readFileSync(join(results, OUTCOME_FILE), 'utf8')));
+	return { job, screens };
+}
+
 test('the job hands its restarts from one configuration to the next', { timeout: 300_000 }, async () => {
-	const { exited, lines, screen, report, output } = job('restarts');
+	const { exited, lines, screen, report, results, output } = job('restarts');
 	const code = await exited;
 	assert.equal(code, 1, output());
+	assert.deepEqual(await ended(android, results), {
+		job: { target: android.id },
+		screens: [1, 2, 3].map((n) => {
+			const { tests, failed, skipped } = report(n).results.summary;
+			return { state: 'failed', ran: tests - skipped, skipped, failed, left: 0, lost: [] };
+		})
+	});
 	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'provisioned once per job');
 	for (const [n, left] of [
 		[1, 2],
@@ -160,6 +176,9 @@ test('a job that loses its device halfway keeps what it told, and the next wave 
 	assert.equal(await first.exited, 1, first.output());
 	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=2 of \d+ checks are left\. The browser could not be restarted after loses it: .*its window is gone\n$/);
 
+	const [{ state, left }] = (await ended(desktop, first.results)).screens as { state: string; left?: number }[];
+	assert.deepEqual([state, left], ['failed', 2]);
+
 	const again = async (told: string) => {
 		const second = job('lost-before', { GITHUB_ENV: marks, MYBICOCCA_TOLD: told }, desktop);
 		const code = await second.exited;
@@ -168,7 +187,7 @@ test('a job that loses its device halfway keeps what it told, and the next wave 
 		assert.equal(status(second.report(1), 'after'), 'passed');
 		const kept = JSON.parse(readFileSync(join(second.screen(1), 'wave-1/ctrf.json'), 'utf8'));
 		assert.equal(status(kept, 'loses it') ?? status(kept, 'after'), undefined);
-		return { code, told: status(kept, 'told') };
+		return { code, told: status(kept, 'told'), state: (await ended(desktop, second.results)).screens[0].state };
 	};
 	const passing = join(mkdtempSync(join(tmpdir(), 'suite-told-')), 'results');
 	cpSync(first.results, passing, { recursive: true });
@@ -177,8 +196,8 @@ test('a job that loses its device halfway keeps what it told, and the next wave 
 	for (const t of report.results.tests) if (t.name === 'told') t.status = 'passed';
 	writeFileSync(file, JSON.stringify(report));
 	const lines = readFileSync(marks, 'utf8');
-	assert.deepEqual(await again(first.results), { code: 1, told: 'failed' }, 'a failure told before stays one');
-	assert.deepEqual(await again(passing), { code: 0, told: 'passed' });
+	assert.deepEqual(await again(first.results), { code: 1, told: 'failed', state: 'failed' }, 'a failure told before stays one');
+	assert.deepEqual(await again(passing), { code: 0, told: 'passed', state: 'passed' });
 	assert.equal(readFileSync(marks, 'utf8'), lines, 'nothing is left any more');
 });
 
@@ -196,6 +215,7 @@ test("a job past its deadline runs nothing more: every scenario left fails, name
 		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
 		assert.match(entry.message, /Not run: the job's time ran out/);
 		assert.equal(entry.extra.left, true, name);
+		assert.deepEqual([entry.extra.outcome.state, entry.extra.outcome.cause.why], ['not-run', 'deadline']);
 	}
 	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=(\d+) of \d+ checks are left\. Not run: the job's time ran out/);
 	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');

@@ -16,9 +16,11 @@
 // that did not move through the page's own controls, or a focus that did not go up the page.
 import type { Device } from '../../devices/device.ts';
 import { fits, PHONE, resize } from '../boxes.ts';
-import { area, scenario, skip } from '../context.ts';
+import { area, scenario } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { passedOver, passesLinks } from '../focusWalk.ts';
-import { until, visit } from '../steps.ts';
+import { until } from '../wait.ts';
+import { visit } from '../visit.ts';
 
 /** The stops taken: the course's content with its seven sections open has about 40 controls. */
 const STOPS = 50;
@@ -55,7 +57,6 @@ async function settledStop(d: Device) {
 area(() => {
 	scenario('focus up a page stays clear of its sticky bars', async (t, c) => {
 		const d = c.device;
-		if (!d.key) skip(`${d.info.browser} on ${d.info.system} has no keyboard with keys`);
 		// The course's tabs stick under the top bar at every width; a phone's leaves them the least room.
 		// Where a window cannot be that narrow, its smallest (as the dialog's sizes do).
 		// Lying down a tablet shows one section beside their list, and none of the toggles the walk goes by.
@@ -137,5 +138,5 @@ area(() => {
 			throw Error(`The focus met ${met.size} controls of the page in ${walked} presses of Shift+Tab${end}, not ${LEAST_CONTROLS}: the walk looked at too little`);
 		if (first === undefined || !(highest! < first)) throw Error(`The focus did not go up the page (from ${first ?? 'nowhere'}, never above ${highest ?? 'it'} px below main's top)`);
 		if (tooltips < LEAST_TOOLTIPS) throw Error(`${tooltips} of the ${walked} stops${end} showed a tooltip, not ${LEAST_TOOLTIPS}: where they stand was not looked at`);
-	});
+	}, { needs: { key: browserHere('has no keyboard with keys') } });
 });

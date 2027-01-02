@@ -71,28 +71,11 @@ export const clock = (ms: number) => {
 	return hours ? `${hours}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
 };
 
-/** `12 min`, `1 h 05 min`. */
-export const minutes = (ms: number) => {
-	const total = Math.max(1, Math.round(ms / 60000));
-	return total < 60
-		? `${total} min`
-		: `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
-};
-
 /** The CTRF report's file name in a configuration's results folder. */
 export const REPORT_FILE = 'ctrf.json';
 
 /** A path with `/`, as reports and keys keep them. */
 export const posix = (path: string) => path.replace(/\\/g, '/');
-
-/** Text for a Markdown table cell or line: one line, no HTML, pipes escaped. */
-export const cell = (text: string | undefined) =>
-	String(text ?? '')
-		.replace(/[\r\n]+/g, ' ')
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/\|/g, '\\|');
 
 /**
  * What a failure says, for people: its first line, without the measurements phones attach to it (a

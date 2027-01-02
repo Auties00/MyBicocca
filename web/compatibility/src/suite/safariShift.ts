@@ -2,20 +2,20 @@
 // opened and closed, Safari takes 24 px less of its window for visible and draws what is fixed 24 px too
 // high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779); iOS 26.1 is said to cure it
 // (reported there, not measured here). In that state it also tells where fixed parts are up to 150 ms late after
-// a scroll by script, which is the audit's line "Fixed to the page" (rented Mac, 27 Dec 2026). That line ends as
+// a scroll by script, which is the audit's finding `adrift` (rented Mac, 27 Dec 2026). That line ends as
 // a known limit only if a bare box moved along at the same moment, the window is short by those 24 px, and a
 // page with nothing of the app's is short by them too, asked in the same browser each time. The scenario then
 // ends as skipped, never as passed. A scenario meets it only by a keyboard of its own: where one was seen before,
 // `visit` and every scenario's start find Safari started afresh (Device.openUnmarked).
 import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
-import { keepsKeyboardMark } from '../devices/ios/versions.ts';
+import { keepsKeyboardMark } from '../config/ios.ts';
 import { messageOf } from '../errors.ts';
-import { ADRIFT, BARE_TOO } from '../page/options.ts';
+import { sentence, type AuditFinding } from '../page/findings.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Site } from '../site/contract.ts';
 import { endAsSkipped, noteInReport } from './context.ts';
-import { fatal, settled } from './steps.ts';
+import { fatal, settled } from './wait.ts';
 
 export const KNOWN_LIMIT = 'known limit of Safari on iOS 26.0: a plain page shows it too';
 /** What Safari 26.0 takes off, in the screen's points, and how far from it a reading may be. */
@@ -70,14 +70,14 @@ export class SafariShift {
 	}
 
 	/** The audit's problems without those the plain page is to be asked about; all others stay with the audit. */
-	async keep(where: string, problems: string[]): Promise<string[]> {
-		const fixed = problems.filter((problem) => problem.startsWith(ADRIFT) && problem.endsWith(BARE_TOO));
+	async keep(where: string, problems: AuditFinding[]): Promise<AuditFinding[]> {
+		const fixed = problems.filter((problem) => problem.rule === 'adrift' && problem.bareToo);
 		if (!fixed.length) return problems;
 		const look = await this.#look();
 		noteInReport(`${where}: ${said(look)}`);
 		if (!short(look, this.#zoom)) return problems;
-		for (const problem of fixed) noteInReport(`${where}: ${problem}`);
-		this.#kept.push({ problem: `${where}: ${fixed.join(' | ')}`, look });
+		for (const problem of fixed) noteInReport(`${where}: ${sentence(problem)}`);
+		this.#kept.push({ problem: `${where}: ${fixed.map(sentence).join(' | ')}`, look });
 		return problems.filter((problem) => !fixed.includes(problem));
 	}
 

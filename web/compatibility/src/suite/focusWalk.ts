@@ -1,5 +1,5 @@
 // The keyboard walk around an open modal dialog, as the "focus in" scenarios take it (areas/keyboard.ts) and
-// the page's browser tests prove it (page/page.browser.test.ts). The rule, the same on every browser, is the
+// the page's browser tests prove it (page/focus.browser.test.ts). The rule, the same on every browser, is the
 // ARIA dialog pattern's: Tab goes from stop to stop of the dialog, in the order the page counts its stops
 // (focusState), and from the last round to the first; Shift+Tab goes back the same way, and from the first
 // round to the last. Every stop has the focus on the way round each way, with its ring showing. The focus

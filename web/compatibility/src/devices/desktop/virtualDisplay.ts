@@ -14,7 +14,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { downloadPinned } from '../../download.ts';
+import { z } from 'zod';
+import { downloadPinned, WrongHash } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
 import {
 	adaptersText,
@@ -23,6 +24,7 @@ import {
 	FRAME,
 	notSole,
 	readVirtual,
+	reservedOf,
 	scalePercent,
 	scaleStep,
 	screenNeed,
@@ -37,6 +39,7 @@ import {
 	type Size,
 	type VirtualState
 } from './display.ts';
+import { ask, tell } from './powershell.ts';
 import { VIRTUAL_DISPLAY, type WindowsArch, type WindowsPin } from './pins.ts';
 
 /** The driver could not be given to Windows, or its display never came: the hosted display is used. */
@@ -55,56 +58,27 @@ const APPEAR_MS = 90_000;
 /** How long Windows may take to settle after a change of displays, mode or scaling. */
 const SETTLE_MS = 30_000;
 
-const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+/** How long a step of installing the driver may take. */
+const STEP_LIMIT = 300_000;
 
-function powershell(script: string): string {
-	const done = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
-		encoding: 'utf8'
-	});
-	if (done.error) throw done.error;
-	if (done.status !== 0)
-		throw Error(`PowerShell (${done.status}): ${(done.stderr || done.stdout).trim().slice(-800)}`);
-	return done.stdout;
-}
-
-/** The machine's own architecture: a process may run emulated (x64 on ARM64) and see another. */
-function nativeArch(): WindowsArch {
-	const done = spawnSync(
-		'reg',
-		[
-			'query',
-			'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
-			'/v',
-			'PROCESSOR_ARCHITECTURE'
-		],
-		{ encoding: 'utf8' }
-	);
-	const value = done.stdout?.match(/PROCESSOR_ARCHITECTURE\s+REG_SZ\s+(\S+)/)?.[1];
+async function nativeArch(): Promise<WindowsArch> {
+	const value = await ask('architecture', z.string(), STEP_LIMIT);
 	if (value === 'AMD64') return 'x64';
 	if (value === 'ARM64') return 'ARM64';
-	throw new NoVirtualDisplay(
-		`the machine's architecture is ${value ?? 'unknown'}, for which no driver is pinned`
-	);
+	throw new NoVirtualDisplay(`the machine's architecture is ${value}, for which no driver is pinned`);
 }
 
 /**
- * A pinned archive, downloaded (or found in the cache with its hash) and unpacked afresh. Expand-
- * Archive rather than `tar`: Git Bash's GNU tar comes first on the runner's PATH and reads no zip.
+ * A pinned archive, downloaded (or found in the cache with its hash) and unpacked afresh.
  */
 async function unpacked(pin: WindowsPin, cacheDir: string): Promise<string> {
 	const folder = join(cacheDir, 'pinned', pin.sha256.slice(0, 16));
 	const archive = await downloadPinned(pin.url, pin.sha256, join(folder, 'archive.zip'));
 	const files = join(folder, 'files');
 	rmSync(files, { recursive: true, force: true });
-	powershell(
-		`Expand-Archive -LiteralPath ${quoted(archive)} -DestinationPath ${quoted(files)} -Force`
-	);
+	await tell('unzip', STEP_LIMIT, { Archive: archive, Folder: files });
 	return files;
 }
-
-/** Whether a failure is a pinned file whose hash is not the pinned one: never worked around. */
-const mismatch = (error: unknown) =>
-	/SHA-256 [0-9a-f]+, but [0-9a-f]+ is pinned/i.test(messageOf(error));
 
 /** Runs nefcon, logging what it said; its exit code, for the reasons of a display that never came. */
 function nefcon(exe: string, args: string[]): string {
@@ -125,7 +99,7 @@ function nefcon(exe: string, args: string[]): string {
  * device node of its own. Returns nefcon and what each of its steps returned.
  */
 async function install(modes: readonly Size[], cacheDir: string) {
-	const arch = nativeArch();
+	const arch = await nativeArch();
 	const tool = join(await unpacked(VIRTUAL_DISPLAY.nefcon, cacheDir), arch, 'nefconc.exe');
 	const driver = await unpacked(VIRTUAL_DISPLAY.driver[arch], cacheDir);
 	const { url, sha256 } = VIRTUAL_DISPLAY.settings;
@@ -139,17 +113,8 @@ async function install(modes: readonly Size[], cacheDir: string) {
 	// The catalogue's signers, trusted as publishers: Windows then installs the driver without asking.
 	const certificates = mkdtempSync(join(tmpdir(), 'ci-vdd-'));
 	try {
-		console.log(
-			powershell(`$ErrorActionPreference = 'Stop'
-$certs = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
-$certs.Import([IO.File]::ReadAllBytes(${quoted(join(driver, 'MttVDD.cat'))}))
-foreach ($c in $certs) {
-	$f = Join-Path ${quoted(certificates)} "$($c.Thumbprint).cer"
-	[IO.File]::WriteAllBytes($f, $c.Export('Cert'))
-	Import-Certificate -FilePath $f -CertStoreLocation Cert:\\LocalMachine\\TrustedPublisher | Out-Null
-	"Trusted $($c.Subject)"
-}`).trim()
-		);
+		const trusted = await ask('trustSigners', z.array(z.string()), STEP_LIMIT, { Catalogue: join(driver, 'MttVDD.cat'), Folder: certificates });
+		for (const subject of trusted) console.log(`Trusted ${subject}`);
 	} finally {
 		rmSync(certificates, { recursive: true, force: true });
 	}
@@ -175,7 +140,7 @@ async function until(
 ): Promise<{ state: VirtualState; ok: boolean }> {
 	const end = Date.now() + ms;
 	for (;;) {
-		const state = readVirtual();
+		const state = await readVirtual();
 		if (done(state)) return { state, ok: true };
 		if (Date.now() > end) return { state, ok: false };
 		await delay(2000);
@@ -226,7 +191,8 @@ export async function virtualScreen(
 				`after DisplaySwitch /internal, ${notSole(sole.state)}; the adapters: ${adaptersText(sole.state)}`
 			);
 	} catch (error) {
-		if (mismatch(error)) throw error;
+		// A pinned file whose hash is not the pinned one is never worked around.
+		if (error instanceof WrongHash) throw error;
 		if (tool) await removeVirtual(tool);
 		throw error instanceof NoVirtualDisplay
 			? error
@@ -234,7 +200,7 @@ export async function virtualScreen(
 	}
 
 	// From here on the virtual display is the desktop's: a failure fails provisioning.
-	let state = readVirtual();
+	let state = await readVirtual();
 	const allowed = { width: 0, height: Math.ceil(TASKBAR * scale) };
 	const { mode, fits } = chooseMode(
 		state.offered,
@@ -245,7 +211,7 @@ export async function virtualScreen(
 			`The virtual display offers ${sizesText(state.offered)}, none holding the target at ${percent}%`
 		);
 	if (!same(state.current, mode)) {
-		state = readVirtual({ mode });
+		state = await readVirtual({ mode });
 		if (state.set !== 0)
 			throw Error(
 				`Setting the virtual display to ${sizeText(mode)} failed: ChangeDisplaySettingsEx returned ${state.set} (${changeMeaning(state.set ?? NaN)}); it offers ${sizesText(state.offered)}`
@@ -262,7 +228,7 @@ export async function virtualScreen(
 	if (!range)
 		throw Error(`Windows gives no scaling for the virtual display: ${adaptersText(state)}`);
 	const step = scaleStep(percent, range);
-	state = readVirtual({ scale: step });
+	state = await readVirtual({ scale: step });
 	if (state.scaled !== 0)
 		throw Error(
 			`Setting Windows' scaling to ${percent}% (step ${step}, of ${range.min} to ${range.max}, now ${scalePercent(range)}%) failed: DisplayConfigSetDeviceInfo returned ${state.scaled}`
@@ -271,7 +237,7 @@ export async function virtualScreen(
 	await until(SETTLE_MS, (s) => s.dpi === dpi && !!s.scale && scalePercent(s.scale) === percent);
 	// The taskbar grows with the scaling, a moment after it.
 	await delay(2000);
-	state = readVirtual();
+	state = await readVirtual();
 	const problems = [
 		...(same(state.current, mode)
 			? []
@@ -291,11 +257,7 @@ export async function virtualScreen(
 			`After setting ${sizeText(mode)} at ${percent}%: ${problems.join('; ')}; the adapters: ${adaptersText(state)}`
 		);
 
-	const work = state.work ?? mode;
-	const reserved = {
-		width: Math.max(0, mode.width - work.width),
-		height: Math.max(0, mode.height - work.height)
-	};
+	const reserved = reservedOf({ current: mode, work: state.work });
 	const needs = screenNeeds(WINDOW, FRAME, scale, reserved);
 	const missing = unheld(needs, mode);
 	console.log(

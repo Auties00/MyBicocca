@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ErrorReport } from '../page/options.ts';
 
 /**
- * An error report from a page, as src/page/setup.ts sends it, typed against `ErrorReport` so the two
+ * An error report from a page, as src/page/errorLog.ts sends it, typed against `ErrorReport` so the two
  * cannot drift; `generation`, when the page echoes `__ciSetup.generation`, names the scenario of the
  * document that sent it. Lengths are clipped here rather than refused: a long error is still an error.
  */

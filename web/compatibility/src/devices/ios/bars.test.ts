@@ -1,9 +1,13 @@
 // Folding Safari's bars before an audit: swiped, not measured, the screen's size as last measured in
-// the device's orientation. No simulator: a stand-in device that records what reaches it.
+// the device's orientation; and the proof that Safari on iPad changed its tab bar. No simulator: a stand-in
+// device that records what reaches it, and a stand-in for simctl that keeps the defaults written.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { fold } from './bars.ts';
+import { test, type TestContext } from 'node:test';
+import { Simctl } from 'node-simctl';
+import { fold, place, prepareBars } from './bars.ts';
 import { Mappings } from './device.ts';
+import type { IosTarget } from './versions.ts';
 
 function view(screens: [string, { width: number; height: number }][]) {
 	const sent: string[] = [];
@@ -39,4 +43,56 @@ test('a screen not measured yet in this orientation is measured once, and the sc
 	const checked = view([['portrait', { width: 390, height: 844 }]]);
 	await fold(checked.d);
 	assert.equal(checked.sent.filter((s) => s === 'screenPoints').length, 2);
+});
+
+const BLANK = 'http://127.0.0.1:4000/__ci/blank';
+
+/** An iPad's Safari that keeps the layout written, its top bars as high as `heights` says for each with two tabs open. */
+function ipad(t: TestContext, heights: { top: number; compact: number }, bars: 'top' | 'compact') {
+	const target = { kind: 'ios', id: 'ios-18.6-tablet', browser: 'safari', version: '18.6', family: 'tablet', device: 'iPad (A16)', screen: { text: 1, dark: false, turned: false, bars } } as IosTarget;
+	const defaults = new Map<string, string>();
+	const SEPARATE = 'EnableStandaloneTabBar';
+	defaults.set(SEPARATE, bars === 'top' ? '1' : '0');
+	t.mock.method(Simctl.prototype, 'exec', async (command: string, { args }: { args: string[] }) => {
+		if (command === 'get_app_container') return { stdout: '/data/Safari\n', stderr: '' };
+		const [, tool, verb, , key, , value] = args;
+		if (command === 'spawn' && tool === 'defaults') {
+			if (verb === 'write') defaults.set(key, value === 'YES' ? '1' : '0');
+			return { stdout: `${defaults.get(key) ?? ''}\n`, stderr: '' };
+		}
+		return { stdout: '', stderr: '' };
+	});
+	let tabs = [{ url: BLANK }];
+	const layout = () => (defaults.get(SEPARATE) === '1' ? 'top' : 'compact');
+	const d = {
+		core: { target, configured: target, screen: target.screen, blank: BLANK, bundle: 'com.apple.mobilesafari', sim: { udid: 'UDID', version: '18.6' }, state: { orientation: 'portrait', bars }, mappings: new Mappings() },
+		doc: async () => ({ url: BLANK }),
+		reopenNow: async () => void (tabs = [{ url: BLANK }]),
+		sim: () => ({ openUrl: async (url: string) => void tabs.push({ url }) }),
+		contexts: async () => tabs,
+		screenPoints: async () => ({ bars: { top: tabs.length > 1 ? heights[layout()] : heights.compact, bottom: 20 } })
+	} as unknown as Parameters<typeof place>[0];
+	return { d, layout, tabs: () => tabs.length };
+}
+
+// Safari can keep the value written and draw the layout it had: only the two heights tell.
+test("Safari's tab bar on an iPad is moved only once its height with two tabs changed by the row of tabs", async (t) => {
+	const moved = ipad(t, { top: 113, compact: 74 }, 'top');
+	await place(moved.d, 'compact');
+	assert.deepEqual([moved.layout(), moved.d.core.state.bars, moved.tabs()], ['compact', 'compact', 1]);
+	const back = ipad(t, { top: 113, compact: 74 }, 'compact');
+	await place(back.d, 'top');
+	assert.equal(back.layout(), 'top');
+	await assert.rejects(place(ipad(t, { top: 113, compact: 113 }, 'top').d, 'compact'), /did not change its tab bar to compact: with two tabs open the top bars are 113 points with compact and 113 with top/);
+	await assert.rejects(place(ipad(t, { top: 74, compact: 74 }, 'compact').d, 'top'), /did not change its tab bar to top/);
+	await assert.rejects(place(ipad(t, { top: 113, compact: 94 }, 'top').d, 'compact'), /a row of 20 points or more/, 'less than a row of tabs');
+});
+
+test("the configuration's tab bar on an iPad is proven at launch against the other layout, and stands after", async (t) => {
+	for (const where of ['top', 'compact'] as const) {
+		const proven = ipad(t, { top: 113, compact: 74 }, where);
+		await prepareBars(proven.d);
+		assert.deepEqual([proven.layout(), proven.tabs()], [where, 1]);
+		await assert.rejects(prepareBars(ipad(t, { top: 74, compact: 74 }, where).d), new RegExp(`did not change its tab bar to ${where}`));
+	}
 });

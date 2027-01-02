@@ -1,0 +1,307 @@
+[
+	{
+		"type": "cycle",
+		"from": "src/config/githubRunners.ts",
+		"to": "src/config/runners.ts",
+		"unresolvedTo": "./runners.ts",
+		"dependencyTypes": [
+			"local",
+			"type-only",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "no-circular"
+		},
+		"cycle": [
+			{
+				"name": "src/config/runners.ts",
+				"dependencyTypes": [
+					"local",
+					"type-only",
+					"import"
+				]
+			},
+			{
+				"name": "src/config/githubRunners.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			}
+		]
+	},
+	{
+		"type": "cycle",
+		"from": "src/devices/android/adb.ts",
+		"to": "src/devices/android/screen.ts",
+		"unresolvedTo": "./screen.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "no-circular"
+		},
+		"cycle": [
+			{
+				"name": "src/devices/android/screen.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/adb.ts",
+				"dependencyTypes": [
+					"local",
+					"type-only",
+					"import"
+				]
+			}
+		]
+	},
+	{
+		"type": "cycle",
+		"from": "src/devices/android/policies.ts",
+		"to": "src/devices/android/adb.ts",
+		"unresolvedTo": "./adb.ts",
+		"dependencyTypes": [
+			"local",
+			"type-only",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "no-circular"
+		},
+		"cycle": [
+			{
+				"name": "src/devices/android/adb.ts",
+				"dependencyTypes": [
+					"local",
+					"type-only",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/screen.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/provision.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/policies.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			}
+		]
+	},
+	{
+		"type": "cycle",
+		"from": "src/devices/android/provision.ts",
+		"to": "src/devices/android/adb.ts",
+		"unresolvedTo": "./adb.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "no-circular"
+		},
+		"cycle": [
+			{
+				"name": "src/devices/android/adb.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/screen.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			},
+			{
+				"name": "src/devices/android/provision.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			}
+		]
+	},
+	{
+		"type": "cycle",
+		"from": "src/report/build.ts",
+		"to": "src/report/evidence.ts",
+		"unresolvedTo": "./evidence.ts",
+		"dependencyTypes": [
+			"local",
+			"type-only",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "no-circular"
+		},
+		"cycle": [
+			{
+				"name": "src/report/evidence.ts",
+				"dependencyTypes": [
+					"local",
+					"type-only",
+					"import"
+				]
+			},
+			{
+				"name": "src/report/build.ts",
+				"dependencyTypes": [
+					"local",
+					"import"
+				]
+			}
+		]
+	},
+	{
+		"type": "dependency",
+		"from": "src/report/build.ts",
+		"to": "src/suite/context.ts",
+		"unresolvedTo": "../suite/context.ts",
+		"dependencyTypes": [
+			"local",
+			"type-only",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "report-below-publish"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/report/build.ts",
+		"to": "src/suite/locations.ts",
+		"unresolvedTo": "../suite/locations.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "report-below-publish"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/report/evidence.ts",
+		"to": "src/suite/context.ts",
+		"unresolvedTo": "../suite/context.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "report-below-publish"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/report/reporter.ts",
+		"to": "src/suite/context.ts",
+		"unresolvedTo": "../suite/context.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "report-below-publish"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/report/reporter.ts",
+		"to": "src/suite/locations.ts",
+		"unresolvedTo": "../suite/locations.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "report-below-publish"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/suite/areas/performance.ts",
+		"to": "src/devices/desktop/index.ts",
+		"unresolvedTo": "../../devices/desktop/index.ts",
+		"dependencyTypes": [
+			"local",
+			"dynamic-import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "suite-any-device"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/suite/areas/start.ts",
+		"to": "src/devices/android/index.ts",
+		"unresolvedTo": "../../devices/android/index.ts",
+		"dependencyTypes": [
+			"local",
+			"dynamic-import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "suite-any-device"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/suite/areas/start.ts",
+		"to": "src/devices/desktop/index.ts",
+		"unresolvedTo": "../../devices/desktop/index.ts",
+		"dependencyTypes": [
+			"local",
+			"dynamic-import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "suite-any-device"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/suite/context.ts",
+		"to": "src/report/kind.ts",
+		"unresolvedTo": "../report/kind.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "suite-any-device"
+		}
+	}
+]

@@ -4,12 +4,12 @@
 import { DeviceFault, Unsupported } from '../device.ts';
 import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
+import { BACK } from './keys.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
 import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, noticeOver, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
-
-const BACK = 4;
+import { ANDROID, BAR_PLACE, CHROME, FIREFOX, javaSaying, MENU, saying } from './words.ts';
 
 /** What driving the browser's UI needs of the device. */
 export interface BrowserUi {
@@ -38,6 +38,8 @@ export interface BrowserUi {
 	upright<T>(work: () => Promise<T>): Promise<T>;
 	/** Closes an offer of the browser's own that lies over the page (ui.ts `offerSheet`). Whether one was. */
 	closeOffer?(): Promise<boolean>;
+	/** Brings the browser's bar back where a swipe over the page had folded it away. Whether it was. */
+	barBack?(): Promise<boolean>;
 }
 
 /**
@@ -254,12 +256,8 @@ async function step(ui: BrowserUi, pattern: string, where: string) {
 	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
 }
 
-/**
- * The browser's menu button by its label (text or description), and by its resource id. Opera has two:
- * the page's, beside the address, holds what is asked of the page ("Disposizione desktop"); the other,
- * "Personalizza Opera e accedi ai contenuti salvati", holds the browser's own.
- */
-export const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|page menu with .*|menu della pagina .*)$';
+/** The browser's menu button by its label (text or description), and by its resource id. */
+export const MENU_LABEL = javaSaying(MENU.button);
 const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
@@ -268,18 +266,27 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
  * over it goes back up after some seconds; a system "isn't
  * responding" dialog over it answered first, the wait then starting again), and tapped once more
  * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
- * while the toolbar was still settling).
+ * while the toolbar was still settling). A bar folded away with the button in it is brought back by a finger first,
+ * twice at most.
  */
 async function openMenu(ui: BrowserUi): Promise<void> {
 	const own = (tree: UiNode[]) => ownNames(ui, tree);
 	let end = Date.now() + 10_000;
 	let answered = 0;
+	let back = 0;
 	const find = async () => {
 		if (answered < 3 && ((await unblock(ui)) || (await ui.closeOffer?.()))) {
 			answered++;
 			end = Date.now() + 10_000;
 		}
-		return (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
+		const tap = async () => (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
+		if (await tap()) return true;
+		// The suite's own swipe before a press had folded it away, and "reload" found no button (android-33-tablet-firefox-2,
+		// CI run 53017330283): a person draws the page down for it.
+		// Never over a menu that opened late: its popup can hide the bar from the tree.
+		if (back >= 2 || own(await ui.tree()) !== before) return false;
+		back++;
+		return !!(await ui.barBack?.()) && tap();
 	};
 	// What the browser showed before the first tap: a menu that opens late, after the wait for the first
 	// tap, is open all the same, and its popup covers the button a second tap would look for (Firefox
@@ -288,7 +295,10 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 	for (let tap = 1; tap <= 2; tap++) {
 		if (tap === 2 && own(await ui.tree()) !== before) return;
 		let tapped = false;
-		while (!(tapped = await find()) && Date.now() < end) await ui.sleep(1000);
+		while (!(tapped = await find()) && Date.now() < end) {
+			if (tap === 2 && own(await ui.tree()) !== before) return;
+			await ui.sleep(1000);
+		}
 		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);
 		for (let wait = 0; wait < 3; wait++) {
 			if (own(await ui.tree()) !== before) return;
@@ -365,12 +375,12 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 /**
  * Chrome's own theme, Settings › Theme, as a person chooses it: on Android 9 Chrome leaves the system's dark mode
  * out of the page (config/android.ts `noSystemDark`), and this is the way there to a dark page. Whether the page
- * sees it is asked of the page afterwards (device.ts `apply`).
+ * sees it is asked of the page afterwards (settings.ts `apply`).
  */
 export async function chromeTheme(ui: BrowserUi, dark: boolean): Promise<void> {
-	await menu(ui, '(?i)^(settings|impostazioni)$');
-	await step(ui, '(?i)^(theme|tema)$', 'in its settings');
-	await step(ui, dark ? '(?i)^(dark|scuro)$' : '(?i)^(light|chiaro)$', 'for its theme');
+	await menu(ui, javaSaying(MENU.settings));
+	await step(ui, javaSaying(CHROME.theme), 'in its settings');
+	await step(ui, javaSaying(dark ? CHROME.dark : CHROME.light), 'for its theme');
 	// The page's own view, not the bar: the settings have a toolbar of their own.
 	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
 		await ui.e.keyevent(BACK);
@@ -387,7 +397,7 @@ export const chromeZoomFor = (factor: number) =>
 
 /** Chrome's zoom of the site in front, set in its menu's Zoom bar a step at a time, as a person does. */
 export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> {
-	await menu(ui, '(?i)^zoom$');
+	await menu(ui, javaSaying(CHROME.zoom));
 	const level = async () => {
 		const node = (await ui.tree()).find((n) => ownedBy(n, ui.pkg) && /:id\/page_zoom_current_zoom_level$/.test(n.id));
 		return node ? Number(/\d+/.exec(node.text)?.[0] ?? NaN) : NaN;
@@ -405,7 +415,25 @@ export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> 
 }
 
 /** The dark theme's switch in Android 10's display settings, by its name. */
-const DARK_THEME = /^(tema scuro|dark theme)$/i;
+const DARK_THEME = saying(ANDROID.darkTheme);
+/** How long the display settings may take to show the switch as it was pressed. */
+const SWITCH_WITHIN_MS = 10_000;
+
+/**
+ * What the dark theme's switch says once pressed for `dark`: on, off, or null where it is not on the screen. Android
+ * builds its settings anew in the new theme, and for a moment they list no switch: looked at once, a second after the
+ * press, it was "not readable" while the screen kept just after showed it on (android-29-phone-customtabs-2, CI run
+ * 53129632384). Looked at until it says what was asked, its place and its state from one and the same tree.
+ */
+export async function darkSwitch(ui: Pick<BrowserUi, 'tree' | 'sleep' | 'pkg'>, dark: boolean, now: () => number = Date.now): Promise<boolean | null> {
+	for (const end = now() + SWITCH_WITHIN_MS; ; ) {
+		const nodes = await ui.tree();
+		const item = reachable(nodes, DARK_THEME, ui.pkg)[0];
+		const state = item ? checkedState(nodes, item) : null;
+		if (state === dark || now() > end) return state;
+		await ui.sleep(500);
+	}
+}
 
 /**
  * Android's dark theme turned on or off as a person does it, with its switch in the display settings:
@@ -437,8 +465,7 @@ export async function systemDarkTheme(ui: BrowserUi, dark: boolean): Promise<voi
 				console.log(`Android explained its dark theme once, the mode behind it "${behind}": its OK pressed`);
 			}
 		}
-		const now = reachable(await settings.tree(), DARK_THEME, settings.pkg)[0];
-		const state = now ? checkedState(await settings.tree(), now) : null;
+		const state = await darkSwitch(settings, dark);
 		if (state !== dark)
 			throw new DeviceFault(`The dark theme's switch in Android's display settings is ${state === null ? 'not readable' : state ? 'on' : 'off'} after it was pressed for ${dark ? 'on' : 'off'}${await shown(settings, 'dark-theme')}`);
 	} catch (error) {
@@ -498,8 +525,8 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	const shows = await barOnceShown(() => barAt(ui, app.package), (ms) => ui.sleep(ms));
 	if (shows.ms > 3000) console.log(`${ui.browser}'s bar ${shows.at ? `showed at the ${shows.at}` : 'did not show'} after ${shows.ms} ms`);
 	if (shows.at === where) return;
-	const option = where === 'bottom' ? '(?i)^(bottom|show at bottom|at the bottom|in basso|bottom of screen)$' : '(?i)^(top|show at top|at the top|in alto|top of screen)$';
-	const settings = '(?i)^(settings|impostazioni)$';
+	const option = javaSaying(BAR_PLACE[where]);
+	const settings = javaSaying(MENU.settings);
 	const back = async (n: number) => {
 		for (let i = 0; i < n; i++) await ui.e.keyevent(BACK);
 	};
@@ -507,7 +534,7 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	 * Out of the settings to the tab, `n` presses at most, none once the tab's page shows: where the
 	 * settings close by themselves on the choice, one Back more would leave the tab. A precaution: the
 	 * tab lost after "bars at the top" (CI run 51320866412) came from Chrome building its tab again as
-	 * the font size changed (device.ts `#followRebuiltTab`), not from a Back.
+	 * the font size changed (page/tabs.ts `followRebuiltTab`), not from a Back.
 	 */
 	const backToTab = async (n: number) => {
 		for (let i = 0; i < n; i++) {
@@ -523,18 +550,17 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 			await ui.mobile('longClickGesture', { ...middle(bar.bounds), duration: 1000 });
 			await ui.sleep(700);
 			// A two-item popup: nothing to scroll to, and a list scrolled behind it would move the page's.
-			const italian = where === 'top' ? 'alto' : 'basso';
-			if (!(await tapText(ui, `(?i)^(move (the )?(address|search) bar to (the )?${where}|sposta la barra degli indirizzi in ${italian})$`, false))) await back(1);
+			if (!(await tapText(ui, javaSaying(where === 'top' ? CHROME.barToTop : CHROME.barToBottom), false))) await back(1);
 		}
 		if ((await barAt(ui, app.package)) !== where) {
 			await menu(ui, settings);
-			await step(ui, '(?i)^(address bar|barra degli indirizzi)$', 'in its settings');
+			await step(ui, javaSaying(CHROME.addressBar), 'in its settings');
 			await step(ui, option, 'for the address bar');
 			await backToTab(2);
 		}
 	} else if (app.name === 'firefox') {
 		await menu(ui, settings);
-		await step(ui, '(?i)^(customize|personalizza)$', 'in its settings');
+		await step(ui, javaSaying(FIREFOX.customize), 'in its settings');
 		await step(ui, option, 'for the toolbar');
 		await backToTab(2);
 	} else throw new Unsupported(`${app.label}'s bar does not move`);
@@ -544,16 +570,35 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 }
 
 /**
+ * Into the browser's settings and back to its page. Started a second time, by a link or its icon, Firefox keeps its bar fixed:
+ * no finger folded it, 0 of 24 tries against 4 of 4 after the first start, whose bar is placed in the settings
+ * (162, runs 53167688141, 53172874858 and 53177990891). With its settings visited it folds again; leaving for the
+ * home screen and coming back changes nothing.
+ */
+export async function throughSettings(ui: BrowserUi): Promise<void> {
+	await menu(ui, '(?i)^(settings|impostazioni)$');
+	// Slid in late they would open over the next page: Back only once the page is gone.
+	for (let wait = 0; pageView(await ui.tree(), ui.pkg); wait++) {
+		if (wait === 20) throw Error(`${ui.browser}'s settings do not open${await shown(ui)}`);
+		await ui.sleep(500);
+	}
+	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
+		await ui.e.keyevent(BACK);
+		await ui.sleep(500);
+	}
+	if (!pageView(await ui.tree(), ui.pkg)) throw Error(`${ui.browser}'s settings do not close${await shown(ui)}`);
+}
+
+/**
  * Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off,
  * then read back. The accessibility screen is waited for (up to 10 s: it slides in after the tap on
  * its row, and on a slow emulator it was not there yet 700 ms on), the setting scrolled to when the
  * screen is too short for it (landscape, a large font), and its state read from its row's switch.
  */
 export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
-	await menu(ui, '(?i)^(settings|impostazioni)$');
-	await step(ui, '(?i)^(accessibility|accessibilità)$', 'in its settings');
-	// Fenix's preference_accessibility_auto_size_2: "Ridimensiona automaticamente i caratteri" in Italian.
-	const label = /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri|dimensione automatica (dei )?caratteri)$/i;
+	await menu(ui, javaSaying(MENU.settings));
+	await step(ui, javaSaying(FIREFOX.accessibility), 'in its settings');
+	const label = saying(FIREFOX.automaticFonts);
 	const read = async () => {
 		const nodes = await ui.tree();
 		const item = named(nodes, label).find((n) => ownedBy(n, ui.pkg));

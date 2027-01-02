@@ -2,14 +2,16 @@
 // at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
 // can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Sought } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import { STILL_BEFORE } from '../clicked.ts';
-import { describeControl, type Point } from '../device.ts';
-import { findMarkers, type Markers } from '../native.ts';
+import { describeControl, NotPressable, type Point } from '../device.ts';
+import { findMarkers, type Markers } from '../picture/markers.ts';
+import { decode } from '../picture/picture.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { screenMayBeFilmed } from './film.ts';
-import { checkpoint } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { movedFrom, unanswered } from './safariDriver.ts';
 import { elementId } from './scripts.ts';
 import type { BrowserSettings, Viewport } from './settings.ts';
@@ -46,22 +48,22 @@ export interface InputWindow {
  * Where the viewport starts in the screen still, found exactly: a control's markers where `locate`
  * found them, less its centre in the page. Valid while the bars and the viewport are those it was
  * found with (each measuring of the bars gives a new object). The middle mark is the centre only on a
- * control not marked in a free stretch of its own (page/seek.ts `freeStretch`, a tall one under a
+ * control not marked in a free stretch of its own (page/place.ts `freeStretch`, a tall one under a
  * fixed part): `locate` finds only the PIN dialog's controls, none of them tall.
  */
 const placed = new WeakMap<object, { bars: object; viewport: object | undefined; x: number; y: number; scale: number }>();
 
 /** The marked control's centre in CSS pixels of the viewport, after `seek` found it. */
 async function seekCentre(w: InputWindow, what: { css: string; text?: string }) {
-	const sought = await w.callPage('seek', [what]);
+	const sought = (await w.callPage('seek', [what])) as Sought;
 	if (sought === 'missing') {
 		// What matches but cannot be pressed, and why: kept before the reason, which callers match.
 		const why = (await w.callPage('unseen', [what]).catch(() => '')) as string;
-		throw Error(`${describeControl(what)}${why ? ` (${why})` : ''}: missing`);
+		throw new NotPressable(`${describeControl(what)}${why ? ` (${why})` : ''}: missing`, 'missing', why);
 	}
-	if (sought !== 'found') throw Error(`${describeControl(what)}: ${String(sought)}`);
+	if (sought !== 'found') throw new NotPressable(`${describeControl(what)}: ${String(sought)}`, sought);
 	const target = (await w.callPage('target', [])) as Awaited<ReturnType<PageApi['target']>>;
-	if (!target) throw Error(`${describeControl(what)}: found, then no longer marked`);
+	if (!target) throw new NotPressable(`${describeControl(what)}: found, then no longer marked`, 'gone');
 	return {
 		x: target.rect.x + target.rect.width / 2,
 		y: target.rect.y + target.rect.height / 2,
@@ -96,32 +98,32 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	if (w.headless || !screenMayBeFilmed()) return predicted;
 	await w.callPage('paint', []);
 	try {
-		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		const look = async () => findMarkers(await decode(await w.screenshot('screen')), { at: predicted, radius: 80 });
 		let found = await look();
-		if ('missing' in found) {
+		if (found.kind === 'missing') {
 			const from = Date.now();
 			const later = await lookAgain(look, 1000);
-			if ('found' in later) console.log(`::warning title=Drawn late::${describeControl(what)} was not on the screen at the first look, and was ${Date.now() - from} ms later`);
+			if (later.kind === 'found') console.log(`::warning title=Drawn late::${describeControl(what)} was not on the screen at the first look, and was ${Date.now() - from} ms later`);
 			found = later;
 		}
-		if ('covered' in found && pointer(w) === 'mouse') {
+		if (found.kind === 'covered' && pointer(w) === 'mouse') {
 			const from = Date.now();
 			const freed = await mouseAway(w, look).catch(() => found);
-			if ('found' in freed) {
+			if (freed.kind === 'found') {
 				// Said, since what covered it may have been the page's own and just leaving.
 				console.log(`::warning title=Mouse moved away::${describeControl(what)} was covered (${JSON.stringify(found)}), and drawn whole ${Date.now() - from} ms after the mouse left`);
 				found = freed;
 			}
 		}
-		if ('found' in found) {
+		if (found.kind === 'found') {
 			placed.set(w, {
 				bars: w.viewportOffset,
 				viewport: w.viewport,
-				x: found.found.x - centre.x * scale,
-				y: found.found.y - centre.y * scale,
+				x: found.at.x - centre.x * scale,
+				y: found.at.y - centre.y * scale,
 				scale
 			});
-			return found.found;
+			return found.at;
 		}
 		const over = (await w.overIt?.().catch(() => [])) ?? [];
 		const why = over.length ? `over the browser lies ${over.join('; ')}` : await clipped(w);
@@ -158,7 +160,7 @@ async function lookAgain(look: () => Promise<Markers>, ms: number): Promise<Mark
 	for (const end = Date.now() + ms; ; ) {
 		await delay(200);
 		const found = await look();
-		if ('found' in found || Date.now() >= end) return found;
+		if (found.kind === 'found' || Date.now() >= end) return found;
 	}
 }
 

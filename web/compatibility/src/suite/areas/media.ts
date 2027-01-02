@@ -5,10 +5,10 @@ import { flowParts, layerParts } from '../../config/scenarios.ts';
 import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
-import { layersInTurn, leftOut, openPin } from '../layers.ts';
+import { auditInTurn, layersInTurn, leftOut } from '../layers.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
-import { audit, runSteps, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
+import { runSteps } from '../steps.ts';
+import { visit } from '../visit.ts';
 
 /** The app's own mark for a page used by finger (app.html). */
 const BY_FINGER = 'html[data-pointer="coarse"]';
@@ -28,8 +28,7 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		// A layer of the other layout is another size's to check, said; so is one the browser cannot
 		// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
-		const problems = await layersInTurn(t, d, c.target, c.site, its, box);
-		if (problems.length) throw Error(problems.join(' || '));
+		await layersInTurn(t, d, c.target, c.site, its, box);
 	}, { timeout: 30 * 60_000 });
 
 	for (const [part, its] of flowParts.entries()) scenario(`reduced motion: flows ${part + 1} of ${flowParts.length}`, async (t, c) => {
@@ -41,7 +40,7 @@ area((c) => {
 		const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 		let phoneSized = false;
 		let ended = true;
-		const problems = await inTurn(t, its, async (flow, i) => {
+		await inTurn(t, its, async (flow, i) => {
 			const box = desktop && flow.phone && fits(d, PHONE) ? PHONE : undefined;
 			if (box && !phoneSized) await resize(d, box);
 			else if (!box && phoneSized && fits(d, DESKTOP)) await resize(d, DESKTOP);
@@ -70,7 +69,6 @@ area((c) => {
 			await runSteps(d, flow.steps);
 			ended = true;
 		});
-		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 
 	scenario('a touch screen: coarse pointer, no hover', async (_t, c) => {
@@ -88,14 +86,7 @@ area((c) => {
 		const hover = await d.call('media', ['(hover: hover)']);
 		if (!coarse || hover) throw Error(`The page sees pointer ${coarse ? 'coarse' : 'fine'} and ${hover ? 'hover' : 'no hover'}`);
 		if (!(await d.call('exists', [BY_FINGER]))) throw Error('The page is not laid out for a finger');
-		const problems: string[] = [];
-		for (const route of ROUTES) {
-			await visit(d, c.site, route);
-			await audit(d, `${route} by touch`).catch((e: unknown) => problems.push(messageOf(e)));
-		}
-		await openPin(d, c.site);
-		await audit(d, 'the dialog by touch').catch((e: unknown) => problems.push(messageOf(e)));
-		if (problems.length) throw Error(problems.join(' || '));
+		await auditInTurn(d, c.site, ROUTES, ' by touch');
 	});
 
 	scenario('a mouse: fine pointer with hover', async (_t, c) => {
@@ -114,28 +105,13 @@ area((c) => {
 		await apply(d, { forcedColors: true });
 		await visit(d, c.site, 'services');
 		if (!(await d.call('appearance', [])).forcedColors) throw Error('The page does not see forced colours');
-		const problems: string[] = [];
-		for (const route of ROUTES) {
-			await visit(d, c.site, route);
-			await audit(d, `${route} in forced colours`).catch((e: unknown) => problems.push(messageOf(e)));
-		}
-		await openPin(d, c.site);
-		await audit(d, 'the dialog in forced colours').catch((e: unknown) => problems.push(messageOf(e)));
-		if (problems.length) throw Error(problems.join(' || '));
+		await auditInTurn(d, c.site, ROUTES, ' in forced colours');
 	});
 
 	if (c.target.kind === 'android' && c.target.family === 'foldable')
 		scenario('foldable half open', async (_t, c) => {
 			const d = c.device;
-			if (!d.posture) skip('This emulator has no hinge to fold');
 			await d.posture.set('half');
-			const problems: string[] = [];
-			for (const route of ROUTES) {
-				await visit(d, c.site, route);
-				await audit(d, `${route} half open`).catch((e: unknown) => problems.push(messageOf(e)));
-			}
-			await openPin(d, c.site);
-			await audit(d, 'the dialog half open').catch((e: unknown) => problems.push(messageOf(e)));
-			if (problems.length) throw Error(problems.join(' || '));
-		});
+			await auditInTurn(d, c.site, ROUTES, ' half open');
+		}, { needs: { posture: 'This emulator has no hinge to fold' } });
 });

@@ -96,7 +96,7 @@ for (const { browser, version, why } of old)
 /**
  * The releases of Firefox here that play no lesson on their desktop, each on its system (`Ubuntu 24.04`, as the
  * report names it, its point release aside) and with why: none. One that is not named and cannot play them fails
- * (suite/steps.ts `firefoxPlays`).
+ * (suite/visit.ts `firefoxPlays`).
  */
 export const FIREFOX_WITHOUT_LESSONS: readonly { version: number; system: string; why: string }[] = [];
 // Browsers built on Chromium that people choose instead of Chrome and Edge, as their makers ship them.

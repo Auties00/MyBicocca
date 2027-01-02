@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NoClick } from '../clicked.ts';
+import type { NoClick } from '../clicked.ts';
 import { barPositions, type Screen } from '../../config/schema.ts';
 import { armsFirstTap, FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 
-const lost = new NoClick('no click', 'BUTTON "Avanti"', 'BUTTON "Avanti"', true);
+const noClick = (down: string | null, up: string | null, onControl: boolean | null = null, mouseBeforeUp = false): NoClick => ({ kind: 'noClick', why: 'no click', down, up, onControl, mouseBeforeUp });
+const lost = noClick('BUTTON "Avanti"', 'BUTTON "Avanti"', true);
 const when = { system: 'iOS 26.5', keyboardUp: false };
 
 test("Safari 26's lost tap: down on the control and up on it, no keyboard, iOS 26 and later", () => {
@@ -12,23 +13,21 @@ test("Safari 26's lost tap: down on the control and up on it, no keyboard, iOS 2
 	assert.equal(lostFirstTap(lost, { ...when, system: 'iOS 27.0' }), true, 'and later versions');
 	assert.equal(lostFirstTap(lost, { ...when, system: 'iOS 17.5' }), false);
 	assert.equal(lostFirstTap(lost, { ...when, keyboardUp: true }), false);
-	// Nor a press that ended otherwise: cancelled, busy, the finger up elsewhere, nowhere.
-	assert.equal(lostFirstTap(Error('the browser cancelled the press'), when), false);
-	assert.equal(lostFirstTap(new NoClick('no click', 'BUTTON "Avanti"', 'DIV "Pagina"', true), when), false);
-	assert.equal(lostFirstTap(new NoClick('no click', null, null), when), false);
+	// Nor a press that ended otherwise: the finger up elsewhere, nowhere.
+	assert.equal(lostFirstTap(noClick('BUTTON "Avanti"', 'DIV "Pagina"', true), when), false);
+	assert.equal(lostFirstTap(noClick(null, null), when), false);
 });
 
 test("Safari's lost click after the mouse's events: made again only on that sign, the page read again unchanged", () => {
-	const early = new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', true, true);
+	const early = noClick('BUTTON "Accedi"', 'BUTTON "Accedi"', true, true);
 	const again = { doc: 'd1', click: null, cancelled: false, mouseBeforeUp: true, changedSinceMouseUp: false };
 	assert.equal(lostClick(early, 'd1', again), true);
 	// Not without the sign: the mouse's events after the lift (2215 presses, each with its click), or none.
-	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', true), 'd1', again), false);
-	assert.equal(lostClick(Error('no click'), 'd1', again), false);
+	assert.equal(lostClick(noClick('BUTTON "Accedi"', 'BUTTON "Accedi"', true), 'd1', again), false);
 	// Not where the finger was not on the control, or up elsewhere, or where the page could not say.
-	assert.equal(lostClick(new NoClick('no click', 'DIV.backdrop', 'DIV.backdrop', false, true), 'd1', again), false);
-	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'DIV "Pagina"', true, true), 'd1', again), false);
-	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', null, true), 'd1', again), false);
+	assert.equal(lostClick(noClick('DIV.backdrop', 'DIV.backdrop', false, true), 'd1', again), false);
+	assert.equal(lostClick(noClick('BUTTON "Accedi"', 'DIV "Pagina"', true, true), 'd1', again), false);
+	assert.equal(lostClick(noClick('BUTTON "Accedi"', 'BUTTON "Accedi"', null, true), 'd1', again), false);
 	// Not unless read again now, the same document: a record that cannot be read gives no second press.
 	assert.equal(lostClick(early, 'd1', null), false);
 	assert.equal(lostClick(early, null, again), false);
@@ -42,9 +41,9 @@ test("Safari's lost click after the mouse's events: made again only on that sign
 
 test('a tap that came down on something over the control is never made again', () => {
 	// Down and up on the same layer, a backdrop over the control: the page kept the click.
-	assert.equal(lostFirstTap(new NoClick('no click', 'DIV.backdrop', 'DIV.backdrop', false), when), false);
+	assert.equal(lostFirstTap(noClick('DIV.backdrop', 'DIV.backdrop', false), when), false);
 	// Where the page could not say (no control marked, or gone): not either.
-	assert.equal(lostFirstTap(new NoClick('no click', 'BUTTON "Avanti"', 'BUTTON "Avanti"', null), when), false);
+	assert.equal(lostFirstTap(noClick('BUTTON "Avanti"', 'BUTTON "Avanti"', null), when), false);
 });
 
 const phone = { browser: 'safari', family: 'phone', device: 'iPhone 17' } as const;

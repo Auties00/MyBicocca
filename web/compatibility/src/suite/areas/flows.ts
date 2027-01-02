@@ -10,7 +10,9 @@ import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
 import { layerFits, leftOut } from '../layers.ts';
 import { choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { bookAndCancel, handIn, signedIn, signIn, writeInForum } from '../signedIn.ts';
-import { fatal, runSteps, until, visit } from '../steps.ts';
+import { fatal, until } from '../wait.ts';
+import { runSteps } from '../steps.ts';
+import { visit } from '../visit.ts';
 
 /**
  * E-Learning's same-tab sign-in, opened with an address of its own to come back to that leads off the

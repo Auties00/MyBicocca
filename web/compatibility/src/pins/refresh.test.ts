@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Lock } from '../devices/desktop/releases.ts';
+import type { Lock } from '../config/releases.ts';
 import {
 	chromedriverMilestones,
 	CHROMEDRIVER_BEHIND,

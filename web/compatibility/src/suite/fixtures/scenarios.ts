@@ -9,22 +9,26 @@ import type { Known } from '../../config/known.ts';
 import { targets } from '../../config/matrix.ts';
 import { whole } from '../../config/parts.ts';
 import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
-import { noAnswer } from '../../devices/ios/touchBound.ts';
-import { lease } from '../../devices/desktop/lease.ts';
+import { noAnswer, onAndroid as androidLease, onDesktop as lease } from '../../devices/fixtures/platforms.ts';
+import type { ScenarioEvent } from '../../contracts/outcome.ts';
+import type { AuditFinding } from '../../page/findings.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
-import { ADRIFT, BARE_TOO } from '../../page/options.ts';
+import { browserHere } from '../define.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
+import { Problems } from '../problems.ts';
 import { SafariShift } from '../safariShift.ts';
+import { audit } from '../check.ts';
+import { eitherInReach } from '../press.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');
 
 const info: DeviceInfo = {
 	platform: 'desktop',
-	browser: which === 'deletion' ? 'firefox' : 'chrome',
+	browser: which.startsWith('deletion') ? 'firefox' : 'chrome',
 	browserVersion: '1',
 	system: 'test',
 	device: 'test',
@@ -48,7 +52,7 @@ class Fake {
 	call = (async (name: string) => {
 		if (this.dead) throw new DeviceDied('dead');
 		log(`call ${name}`);
-		if (which === 'deletion' && name === 'forget' && this.restarts === 0) throw Error('window.__ci.forget did not answer in 30000 ms');
+		if (which.startsWith('deletion') && name === 'forget' && this.restarts === 0) throw Error('window.__ci.forget did not answer in 30000 ms');
 		return true;
 	}) as unknown as Device['call'];
 	locate = async () => ({ x: 0, y: 0 });
@@ -60,12 +64,17 @@ class Fake {
 		return Buffer.alloc(0);
 	};
 	reset = async () => log('reset');
-	lease = () => lease(this as unknown as Device);
+	/** What it did of its own and nobody has asked for yet, as the Android device keeps it: one buffer for all its leases. */
+	acted: string[] = [];
+	actionNotes = () => this.acted.splice(0);
+	happened: ScenarioEvent[] = [];
+	events = () => this.happened.splice(0);
+	lease = () => (which === 'events' ? androidLease : lease)(this as unknown as Device);
 	alive = async () => !this.dead;
 	restart = async () => {
 		log('restart begins');
 		await delay(400);
-		if (which === 'restart-fails' || (which === 'restart-fails-once' && this.tries++ === 0)) {
+		if (which === 'restart-fails' || which.startsWith('lost') || (which === 'restart-fails-once' && this.tries++ === 0)) {
 			log('restart fails');
 			throw Error('the restart broke');
 		}
@@ -96,7 +105,6 @@ const site = {
 	fixture: 'normal',
 	now: false,
 	language: 'it',
-	seedLanguage: false,
 	blockStorage: false,
 	noWebGL: false,
 	noWindows: false,
@@ -116,8 +124,8 @@ const site = {
 	close: async () => {}
 } as unknown as Site;
 
-/** Four known reds of the fixture's own target. */
-const known: Known[] = ['known fails', 'known fails otherwise', 'known passes', 'known, and the page threw'].map((scenario) => ({
+/** Known reds of the fixture's own target. */
+const known: Known[] = ['known fails', 'known fails otherwise', 'known found, then another failure', 'known found, then no end', 'known found by a check', 'known passes', 'known, and the page threw', 'finds, then forgets'].map((scenario) => ({
 	target: whole(targets.find((t) => t.kind === 'desktop' && !t.part)!),
 	scenario,
 	says: '^the marks are not drawn',
@@ -126,7 +134,7 @@ const known: Known[] = ['known fails', 'known fails otherwise', 'known passes', 
 	added: '2026-12-29',
 	until: '9999-12-31'
 }));
-if (which === 'known') process.env.MYBICOCCA_KNOWN ??= '1';
+if (which === 'known' || which === 'deletion-found') process.env.MYBICOCCA_KNOWN ??= '1';
 
 const results = mkdtempSync(join(tmpdir(), 'suite-fixture-'));
 let launches = 0;
@@ -136,7 +144,7 @@ const context: Context = {
 	target: {
 		...targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!
 	},
-	...(which === 'known' ? { known } : {}),
+	...(which === 'known' || which === 'deletion-found' ? { known } : {}),
 	site,
 	results,
 	restartsLeft: Number(process.env.MYBICOCCA_FIXTURE_RESTARTS ?? 3),
@@ -158,6 +166,7 @@ hooks.failed =
 			}
 		: async (name, error) => log(`hook failed ${name}: ${messageOf(error)}`);
 begin(context);
+process.on('exit', () => log(`told ${JSON.stringify([...(context.tells ?? [])])}`));
 
 start();
 
@@ -183,6 +192,13 @@ if (which === 'deletion') {
 		scenario(name, async (_t, c) => {
 			await c.device.call('forget', []);
 		});
+}
+
+if (which === 'deletion-found') {
+	scenario('finds, then forgets', async (_t, c) => {
+		new Problems().add('the marks are not drawn');
+		await c.device.call('forget', []);
+	});
 }
 
 if (which === 'alive') {
@@ -266,7 +282,7 @@ if (which === 'skip') {
 	scenario('lacks something', async () => {
 		skip('no hinge to fold');
 	});
-	scenario('skipped before', async () => {}, { skip: 'decided before the run' });
+	scenario('needs something', async () => log('went on'), { needs: { posture: browserHere('has no hinge') } });
 }
 
 if (which === 'skipped at its end') {
@@ -283,7 +299,7 @@ if (which === 'skipped at its end') {
 				name === 'windowShown' ? { width: 390, inner: 739, shown: 715, top: -24 } : { innerWidth: 390, innerHeight: 739, visual }
 		} as unknown as Device;
 		const shift = new SafariShift(phone, { url: () => 'plain' });
-		if ((await shift.keep('the page', [`${ADRIFT}nav.tabbar${BARE_TOO}`])).length || (await shift.judge()).length) throw Error('not explained');
+		if ((await shift.keep('the page', [{ rule: 'adrift', at: 'nav.tabbar', bareToo: true }])).length || (await shift.judge()).length) throw Error('not explained');
 	});
 	scenario('a step fails after it', async () => {
 		endAsSkipped('a known limit');
@@ -374,20 +390,33 @@ if (which === 'abandoned') {
 }
 
 // Several flows in one scenario: one fails, one cannot be done here, one passes, one is still at it when the time runs out.
+/** A page that holds every control asked for, still and in reach, one of them by a narrow strip. */
+const pressable = {
+	info: { platform: 'desktop' },
+	call: async (name: string) => {
+		if (name === 'audit') return [{ rule: 'narrow-strip', at: 'button.card "Analisi"', width: 7 }] satisfies AuditFinding[];
+		return name === 'seek' ? 'found' : name === 'inReach' ? true : { rect: { x: 1, y: 1, width: 9, height: 9 } };
+	}
+} as unknown as Device;
+
 if (which === 'in-turn' || which === 'in-turn-hangs')
 	scenario(
 		'flows in turn',
 		async (t, c) => {
 			const flows = ['fails', 'not here', 'passes', which === 'in-turn' ? 'hides' : 'hangs', 'last'].map((name) => ({ name }));
-			const problems = await inTurn(t, flows, async ({ name }) => {
+			await inTurn(t, flows, async ({ name }) => {
 				await c.device.open(name);
 				if (name === 'fails') throw Error('no button "Continua"');
 				if (name === 'not here') skip('no camera');
+				// What a step says of itself goes to the job's log and to the scenario's report.
+				if (name === 'passes') {
+					await eitherInReach(pressable, { css: '#go', instead: { css: '#other' } });
+					await audit(pressable, 'the week');
+				}
 				if (name === 'hides') throw new NoneAfter('a tab in front; not judged: hides, last');
 				// As a step that waits: over once the browser no longer answers it.
 				while (name === 'hangs') await delay(50, await c.device.call('url', []));
 			});
-			if (problems.length) throw Error(problems.join(' || '));
 		},
 		{ timeout: which === 'in-turn' ? 5000 : 700 }
 	);
@@ -527,6 +556,21 @@ if (which === 'known') {
 	scenario('known fails otherwise', async () => {
 		throw Error('another failure');
 	});
+	// The known failure found by a check: known where nothing else ended the scenario, and only there.
+	const finds = () => {
+		const problems = new Problems();
+		problems.add('the marks are not drawn: 1 of 3');
+		return problems;
+	};
+	scenario('known found by a check', async () => finds().judge());
+	scenario('known found, then another failure', async () => {
+		finds();
+		throw Error('the dialog did not open');
+	});
+	scenario('known found, then no end', async () => {
+		finds();
+		await delay(5000);
+	}, { timeout: 300 });
 	scenario('known passes', async () => {});
 	scenario('known, and the page threw', async () => {
 		errors.push('TypeError: the app threw meanwhile');
@@ -534,5 +578,98 @@ if (which === 'known') {
 	});
 	scenario('in no entry', async () => {
 		throw Error('the marks are not drawn: 1 of 3');
+	});
+}
+
+// What a scenario's checks found (problems.ts), and what may end it meanwhile.
+const checks = (problems: Problems, d: Device) => ({
+	finds: (what: string) => problems.of(async () => Promise.reject(Error(what))),
+	opens: (what: string) => problems.of(() => d.open(what))
+});
+if (which === 'found') {
+	hooks.failed = async (name, error) => log(`hook failed ${name}: ${(error as Error).name}: ${messageOf(error)}`);
+	scenario('told at its end', async (_t, c) => {
+		const problems = new Problems();
+		await checks(problems, c.device).finds('the first page overflows');
+		await checks(problems, c.device).opens('the second page');
+		await checks(problems, c.device).finds('the third page overflows');
+		problems.judge();
+	});
+	scenario('forgets to tell', async (_t, c) => {
+		await checks(new Problems(), c.device).finds('the first page overflows');
+	});
+	scenario('dies in a check', async (_t, c) => {
+		const problems = new Problems();
+		await checks(problems, c.device).finds('the first page overflows');
+		fake.dead = true;
+		await checks(problems, c.device).opens('the second page');
+		await checks(problems, c.device).opens('the third page');
+		problems.judge();
+	});
+	scenario('fails between its checks', async (_t, c) => {
+		await checks(new Problems(' | '), c.device).finds('the first page overflows');
+		throw Error('the dialog did not open');
+	});
+	scenario('skips in a check', async () => {
+		await new Problems().of(async () => skip('no hinge to fold'));
+	});
+	scenario('skips after a finding', async (_t, c) => {
+		await checks(new Problems(), c.device).finds('the first page overflows');
+		skip('no hinge to fold');
+	});
+	scenario(
+		'hangs after a finding',
+		async (_t, c) => {
+			const problems = new Problems();
+			await checks(problems, c.device).finds('the first page overflows');
+			while (await problems.of(() => c.device.call('url', []))) await delay(20);
+			log('the hung check went on as if it had failed');
+		},
+		{ timeout: 300 }
+	);
+}
+
+if (which === 'lost' || which === 'lost-found') {
+	scenario('loses the browser', async (_t, c) => {
+		const problems = new Problems();
+		if (which === 'lost-found') problems.add('the first page overflows');
+		fake.dead = true;
+		await checks(problems, c.device).opens('the second page');
+	});
+	scenario('after', async () => {});
+	process.on('exit', () => log(`left: ${[...(context.left ?? [])].join(', ')}`));
+}
+
+// What the device did again is the scenario's it did it in, also of one given up, and never the next one's.
+if (which === 'events') {
+	process.on('unhandledRejection', (error) => log(`nobody took: ${messageOf(error)}`));
+	const again = (why: 'moved' | 'menu') => {
+		fake.acted.push(`${why}: pressed once more`);
+		fake.happened.push({ event: 'pressed-again', why });
+	};
+	scenario('presses again', async () => again('moved'));
+	scenario(
+		'presses again and hangs',
+		async () => {
+			again('menu');
+			undo(async () => again('moved'));
+			await delay(1500);
+		},
+		{ timeout: 300 }
+	);
+	scenario('presses once', async () => delay(1500));
+}
+
+if (which === 'found-still') {
+	scenario('stands still in a check', async () => {
+		await new Problems().of(async () => {
+			if (attempt('stands still in a check') === 1) throw stood();
+		});
+	});
+	scenario('stands still after a finding', async () => {
+		const problems = new Problems();
+		if (attempt('stands still after a finding') > 1) return;
+		problems.add('the first page overflows');
+		await problems.of(async () => Promise.reject(stood()));
 	});
 }

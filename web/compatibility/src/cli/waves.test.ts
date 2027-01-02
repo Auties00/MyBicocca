@@ -98,6 +98,14 @@ test('a job whose suite ended before its runner was lost keeps its verdict: neve
 	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-b', 'ios-c'], 2]]);
 });
 
+test('a job cancelled on its runner before its suite ended runs again; one whose suite had ended keeps its verdict', async () => {
+	const gh = { repository: 'o/r', get: (async () => assert.fail('the job itself says it')) as never };
+	const cancelled = (id: number, target: string, suite: string) => ({ ...ran(`iOS and macOS / ${target}`, 'cancelled'), id, steps: [{ name: SUITE_STEP, conclusion: suite }] });
+	const jobs = await withLost(gh, [cancelled(1, 'ios-a', 'cancelled'), cancelled(2, 'ios-b', 'success'), { ...ran('Web app touched', 'cancelled'), id: 3 }]);
+	assert.deepEqual(jobs.map((j) => j.lost), [true, undefined, undefined]);
+	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')])), [[MACS, ['ios-a'], 1]]);
+});
+
 test('a job whose machine never got ready runs again, whether the suite’s step came to an end or not', async () => {
 	const gh = { repository: 'o/r', get: (async () => assert.fail('GitHub’s list of the steps says it')) as never };
 	const stopped = { name: SETUP_STOPPED_STEP, conclusion: 'failure' };

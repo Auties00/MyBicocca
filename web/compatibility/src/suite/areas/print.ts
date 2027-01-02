@@ -2,10 +2,12 @@
 // opened in the app's viewer, its first page drawn.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pages } from '../../config/pages.ts';
-import { area, scenario, skip } from '../context.ts';
+import { fileName, pages } from '../../config/pages.ts';
+import { area, scenario } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
-import { settled, shown, until, visit } from '../steps.ts';
+import { settled, until } from '../wait.ts';
+import { shown, visit } from '../visit.ts';
 
 /** Chrome before 108 fills a sheet after the other, 32,018 of them, for an empty row with a gap; Edge 109 never ends (the app's emptyRowsOnPaper.ts). */
 const ENDLESS = 100;
@@ -29,7 +31,6 @@ area(() => {
 	for (const route of PRINTED)
 		scenario(`print ${route}`, async (t, c) => {
 			const d = c.device;
-			if (!d.print) skip(`${d.info.browser} on ${d.info.system} cannot print to PDF through its driver`);
 			await visit(d, c.site, route);
 			// The app shows its placeholders only after a moment with nothing (150 ms), which `visit` may take for the finished page.
 			await settled(d);
@@ -40,7 +41,7 @@ area(() => {
 			const pdf = await d.print();
 			const folder = join(c.results, 'print');
 			await mkdir(folder, { recursive: true });
-			const file = route.replace(/[^\w.-]+/g, '_') + '.pdf';
+			const file = fileName(route) + '.pdf';
 			await writeFile(join(folder, file), pdf);
 			if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw Error(`The print of ${route} is not a PDF (print/${file})`);
 			const count = pdfPages(pdf);
@@ -71,7 +72,7 @@ area(() => {
 			t.diagnostic(`${unread ? `${print.unknown} signs its fonts do not name` : `${held.length} of the page's ${all} words`} in the print`);
 			t.diagnostic(`${count} pages, ${Math.round(pdf.length / 1024)} KB: print/${file}`);
 			if (pdf.how) t.diagnostic(pdf.how);
-		});
+		}, { needs: { print: browserHere('cannot print to PDF through its driver') } });
 
 	scenario('a PDF in the viewer', async (_t, c) => {
 		const d = c.device;

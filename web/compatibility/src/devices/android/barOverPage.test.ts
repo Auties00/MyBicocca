@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barBetweenPages, barOverLayer, barOverPage, barOverStill, scrolledOff, withBarOver } from './barOverPage.ts';
+import { NotPressable } from '../device.ts';
+import { backByFinger, barBetweenPages, barOverLayer, barOverPage, barOverStill, scrolledOff, withBarOver } from './barOverPage.ts';
 
 // Device run 52489492203, Firefox 122 on Android 12L, 720x1280: the page says 320x418 CSS px.
 const fresh = { left: 0, top: 244, right: 720, bottom: 1184 };
@@ -8,6 +9,15 @@ const stale = { left: 0, top: 132, right: 720, bottom: 1184 };
 const visual = { width: 320, height: 418 };
 const at = (more: Partial<Parameters<typeof barOverPage>[0]> = {}) =>
 	barOverPage({ engine: 'gecko', version: '122.0.1', placed: 'top', view: stale, visual, ...more });
+
+test('a folded bar is brought back by a finger only where the page has something to scroll', async () => {
+	for (const [scrolled, moves] of [[62, ['up', 'down']], [0, ['up']]] as const) {
+		const did: string[] = [];
+		const back = await backByFinger({ up: async () => void did.push('up'), scrolled: async () => scrolled, down: async () => void did.push('down') });
+		assert.deepEqual([did, back], [moves, scrolled > 0]);
+	}
+	await assert.rejects(backByFinger({ up: async () => {}, scrolled: () => Promise.reject(Error('no page')), down: async () => assert.fail('not asked') }));
+});
 
 test('the sign: Firefox up to 132, its bar at the top, the view a bar taller than the page says', () => {
 	assert.equal(at(), 112);
@@ -35,7 +45,9 @@ test("a press's failure says the bar over the page with a layer open, once, and 
 	assert.equal((withBarOver(withBarOver(missed(), sign), sign) as Error).message, `${missed().message}; ${sign}`, 'once');
 	assert.equal((withBarOver(missed(), undefined) as Error).message, missed().message, 'no bar over the page: as it was');
 	assert.equal(withBarOver('gone', sign), 'gone');
-	for (const wait of ['busy', 'disabled', 'missing']) assert.equal((withBarOver(Error(`main button: ${wait}`), sign) as Error).message, `main button: ${wait}`, 'the steps wait on by its end');
+	const busy = new NotPressable('main button: busy', 'busy');
+	assert.equal(withBarOver(busy, sign), busy, 'the same error, by whose class the steps wait on');
+	assert.equal(busy.message, `main button: busy; ${sign}`);
 });
 
 const ended0 = ['look', 'tall', 'scroll', 'look', 'blank', 'look'];

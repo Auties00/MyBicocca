@@ -12,9 +12,14 @@ import { noteInReport, skip } from './context.ts';
 import { closedByEscape, secondEscape } from './focusWalk.ts';
 import { inTurn } from './inTurn.ts';
 import { messageOf } from '../errors.ts';
+import { Problems } from './problems.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, cannotPlay, fatal, firefoxPlays, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
-import { messageShows, noMessage, turn } from './upright.ts';
+import { audit, inspect } from './check.ts';
+import { cannotPlay, firefoxPlays, visit } from './visit.ts';
+import { fatal, settled, until, untilSaying } from './wait.ts';
+import { keyboardHidden, keyboardUp, onceFree } from './press.ts';
+import { runSteps } from './steps.ts';
+import { turnedAndBack } from './upright.ts';
 
 export const PIN = {
 	dialog: DIALOG,
@@ -41,6 +46,21 @@ export async function openPin(d: Device, site: Site) {
 }
 
 /**
+ * Visits each route, then opens the PIN dialog, and audits each, whatever the others gave; what failed, all
+ * of it. `how` ends the name each has in a failure: how the page is shown there (" by touch").
+ */
+export async function auditInTurn(d: Device, site: Site, routes: readonly string[], how = ''): Promise<void> {
+	const problems = new Problems();
+	for (const route of routes) {
+		await visit(d, site, route);
+		await problems.of(() => audit(d, route + how));
+	}
+	await openPin(d, site);
+	await problems.of(() => audit(d, 'the dialog' + how));
+	problems.judge();
+}
+
+/**
  * Where the layer shows a panel beside what opened it (Layer.beside), that it stands there
  * (beside.ts `misplaced`): open is not enough. Nothing to check where the panel is not shown as such
  * (a phone's sheet).
@@ -60,7 +80,7 @@ export async function besideItsAnchor(d: Device, layer: Layer): Promise<string |
  * (suite/videoHere.ts). The bare clip is played beside the player, then, once the page as it stands (its
  * controls, its layout) has passed its audit, on a page without a player opened afresh: a player the app keeps
  * could hold the few decoders a phone has, and make the clip fail beside it. Skips only where the clip fails to
- * decode there too, and never a desktop Firefox (steps.ts `firefoxPlays`); otherwise throws, the step's failure
+ * decode there too, and never a desktop Firefox (visit.ts `firefoxPlays`); otherwise throws, the step's failure
  * with the player's.
  */
 export async function videoHere(d: Device, site: Site, route: string, error: unknown): Promise<never> {
@@ -120,7 +140,7 @@ export async function openLayer(d: Device, site: Site, layer: Layer) {
 	await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `the layer ${layer.name} to open`);
 	if (layer.shows) await runSteps(d, [layer.shows]);
 	if (layer.fill) await runSteps(d, [layer.fill]);
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+	await keyboardHidden(d);
 	await settled(d);
 }
 
@@ -199,7 +219,7 @@ export async function leftOut(
  * Opens each layer, audits its page and closes it, whatever the others gave; what failed, each named. One not for
  * this device or window is said (`leftOut`); where even that fails, it is the one layer's problem.
  */
-export function layersInTurn(t: Parameters<typeof inTurn>[0], d: Device, target: Target, site: Site, all: readonly Layer[], box: Box | undefined): Promise<string[]> {
+export function layersInTurn(t: Parameters<typeof inTurn>[0], d: Device, target: Target, site: Site, all: readonly Layer[], box: Box | undefined): Promise<void> {
 	return inTurn(t, all, async (layer) => {
 		const why = await leftOut(d, target, layer, box);
 		if (why) skip(why);
@@ -301,10 +321,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 		await keyboardUp(d, PIN.field);
 		await settled(d);
 		await inspect(d, PIN.field);
-	} else if (d.keyboard && (await d.keyboard.shown())) {
-		await d.keyboard.hide();
-		await settled(d);
-	}
+	} else if (await keyboardHidden(d)) await settled(d);
 	// Where the field shows: the drags start there, inside the dialog, which takes all that shows. Asked
 	// once, since it brings the field back into view.
 	const tiny = options.keyboard && (await d.call('exists', [PIN.dialog + '[data-tiny]']));
@@ -318,7 +335,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	if (await d.call('exists', [PIN.invalid])) throw Error('The empty PIN is refused before it is sent');
 	await onceFree(() => d.press({ css: PIN.submit }));
 	await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+	await keyboardHidden(d);
 	await settled(d);
 	const after = await inspect(d);
 	// A keyboard that left its gap behind shows as a page shorter than before it opened. Firefox enlarges
@@ -326,10 +343,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	const whole = after.layoutHeight * Math.min(1, after.width / after.layoutWidth);
 	if (options.keyboard && after.height < whole - 60) throw Error(`The page stayed ${after.height}px high after the keyboard closed`);
 	if (options.keyboard && d.orientation && options.upright) {
-		await turn(d, 'landscape');
-		await messageShows(d, 'turned with the PIN dialog open');
-		await turn(d, 'portrait');
-		await noMessage(d, 'turned back with the PIN dialog open');
+		await turnedAndBack(d, 'the PIN dialog open');
 		if (!(await d.call('exists', [PIN.dialog], { again: true }))) throw Error('Turned back, the PIN dialog is gone');
 	} else if (options.keyboard && d.orientation) {
 		await d.orientation.set((await d.orientation.get()) === 'portrait' ? 'landscape' : 'portrait');

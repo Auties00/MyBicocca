@@ -1,10 +1,11 @@
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
-import type { Device } from '../devices/device.ts';
+import { DeviceDied, type Device } from '../devices/device.ts';
 import { noticeShown, plain, stillTexts, treeHeld } from './noticeOnScreen.ts';
 
 const NOTICE = 'Questo browser è troppo vecchio';
@@ -96,6 +97,16 @@ test('no page to measure, no way to say where it is, or a tree never read: each 
 	// The page answered with other words, then the tree went empty at the last reading: judged by those words.
 	const answered = device([[[bar, { text: 'Accedi', inPage: true }], [bar]]]);
 	await assert.rejects(noticeShown(answered as unknown as Device, 'u', notice, 'the notice', results, 1500), /held other words of the page: "Accedi"/);
+});
+
+test('a browser that dies once the tree was read is said as that, not as a notice that never came', async () => {
+	const dying = device([[[bar]]]);
+	const { screenTexts } = dying;
+	let n = 0;
+	const died = new DeviceDied('the emulator went away');
+	dying.screenTexts = () => (n++ ? Promise.reject(died) : screenTexts());
+	await assert.rejects(noticeShown(dying as unknown as Device, 'u', notice, 'the notice', tmpdir(), 5000), (error) => error === died);
+	assert.equal(n, 2);
 });
 
 test('the tree read once it holds still', async () => {

@@ -13,13 +13,12 @@
 // - TestDPC policies for Chrome (policies.ts);
 // - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run;
 // - the system in Italian, as our students have it (SYSTEM_LOCALE).
-import { execFile } from 'node:child_process';
-import { access, mkdtemp, readdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { madeUpCamera } from '../../config/camera.ts';
+import { run } from '../../core/process.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
@@ -36,11 +35,12 @@ import {
 	type AndroidTarget,
 	type BrowserApp
 } from './browsers.ts';
-import { fetchPin } from './download.ts';
+import type { AndroidPin } from '../../config/pins.ts';
+import { fetchPinned } from './download.ts';
 import { messageOf } from '../../errors.ts';
 import { APPIUM_HOME } from '../../setup/appium.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
-import { pinsFor, type Pin } from './pins.ts';
+import { pinsFor } from './pins.ts';
 import { applyPolicies } from './policies.ts';
 
 /** The settings that keep Android's own windows away, applied again after every reboot. */
@@ -197,15 +197,17 @@ export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api
 		await emulator.sh(['am', 'force-stop', pkg]);
 		answer = await broadcast();
 	}
-	for (const end = Date.now() + settle; ; await delay(250)) {
-		if ((await current()) === wanted) return;
-		if (Date.now() >= end) break;
-	}
-	const lines = receiverLines(await emulator.sh(['logcat', '-d', '-v', 'brief']).catch((error: unknown) => `logcat unread: ${messageOf(error)}`));
-	throw Error(
-		`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ` +
-			`${answer.trim().replace(/\s*\n\s*/g, ' | ')}; the receiver's log: ${lines.join(' | ') || 'nothing'}`
-	);
+	await untilSeen(async () => (await current()) === wanted || undefined, {
+		limit: settle,
+		every: 250,
+		late: async () => {
+			const lines = receiverLines(await emulator.sh(['logcat', '-d', '-v', 'brief']).catch((error: unknown) => `logcat unread: ${messageOf(error)}`));
+			return Error(
+				`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ` +
+					`${answer.trim().replace(/\s*\n\s*/g, ' | ')}; the receiver's log: ${lines.join(' | ') || 'nothing'}`
+			);
+		}
+	});
 }
 
 /**
@@ -251,7 +253,7 @@ export async function setTimeZone(emulator: Pick<Emulator, 'sh' | 'api'>, zone: 
 	throw Error(`The time zone stayed ${(await current()) || 'unset'}, not ${zone}, on API ${await emulator.api()}. Tried:\n${answers.join('\n')}`);
 }
 
-/** The SDK's newest aapt2, which reads an APK's manifest (also mirror.ts update's, on a person's machine). */
+/** The SDK's newest aapt2, which reads an APK's manifest. */
 export async function aapt2(): Promise<string> {
 	const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
 	if (!sdk) throw Error('Set ANDROID_HOME: reading an APK manifest needs build-tools/aapt2');
@@ -261,25 +263,9 @@ export async function aapt2(): Promise<string> {
 	return join(tools, versions.at(-1)!, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
 }
 
-/** What `aapt2 dump badging` says of an APK: its package, version and lowest API level. */
-export function badging(text: string): { package: string; versionCode: number; versionName: string; minSdk: number } {
-	const line = text.match(/^package: (.*)$/m)?.[1] ?? '';
-	const value = (name: string) => line.match(new RegExp(`\\b${name}='([^']*)'`))?.[1];
-	const minSdk = text.match(/^(?:minSdkVersion|sdkVersion):'(\d+)'/m)?.[1];
-	const [pkg, code, name] = [value('name'), value('versionCode'), value('versionName')];
-	if (!pkg || !code || !minSdk) throw Error(`aapt2 dump badging names no package, versionCode or minimum SDK:\n${text.slice(0, 500)}`);
-	return { package: pkg, versionCode: Number(code), versionName: name ?? '', minSdk: Number(minSdk) };
-}
-
-/** Runs aapt2 on an APK: `dump badging`, or the manifest's `dump xmltree`. */
-export async function dumpApk(file: string, what: 'badging' | 'xmltree'): Promise<string> {
-	const args = what === 'badging' ? ['dump', 'badging', file] : ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file];
-	const { stdout } = await promisify(execFile)(await aapt2(), args, {
-		timeout: 120_000,
-		killSignal: 'SIGKILL',
-		maxBuffer: 64 * 1024 * 1024
-	});
-	return stdout;
+/** An APK's manifest, as aapt2 prints it. */
+async function manifestOf(file: string): Promise<string> {
+	return (await run(await aapt2(), ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file], { limit: 120_000 })).stdout;
 }
 
 /** The static libraries an APK's manifest needs (`uses-static-library`), from `aapt2 dump xmltree`. */
@@ -296,24 +282,18 @@ export function staticLibraries(xmltree: string): string[] {
 
 /**
  * Chrome and the WebView come either standalone or linked against a Trichrome library of the same
- * version. Which one a download is, its manifest says: a Trichrome build without its library pinned
- * stops the run here, before an install that would fail with a less clear error.
+ * version. Which one a download is, its manifest says: a Trichrome build stops the run here, before an
+ * install that would fail with a less clear error. No pin is one; one that were would need its library
+ * pinned and installed first.
  */
-async function checkPackaging(pin: Pin, file: string) {
+export async function checkPackaging(pin: Pick<AndroidPin, 'what' | 'package'>, file: string, manifest = manifestOf) {
 	if (pin.package !== 'com.android.chrome' && pin.package !== 'com.google.android.webview') return;
-	const libraries = staticLibraries(await dumpApk(file, 'xmltree'));
-	const trichrome = libraries.find((l) => l.startsWith('com.google.android.trichromelibrary'));
-	if (trichrome && pin.needs?.package !== trichrome)
-		throw Error(`${pin.what} is a Trichrome build: it needs ${trichrome} pinned as its \`needs\` (src/devices/android/pins.ts)`);
-	if (!trichrome && pin.needs) throw Error(`${pin.what} is standalone, but pins.ts installs ${pin.needs.what} before it`);
+	const trichrome = staticLibraries(await manifest(file)).find((l) => l.startsWith('com.google.android.trichromelibrary'));
+	if (trichrome) throw Error(`${pin.what} is a Trichrome build, linked against ${trichrome}: pin a standalone one (src/config/android.lock.json)`);
 }
 
-/**
- * Installs a pin, after its Trichrome library; one built for another ABI than x86_64 (Opera's x86)
- * only where the image runs it.
- * A Google Play pin's base APK and splits are installed together (`adb install-multiple`).
- */
-async function installPin(emulator: Emulator, pin: Pin, cache: string) {
+/** Installs a pin; one built for another ABI than x86_64 (Opera's x86) only where the image runs it. */
+async function installPin(emulator: Emulator, pin: AndroidPin, cache: string) {
 	if (pin.abi !== 'x86_64') {
 		const abis = (await emulator.sh(['getprop', 'ro.product.cpu.abilist'])).trim().split(',');
 		if (!abis.includes(pin.abi))
@@ -321,11 +301,10 @@ async function installPin(emulator: Emulator, pin: Pin, cache: string) {
 	}
 	const candidates = [pin, ...(pin.alternative ? [pin.alternative] : [])];
 	for (const [i, candidate] of candidates.entries()) {
-		const [file, ...rest] = await fetchPin(candidate, cache);
-		// The base APK's manifest: a Play pin's splits carry none of their own libraries.
+		const file = await fetchPinned(candidate, cache);
 		await checkPackaging(candidate, file);
 		try {
-			await emulator.install(candidate.format === 'apkm' ? await splits(file) : [file, ...rest]);
+			await emulator.install([file]);
 			return;
 		} catch (error) {
 			// Signed with another key than the image's own copy: the other signature may install.
@@ -334,13 +313,6 @@ async function installPin(emulator: Emulator, pin: Pin, cache: string) {
 			console.warn(`${candidate.what} is signed with another key than the image's: trying ${candidates[i + 1].what}`);
 		}
 	}
-}
-
-/** The split APKs of an APKMirror bundle, unpacked next to it. */
-async function splits(bundle: string): Promise<string[]> {
-	const dir = await mkdtemp(join(tmpdir(), 'apkm-'));
-	await promisify(execFile)('unzip', ['-o', '-q', bundle, '*.apk', '-d', dir], { timeout: 300_000, killSignal: 'SIGKILL' });
-	return (await readdir(dir)).filter((f) => f.endsWith('.apk')).map((f) => join(dir, f));
 }
 
 /** The installed version of a package, as `dumpsys package` names it. */
@@ -416,8 +388,11 @@ async function installed(emulator: Pick<Emulator, 'sh'>, pkg: string): Promise<b
 	return (await emulator.sh(['pm', 'path', pkg]).catch(() => '')).includes('package:');
 }
 
-/** `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE). */
-export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator): Promise<void> {
+/**
+ * `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE).
+ * `from`: what puts the pinned APKs and the test app on the device.
+ */
+export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator, from = { installPin, testApp }): Promise<void> {
 	emulator ??= await Emulator.connect();
 	const log = (line: string) => console.log(`[provision ${target.id}] ${line}`);
 	await emulator.ready();
@@ -432,13 +407,13 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 
 	for (const pin of pinsFor(target)) {
 		log(`Installing ${pin.what}`);
-		await installPin(emulator, pin, cache);
+		await from.installPin(emulator, pin, cache);
 		const version = await installedVersion(emulator, pin.package);
 		if (!version?.startsWith(pin.version)) throw Error(`${pin.what} was installed, but ${pin.package} reports ${version}`);
 	}
 	if (target.browser === 'webview' || target.browser === 'customtabs') {
 		log('Installing the test app');
-		await emulator.install([await testApp()]);
+		await emulator.install([await from.testApp()]);
 	}
 	if (target.browser === 'webview') {
 		await emulator.sh(['cmd', 'webviewupdate', 'set-webview-implementation', WEBVIEW_PACKAGE]);

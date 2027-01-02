@@ -15,10 +15,12 @@ import { demoTexts, fromTheDemo } from '../../site/demoTexts.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
 import { drawnPicture, viewportLook } from '../drawn.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
+import { Problems } from '../problems.ts';
 import { lessonDay, signedIn, signIn } from '../signedIn.ts';
-import { arrived, audit, fatal, sheetUp, shown, until, visit } from '../steps.ts';
+import { arrived, shown, visit } from '../visit.ts';
+import { audit } from '../check.ts';
+import { fatal, sheetUp, until } from '../wait.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import { messageOf } from '../../errors.ts';
 
 /**
  * What the Profile's own heading says at each of its addresses (the app's profileView.ts): the page's
@@ -83,30 +85,25 @@ area((c) => {
 	scenario('the month on a small phone, its longest date', async (_t, c) => {
 		const d = c.device;
 		const low = d.info.platform === 'desktop' ? LOW.filter((box) => fits(d, box)) : [];
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const box of low.length ? low : [undefined]) {
 			if (box) await resize(d, box);
 			await visit(d, c.site, 'calendar?view=month&date=2026-11-10');
-			try {
-				await audit(d, `the month at ${named(box)}`);
-			} catch (e) {
-				if (fatal(e)) throw e;
-				problems.push(messageOf(e));
-			}
+			await problems.of(() => audit(d, `the month at ${named(box)}`));
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 
 	scenario('page login', async (_t, c) => {
 		const d = c.device;
 		const sizes = boxes(d);
-		const problems: string[] = [];
+		const problems = new Problems();
 		await visit(d, c.site, 'login', { build: 'prod' });
 		for (const box of sizes) {
 			if (box) await resize(d, box);
-			await audit(d, `login at ${named(box)}`).catch((e: unknown) => problems.push(messageOf(e)));
+			await problems.of(() => audit(d, `login at ${named(box)}`));
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 
 	for (const route of pages)
@@ -117,7 +114,7 @@ area((c) => {
 			if (sizes[0]) await resize(d, sizes[0]);
 			await visit(d, c.site, route, { redirect: profile });
 			const shift = mayShift(c.target) ? new SafariShift(d, c.site) : undefined;
-			const problems: string[] = [];
+			const problems = new Problems();
 			for (const box of sizes) {
 				if (box) await resize(d, box);
 				// The map's sheet slides to its place in the new size. On its way its handle is still under the window: the
@@ -128,35 +125,34 @@ area((c) => {
 				}
 				if (profile) await profileShown(d, c.site, route);
 				// Once, in the first window: the narrowest, with no list beside the page that could stand for it.
-				if (box === sizes[0]) await filled(d, route).catch((e: unknown) => problems.push(messageOf(e)));
+				if (box === sizes[0]) await problems.of(() => filled(d, route));
 				// One desktop of each engine also looks that the page is drawn at that narrowest size, as the
 				// paint area does at the window's own (drawn.ts).
 				if (box === sizes[0] && DRAWN_NARROW.includes(c.target.id))
-					await drawnPicture(`${route} at ${named(box)}`, () => viewportLook(d, true)).then(
-						({ note }) => note && t.diagnostic(note),
-						(e: unknown) => problems.push(messageOf(e))
-					);
+					await problems.of(async () => {
+						const { note } = await drawnPicture(`${route} at ${named(box)}`, () => viewportLook(d, true));
+						if (note) t.diagnostic(note);
+					});
 				const where = named(box);
-				await audit(d, where, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
+				await problems.of(() => audit(d, where, undefined, shift));
 				if (await d.call('openSheet', [])) {
 					await delay(700);
-					await audit(d, `${where} with the sheet open`, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
+					await problems.of(() => audit(d, `${where} with the sheet open`, undefined, shift));
 					// The map's opens half way first, and only raised does its list scroll, to an end of its own. Then
 					// down to its lowest place: closed by its handle it stays half way up, and opens at once to the top.
 					if (route.split(/[/?]/)[0] === 'map') {
 						await d.call('openSheet', []);
-						await sheetUp(d)
-							.then(() => audit(d, `${where} with the sheet raised`, undefined, shift))
-							.catch((e: unknown) => problems.push(messageOf(e)));
+						await problems.of(async () => {
+							await sheetUp(d);
+							await audit(d, `${where} with the sheet raised`, undefined, shift);
+						});
 						await d.call('lowerSheet', []);
-						await until(() => d.call('exists', ['.sheet.peek']), (low) => low, 'the sheet over the map to be lowered again').catch((e: unknown) =>
-							problems.push(messageOf(e))
-						);
+						await problems.of(() => until(() => d.call('exists', ['.sheet.peek']), (low) => low, 'the sheet over the map to be lowered again'));
 					} else await d.call('closeSheet', []);
 					await delay(400);
 				} else if (/^map(\?|$)/.test(route) && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]'])))
 					// A building's or a room's opens half way, which in a low window is the top: looked at above as it stands.
-					problems.push(`${where}: the sheet over the map was up before it was opened`);
+					problems.add(`${where}: the sheet over the map was up before it was opened`);
 			}
 			// Where the browser offers WebGL the map must have drawn; elsewhere its fallback shows: the
 			// emulators draw in software, and every iOS simulator runs with it off (WebGL brings down its
@@ -164,14 +160,12 @@ area((c) => {
 			if (route.split(/[/?]/)[0] === 'map') {
 				const map = await d.call('map', [], { again: true });
 				if (map.webgl2 && !c.site.noWebGL)
-					await until(() => d.call('map', [], { again: true }), (m) => m.drawn, 'the map to draw', 20_000).catch((e: unknown) =>
-						problems.push(messageOf(e))
-					);
-				else if (!map.fallback) problems.push(`No WebGL, and no fallback shown: ${JSON.stringify(map)}`);
+					await problems.of(() => until(() => d.call('map', [], { again: true }), (m) => m.drawn, 'the map to draw', 20_000));
+				else if (!map.fallback) problems.add(`No WebGL, and no fallback shown: ${JSON.stringify(map)}`);
 			}
 			await shown(d, route);
-			if (shift) problems.push(...(await shift.judge()));
-			if (problems.length) throw Error(problems.join(' || '));
+			if (shift) problems.add(...(await shift.judge()));
+			problems.judge();
 		});
 
 	// The app as students have it: signed in as they do, and asking the university, not the demo in the page.
@@ -183,26 +177,32 @@ area((c) => {
 			async (_t, c) => {
 				const d = c.device;
 				await signIn(d, c.site);
-				const problems: string[] = [];
+				const problems = new Problems();
 				for (const route of signedInPages)
-					try {
+					await problems.of(async () => {
 						await d.open(c.site.url('prod', route.startsWith('calendar') ? `${route}&date=${lessonDay()}` : route));
 						await shown(d, route);
 						if (route.startsWith('profile')) await profileShown(d, c.site, route);
 						else await arrived(d, c.site, route, { build: 'prod' });
 						const without = SIGNED_IN_WITHOUT[route];
 						await filled(d, route, ownWords(route) || without !== undefined);
-						const { errors, empties } = await d.call('states', [], { again: true });
-						const said = [...errors, ...empties];
-						if (without && !said.some((text) => text.includes(without))) problems.push(`${route} no longer says "${without}": take it from SIGNED_IN_WITHOUT (config/pages.ts)`);
+						const states = async () => {
+							const { errors, empties } = await d.call('states', [], { again: true });
+							return [...errors, ...empties];
+						};
+						const says = (texts: string[]) => without === undefined || texts.some((text) => text.includes(without));
+						// The page shows before its last answer came, which for a moment nothing in it tells: the course
+						// without its programme, and without the words for that (CI run 53105291489, Firefox).
+						const said = await until(states, says, route, 10_000).catch((error: unknown) => {
+							if (fatal(error)) throw error;
+							return states();
+						});
+						if (!says(said)) problems.add(`${route} no longer says "${without}": take it from SIGNED_IN_WITHOUT (config/pages.ts)`);
 						// An empty state too: an answer missing from Esse3 (404) is nothing there to the app, not an error.
 						const wrong = said.filter((text) => !without || !text.includes(without));
-						if (wrong.length) problems.push(`${route} shows an error or nothing there: ${wrong.join(' | ')}`);
-					} catch (error) {
-						if (fatal(error)) throw error;
-						problems.push(`${route}: ${messageOf(error)}`);
-					}
-				if (problems.length) throw Error(problems.join(' || '));
+						if (wrong.length) problems.add(`${route} shows an error or nothing there: ${wrong.join(' | ')}`);
+					}, (said) => `${route}: ${said}`);
+				problems.judge();
 			},
 			{ timeout: 30 * 60_000 }
 		);

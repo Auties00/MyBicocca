@@ -4,8 +4,8 @@
 import { pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import { drawnPicture, viewportLook } from '../drawn.ts';
-import { messageOf } from '../../errors.ts';
-import { visit } from '../steps.ts';
+import { Problems } from '../problems.ts';
+import { visit } from '../visit.ts';
 
 area(() => {
 	for (const route of ['login', ...pages])
@@ -13,11 +13,12 @@ area(() => {
 			const d = c.device;
 			await visit(d, c.site, route, { build: route === 'login' ? 'prod' : 'demo' });
 			const { fonts, images } = await d.call('paintFailures', [5000], { timeout: 60_000 });
-			const problems = [...fonts.map((f) => `font ${f} did not load`), ...images.map((i) => `picture ${i} is broken`)];
-			await drawnPicture(route, (look) => viewportLook(d, c.target.kind === 'desktop', look)).then(
-				({ note }) => note && t.diagnostic(note),
-				(error: unknown) => problems.push(messageOf(error))
-			);
-			if (problems.length) throw Error(problems.join(' | '));
+			const problems = new Problems(' | ');
+			problems.add(...fonts.map((f) => `font ${f} did not load`), ...images.map((i) => `picture ${i} is broken`));
+			await problems.of(async () => {
+				const { note } = await drawnPicture(route, (look) => viewportLook(d, c.target.kind === 'desktop', look));
+				if (note) t.diagnostic(note);
+			});
+			problems.judge();
 		});
 });
