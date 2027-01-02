@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file dumps.proto.
  */
 export const file_dumps: GenFile = /*@__PURE__*/
-  fileDesc("CgtkdW1wcy5wcm90bxINYW5kcm9pZF9kdW1wcyJ9ChFXaW5kb3dNYW5hZ2VyRHVtcBJBChVyb290X3dpbmRvd19jb250YWluZXIYAiABKAsyIi5hbmRyb2lkX2R1bXBzLlJvb3RXaW5kb3dDb250YWluZXISEwoLZm9jdXNlZF9hcHAYBCABKAkSEAoIcm90YXRpb24YByABKAUiTwoTUm9vdFdpbmRvd0NvbnRhaW5lchI4ChB3aW5kb3dfY29udGFpbmVyGAEgASgLMh4uYW5kcm9pZF9kdW1wcy5XaW5kb3dDb250YWluZXIiSAoPV2luZG93Q29udGFpbmVyEjUKCGNoaWxkcmVuGAUgAygLMiMuYW5kcm9pZF9kdW1wcy5XaW5kb3dDb250YWluZXJDaGlsZCJOChRXaW5kb3dDb250YWluZXJDaGlsZBI2Cg9kaXNwbGF5X2NvbnRlbnQYAyABKAsyHS5hbmRyb2lkX2R1bXBzLkRpc3BsYXlDb250ZW50IlYKDkRpc3BsYXlDb250ZW50EgoKAmlkGAIgASgFEjgKEGRpc3BsYXlfcm90YXRpb24YISABKAsyHi5hbmRyb2lkX2R1bXBzLkRpc3BsYXlSb3RhdGlvbiIjCg9EaXNwbGF5Um90YXRpb24SEAoIcm90YXRpb24YASABKAUiTQoRQ29uZmlndXJhdGlvbkR1bXASOAoJcmVzb3VyY2VzGAEgASgLMiUuYW5kcm9pZF9kdW1wcy5SZXNvdXJjZXNDb25maWd1cmF0aW9uIlIKFlJlc291cmNlc0NvbmZpZ3VyYXRpb24SEgoKZm9udF9zY2FsZRgBIAEoAhIPCgd1aV9tb2RlGA4gASgNEhMKC2RlbnNpdHlfZHBpGBIgASgNYgZwcm90bzM");
+  fileDesc("CgtkdW1wcy5wcm90bxINYW5kcm9pZF9kdW1wcyJ9ChFXaW5kb3dNYW5hZ2VyRHVtcBJBChVyb290X3dpbmRvd19jb250YWluZXIYAiABKAsyIi5hbmRyb2lkX2R1bXBzLlJvb3RXaW5kb3dDb250YWluZXISEwoLZm9jdXNlZF9hcHAYBCABKAkSEAoIcm90YXRpb24YByABKAUiTwoTUm9vdFdpbmRvd0NvbnRhaW5lchI4ChB3aW5kb3dfY29udGFpbmVyGAEgASgLMh4uYW5kcm9pZF9kdW1wcy5XaW5kb3dDb250YWluZXIiSAoPV2luZG93Q29udGFpbmVyEjUKCGNoaWxkcmVuGAUgAygLMiMuYW5kcm9pZF9kdW1wcy5XaW5kb3dDb250YWluZXJDaGlsZCJOChRXaW5kb3dDb250YWluZXJDaGlsZBI2Cg9kaXNwbGF5X2NvbnRlbnQYAyABKAsyHS5hbmRyb2lkX2R1bXBzLkRpc3BsYXlDb250ZW50IlYKDkRpc3BsYXlDb250ZW50EgoKAmlkGAIgASgFEjgKEGRpc3BsYXlfcm90YXRpb24YISABKAsyHi5hbmRyb2lkX2R1bXBzLkRpc3BsYXlSb3RhdGlvbiIjCg9EaXNwbGF5Um90YXRpb24SEAoIcm90YXRpb24YASABKAUiTQoRQ29uZmlndXJhdGlvbkR1bXASOAoJcmVzb3VyY2VzGAEgASgLMiUuYW5kcm9pZF9kdW1wcy5SZXNvdXJjZXNDb25maWd1cmF0aW9uIk0KFlJlc291cmNlc0NvbmZpZ3VyYXRpb24SMwoNY29uZmlndXJhdGlvbhgBIAEoCzIcLmFuZHJvaWRfZHVtcHMuQ29uZmlndXJhdGlvbiJJCg1Db25maWd1cmF0aW9uEhIKCmZvbnRfc2NhbGUYASABKAISDwoHdWlfbW9kZRgOIAEoDRITCgtkZW5zaXR5X2RwaRgSIAEoDWIGcHJvdG8z");
 
 /**
  * WindowManagerServiceDumpProto
@@ -164,11 +164,30 @@ export const ConfigurationDumpSchema: GenMessage<ConfigurationDump> = /*@__PURE_
   messageDesc(file_dumps, 6);
 
 /**
- * ConfigurationProto
+ * ResourcesConfigurationProto
  *
  * @generated from message android_dumps.ResourcesConfiguration
  */
 export type ResourcesConfiguration = Message<"android_dumps.ResourcesConfiguration"> & {
+  /**
+   * @generated from field: android_dumps.Configuration configuration = 1;
+   */
+  configuration?: Configuration | undefined;
+};
+
+/**
+ * Describes the message android_dumps.ResourcesConfiguration.
+ * Use `create(ResourcesConfigurationSchema)` to create a new message.
+ */
+export const ResourcesConfigurationSchema: GenMessage<ResourcesConfiguration> = /*@__PURE__*/
+  messageDesc(file_dumps, 7);
+
+/**
+ * ConfigurationProto
+ *
+ * @generated from message android_dumps.Configuration
+ */
+export type Configuration = Message<"android_dumps.Configuration"> & {
   /**
    * @generated from field: float font_scale = 1;
    */
@@ -186,9 +205,9 @@ export type ResourcesConfiguration = Message<"android_dumps.ResourcesConfigurati
 };
 
 /**
- * Describes the message android_dumps.ResourcesConfiguration.
- * Use `create(ResourcesConfigurationSchema)` to create a new message.
+ * Describes the message android_dumps.Configuration.
+ * Use `create(ConfigurationSchema)` to create a new message.
  */
-export const ResourcesConfigurationSchema: GenMessage<ResourcesConfiguration> = /*@__PURE__*/
-  messageDesc(file_dumps, 7);
+export const ConfigurationSchema: GenMessage<Configuration> = /*@__PURE__*/
+  messageDesc(file_dumps, 8);
 

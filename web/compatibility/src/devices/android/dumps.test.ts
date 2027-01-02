@@ -34,13 +34,28 @@ test('the app in front and the rotation, where each level writes them; a zero is
 	assert.deepEqual(windowState(message([2, root(message([10, 'info']))], [7, 1]), 37), { front: undefined, rotation: undefined });
 });
 
-test('the configuration: the night, the size of the text and the density', () => {
-	const resources = (uiMode: number) => message([1, message([1, { float: 1.3 }], [13, 2], [14, uiMode], [18, 440])], [2, 'device']);
-	const { fontScale, ...rest } = configuration(resources(0x21))!;
-	assert.deepEqual(rest, { night: true, densityDpi: 440 });
-	assert.ok(Math.abs(fontScale - 1.3) < 1e-6);
-	assert.equal(configuration(resources(0x11))?.night, false);
-	assert.equal(configuration(resources(1))?.night, undefined);
+/**
+ * What `am get-config --proto` wrote, byte for byte, on emulators of two levels (run 53288161282): as they started, light
+ * at 440 dpi, and set to dark, text at 130 % and 400 dpi.
+ */
+const WRITTEN = {
+	31: {
+		start: 'CmQKWg0AAIA/ELYCGIQCogEFZW4tVVMo4oKAgAEwBTgDQAJIAVABWAFgAnARiAGIA5ABuAOaAR0KCRCIARi4CCCgERABIgYYuAggpBIqBhi4CCCkEmgBeIgDgAHuBRAfGJgQILgI',
+		set: 'CmQKWg1mZqY/ELYCGIQCogEFZW4tVVMo4oKAgAEwBTgDQAJIAVABWAFgAnAhiAGwA5ABkAOaAR0KCRCIARi4CCCgERABIgYYuAggpBIqBhi4CCCkEmgBeLADgAG5BhAfGJgQILgI'
+	},
+	35: {
+		start: 'CmEKVw0AAIA/ELYCGIQCogEFZW4tVVMo4oKAgAEwBTgDQAJIAVABWAFgAnARiAGJA5ABuAOaARoKBhi4CCCkEhABIgYYuAggpBIqBhi4CCCkEmgBeIkDgAHTBhAjGKQSILgI',
+		set: 'CmEKVw1mZqY/ELYCGIQCogEFZW4tVVMo4oKAgAEwBTgDQAJIAVABWAFgAnAhiAGwA5ABkAOaARoKBhikEiC4CBABIgYYpBIguAgqBhikEiC4CGgCeKgHgAGwAxAjGKQSILgI'
+	}
+};
+
+test('the configuration: the night, the size of the text and the density, from what Android wrote', () => {
+	for (const [api, { start, set }] of Object.entries(WRITTEN)) {
+		assert.deepEqual(configuration(Buffer.from(start, 'base64')), { night: false, fontScale: 1, densityDpi: 440 }, api);
+		assert.deepEqual(configuration(Buffer.from(set, 'base64')), { night: true, fontScale: Math.fround(1.3), densityDpi: 400 }, api);
+	}
+	// Neither of the two bits for the night.
+	assert.equal(configuration(message([1, message([1, message([14, 1])])]))?.night, undefined);
 	assert.equal(configuration(Buffer.alloc(0)), undefined);
 });
 
@@ -56,7 +71,7 @@ const phone = (dumps: { window: Buffer | Error; config: Buffer | Error }) => ({
 		return dump;
 	}
 });
-const LIGHT = message([1, message([1, { float: 1.3 }], [14, 0x11], [18, 440])]);
+const LIGHT = message([1, message([1, message([1, { float: 1.3 }], [14, 0x11], [18, 440])], [2, 34])]);
 
 test('both answers are said side by side, a difference by name; nothing fails on a dump that cannot be read', async () => {
 	const lines: string[] = [];

@@ -43,8 +43,13 @@ message ConfigurationDump {
   ResourcesConfiguration resources = 1;
 }
 
-// ConfigurationProto
+// ResourcesConfigurationProto
 message ResourcesConfiguration {
+  Configuration configuration = 1;
+}
+
+// ConfigurationProto
+message Configuration {
   float font_scale = 1;
   uint32 ui_mode = 14;
   uint32 density_dpi = 18;

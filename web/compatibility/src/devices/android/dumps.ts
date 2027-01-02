@@ -26,10 +26,10 @@ const NIGHT = { mask: 0x30, no: 0x10, yes: 0x20 };
 
 /** What apps are laid out with now; undefined where the dump has none of it. */
 export function configuration(dump: Uint8Array): { night: boolean | undefined; fontScale: number; densityDpi: number } | undefined {
-	const { resources } = fromBinary(ConfigurationDumpSchema, dump);
-	if (!resources) return undefined;
-	const night = resources.uiMode & NIGHT.mask;
-	return { night: night === NIGHT.yes ? true : night === NIGHT.no ? false : undefined, fontScale: resources.fontScale, densityDpi: resources.densityDpi };
+	const now = fromBinary(ConfigurationDumpSchema, dump).resources?.configuration;
+	if (!now) return undefined;
+	const night = now.uiMode & NIGHT.mask;
+	return { night: night === NIGHT.yes ? true : night === NIGHT.no ? false : undefined, fontScale: now.fontScale, densityDpi: now.densityDpi };
 }
 
 /** An answer, or why there is none: a dump that cannot be had is what the comparison is to find out. */
