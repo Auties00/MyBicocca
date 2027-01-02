@@ -6,7 +6,7 @@ import { wholes } from './parts.ts';
 
 const entry = (more: Partial<Known> = {}): Known => ({
 	target: 'ios-27.2-phone-2',
-	scenario: 'reduced motion: flows 1 of 2',
+	scenario: 'reduced motion: flows 1 of 3',
 	says: 'Timed out after 20 s waiting for the software keyboard',
 	flows: ['coffeecapp-password'],
 	reason: 'the keyboard never comes in the simulator',
@@ -50,13 +50,13 @@ test('an entry covers its failure only: in its flows, saying what it says', () =
 
 test("what Firefox's bar covers is known only with the bar over the page, and only what stands in the page's top row", () => {
 	const known = (scenario: string, target = 'android-33-phone-firefox-1') => KNOWN.find((k) => k.target === target && k.scenario === scenario)!;
-	const [first, second, layers] = ['reduced motion: flows 1 of 2', 'reduced motion: flows 2 of 2', 'reduced motion: layers 2 of 2'].map((scenario) => known(scenario));
+	const [first, second, layers] = ['reduced motion: flows 1 of 3', 'reduced motion: flows 2 of 3', 'reduced motion: layers 2 of 2'].map((scenario) => known(scenario));
 	const sign = "; Firefox's address bar lay 112 px over the page, and a finger's scroll left it so";
 	const hidden = 'no marker on the 720×1280 screen: something hides the control (the keyboard, a bar, another window) (4,4 in a page scrolled 0, then 4,4 in a page scrolled 0) [keyboard down; layer none (depth 0)]';
 	const back = (flow: string, bar = sign, control = 'main.remote-tab button "Torna all’app"') => `${flow}: Step "press ${control}": ${control}: ${hidden}${bar}`;
 	assert.ok(covers(first!, Error(back('sign-in-given-up'))));
 	assert.ok(covers(second!, Error(back('sign-in-same-tab-abandoned'))));
-	assert.ok(covers(known('reduced motion: flows 1 of 2', 'android-32-phone-firefox-1'), Error(back('sign-in-given-up'))));
+	assert.ok(covers(known('reduced motion: flows 1 of 3', 'android-32-phone-firefox-1'), Error(back('sign-in-given-up'))));
 	// Hidden by anything else, another control, another flow, or the page throwing beside it, counts.
 	assert.ok(!covers(first!, Error(back('sign-in-given-up', ''))));
 	assert.ok(!covers(first!, Error(back('sign-in-given-up', sign, 'main button "Continua"'))));
@@ -87,7 +87,7 @@ test("what Firefox's bar covers is known only with the bar over the page, and on
 
 test('an entry is for its target in any of its parts, through its last day', () => {
 	const list = [entry()];
-	const flows = 'reduced motion: flows 1 of 2';
+	const flows = 'reduced motion: flows 1 of 3';
 	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2-part1' }, flows, list, '2027-01-12'), list);
 	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2' }, flows, list, '2027-01-13'), []);
 	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2' }, 'flow sign-in', list, '2027-01-01'), []);
