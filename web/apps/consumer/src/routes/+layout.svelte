@@ -20,6 +20,7 @@
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
 	import { keepEndInReach } from '#lib/ui/endInReach.ts';
 	import { installedOnIos } from '#lib/ui/files.ts';
+	import { keepFixedInPlace } from '#lib/ui/fixedInPlace.ts';
 	import { keepToStart } from '#lib/ui/pageStart.ts';
 	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
 	import { followKeys } from '#lib/ui/unheardKeys.ts';
@@ -57,12 +58,14 @@
 		const unfollow = followStuckHeight();
 		const forget = followKeys();
 		const unreach = keepEndInReach();
+		const letStand = keepFixedInPlace();
 		const letGo = installedOnIos() ? keepToStart() : undefined;
 		return () => {
 			untrack();
 			unfollow();
 			forget();
 			unreach();
+			letStand();
 			letGo?.();
 		};
 	});
