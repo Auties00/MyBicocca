@@ -1027,3 +1027,12 @@ test('the settings are visited and left for the page', async () => {
 test("Chrome's own zoom: the step nearest to the size asked", () => {
 	assert.deepEqual([0.77, 1, 1.15, 1.3, 1.5, 2, 4].map(chromeZoomFor), [75, 100, 110, 133, 150, 200, 300]);
 });
+
+test("the X of a free window's frame answers no question, one in the window is still answered", () => {
+	const button = (id: string, label: string, bounds: string) => `<node class="android.widget.Button" package="com.android.chrome" resource-id="${id}" content-desc="${label}" clickable="true" bounds="${bounds}"/>`;
+	// As Android 13 lists them (android-33-tablet-chrome-2, CI run 53129632384).
+	const frame = button('android:id/maximize_window', 'Ingrandisci', '[1054,522][1118,586]') + button('android:id/close_window', 'Chiudi', '[1138,522][1202,586]');
+	assert.equal(answerable(parseHierarchy(`<hierarchy>${frame}</hierarchy>`), ['com.android.chrome']), null);
+	const asked = button('com.android.chrome:id/negative_button', 'Chiudi', '[500,900][700,980]');
+	assert.equal(answerable(parseHierarchy(`<hierarchy>${frame}${asked}</hierarchy>`), ['com.android.chrome'])?.node.bounds.top, 900);
+});

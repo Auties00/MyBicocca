@@ -453,9 +453,15 @@ function inTabStrip(nodes: UiNode[], node: UiNode): boolean {
 	return nodes.some((n, i) => /[/_]tab_(bar|strip)$/.test(n.id) && inside(nodes, node, i));
 }
 
+/**
+ * Android's own buttons on the frame of a free window. Its X is called "Chiudi" too: taken for a question's, it closed
+ * Chrome, and the next scenario found no tab (android-33-tablet-chrome-2, CI run 53129632384).
+ */
+const WINDOW_FRAME = /^android:id\/(close|maximize|minimize)_window$/;
+
 /** The first control that answers a question over the page, with the question's words. */
 export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; label: string; context: string } | null {
-	const candidates = controls(nodes, DECLINE).filter((n) => (!n.pkg || pkgs.includes(n.pkg)) && !inTabStrip(nodes, n));
+	const candidates = controls(nodes, DECLINE).filter((n) => (!n.pkg || pkgs.includes(n.pkg)) && !inTabStrip(nodes, n) && !WINDOW_FRAME.test(n.id));
 	if (!candidates.length) return null;
 	// Prefer declining over going past: "Not now" before "OK".
 	const order = (n: UiNode) => {
