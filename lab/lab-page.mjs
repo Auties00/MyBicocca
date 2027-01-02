@@ -152,6 +152,19 @@ export async function labMeta(content: string): Promise<string> {
 	await new Promise((done) => setTimeout(done, 1200));
 	return JSON.stringify({ was, now: content, laid: innerWidth, scale: visualViewport!.scale.toFixed(3), ratio: devicePixelRatio, screen: screen.width, desktop: !/Android/.test(navigator.userAgent) });
 }
+/** Where the page has the button at its foot, how high it takes its window for, and what it finds under the button. */
+export function labDock(): string {
+	const n = (v: number) => Math.round(v * 10) / 10, root = document.documentElement, vv = visualViewport!;
+	const probe = document.createElement('div');
+	probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';
+	document.body.append(probe);
+	const fixed = probe.getBoundingClientRect();
+	probe.remove();
+	const button = [...document.querySelectorAll<HTMLElement>('main button')].find((b) => /Continua/.test(b.textContent ?? '') && b.getClientRects().length);
+	const b = button?.getBoundingClientRect();
+	const hit = b && document.elementFromPoint(b.left + 20, b.top + b.height / 2);
+	return JSON.stringify({ inner: innerHeight, client: root.clientHeight, vv: [n(vv.height), n(vv.offsetTop), n(vv.pageTop), vv.scale].join(' '), y: n(scrollY), most: root.scrollHeight - innerHeight, fixed: n(fixed.top) + ' ' + n(fixed.bottom), button: b ? n(b.top) + ' ' + n(b.bottom) : 'none', hit: hit ? hit.localName + '.' + hit.className : 'none', step: new URLSearchParams(location.search).get('step') });
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -196,7 +209,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labMeta, labZoomed, labNudge, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labMeta,$1labZoomed,$1labNudge,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labDock, labMeta, labZoomed, labNudge, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labDock,$1labMeta,$1labZoomed,$1labNudge,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
