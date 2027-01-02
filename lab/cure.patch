@@ -56,7 +56,7 @@ index 9160414..14229d8 100644
  		await open('ends');
  		await browser.execute(() => {
 diff --git a/web/compatibility/src/page/ending.ts b/web/compatibility/src/page/ending.ts
-index f6b61ba..061695e 100644
+index f6b61ba..bc417ce 100644
 --- a/web/compatibility/src/page/ending.ts
 +++ b/web/compatibility/src/page/ending.ts
 @@ -143,6 +143,51 @@ function* endsBefore(texts: Element[], main: Element, end: number): Generator<Au
@@ -82,9 +82,9 @@ index f6b61ba..061695e 100644
 +	document.documentElement.append(probe);
 +	const kept = Math.round(probe.getBoundingClientRect().height - innerHeight);
 +	probe.remove();
-+	const left: LeftAtEnd = { scrolled: Math.round(scrollY), kept, room: document.body.style.paddingBlockEnd, end: 'onscrollend' in window, of: Math.round(document.documentElement.scrollHeight - innerHeight) } as LeftAtEnd;
++	const left: LeftAtEnd = { scrolled: Math.round(scrollY), kept };
 +	const main = document.querySelector('main');
-+	if (!main) return left;
++	if (!main) throw Error('The page has no <main>: nothing to look at the end of');
 +	const barOf = (e: Element | null) => {
 +		for (let a = e; a && !a.contains(main); a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return a;
 +		return undefined;
@@ -132,7 +132,7 @@ index 2fe0d18..92d1a0f 100644
  	panFrom,
  	url,
 diff --git a/web/compatibility/src/suite/areas/bars.ts b/web/compatibility/src/suite/areas/bars.ts
-index 76bbc31..21ccdfe 100644
+index 76bbc31..ddc4bf2 100644
 --- a/web/compatibility/src/suite/areas/bars.ts
 +++ b/web/compatibility/src/suite/areas/bars.ts
 @@ -4,17 +4,20 @@
@@ -158,7 +158,7 @@ index 76bbc31..21ccdfe 100644
  import { path, settled, until } from '../wait.ts';
  import { visit } from '../visit.ts';
  
-@@ -27,6 +30,36 @@ async function swipe(d: Device, direction: 'up' | 'down') {
+@@ -27,6 +30,38 @@ async function swipe(d: Device, direction: 'up' | 'down') {
  	await d.swipe({ x, y: direction === 'up' ? bottom : top }, { x, y: direction === 'up' ? top : bottom }, 380);
  }
  
@@ -168,6 +168,9 @@ index 76bbc31..21ccdfe 100644
 + * (devices/android/browserUi.ts `throughSettings`).
 + */
 +const SECOND_START = ['android-28-phone-firefox-1', 'android-30-phone-firefox-1'];
++
++/** The newest Firefox seen to keep its bar after a second start (CI runs 53167688141, 53172874858, 53177990891 and 53248775488). */
++const KEEPS_ITS_BAR = 162;
 +
 +/** Pages whose last words, or whose last control, such a bar left under the app's own, and how each is come to. */
 +const ENDS: readonly { route: string; steps?: Parameters<typeof runSteps>[1] }[] = [
@@ -185,7 +188,6 @@ index 76bbc31..21ccdfe 100644
 +		await swipe(d, 'up');
 +		await settled(d);
 +		const now = await d.call('endAsLeft', []);
-+		console.log(`LAB ${i} ${JSON.stringify(now)}`);
 +		still = now.scrolled === left.scrolled ? still + 1 : 0;
 +		left = now;
 +	}
@@ -195,26 +197,38 @@ index 76bbc31..21ccdfe 100644
  area((c) => {
  	scenario('the bars fold and come back', async (t, c) => {
  		const d = c.device;
-@@ -60,6 +93,24 @@ area((c) => {
+@@ -60,6 +95,36 @@ area((c) => {
  		}
  	}, { needs: { bars: browserHere('has no bars over the page') } });
  
 +	// Closed and opened again, Firefox keeps its bar and lets a page scroll only as far as without it: the last 57 to
 +	// 122 px were out of reach until the app made room there (consumer's lib/ui/endInReach.ts). Last, for what a
 +	// browser started again may do to what comes after it.
-+	if (c.target.kind === 'android' || c.target.kind === 'ios')
++	if (SECOND_START.includes(whole(c.target)))
 +		scenario("a page's end after a second start", async (t, c) => {
 +			const d = c.device;
++			await d.reopen(c.site.url('demo', '__ci/blank'));
 +			const under: string[] = [];
++			let moved = false;
++			let stayed = false;
 +			for (const { route, steps } of ENDS) {
 +				await visit(d, c.site, route);
-+				console.log(`LAB open ${route}`);
 +				if (steps) await runSteps(d, steps);
 +				const left = await toItsEnd(d);
++				// Where nothing scrolls, no finger folds a bar.
++				moved ||= left.scrolled > 0;
++				stayed ||= left.scrolled > 0 && left.kept > 2;
 +				t.diagnostic(`${route}: ${left.scrolled} px down, ${left.kept} px kept by the browser's bar`);
 +				if (left.under) under.push(`${route}: ${left.under.at} is ${left.under.px} px under ${left.under.by}`);
 +			}
 +			if (under.length) throw Error(`Out of a finger's reach at the page's end: ${under.join(' | ')}`);
++			if (!moved) throw Error('No page moved under the finger: nothing is said of their ends');
++			if (stayed) return;
++			if (parseInt(d.info.browserVersion) <= KEEPS_ITS_BAR)
++				throw Error(
++					`Firefox ${KEEPS_ITS_BAR} kept its bar after a second start until now; here ${d.info.browserVersion} folded it: the second start is none any more, or the swipe went elsewhere`
++				);
++			skip(`${d.info.browser} ${d.info.browserVersion} folds its bar after a second start too`);
 +		}, { last: () => true });
 +
  	// A position to move to needs one to come back to: matrix screens whose bar moves always name it.
