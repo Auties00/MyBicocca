@@ -1,0 +1,64 @@
+diff --git a/web/compatibility/src/suite/areas/turning.ts b/web/compatibility/src/suite/areas/turning.ts
+index 5905609..8241a3f 100644
+--- a/web/compatibility/src/suite/areas/turning.ts
++++ b/web/compatibility/src/suite/areas/turning.ts
+@@ -62,6 +62,59 @@ const hasNoFullScreen = (target: Target) => target.kind === 'android' && target.
+ area(() => {
+ 	// On a phone, turned, the message covers the dialog (suite/upright.ts); turned back, the dialog must be as
+ 	// it was all the same, though the message changed the page's width and what it showed meanwhile.
++	scenario('lab keyboard gone', async (_t, c) => {
++		const d = c.device;
++		const { PNG } = await import('pngjs');
++		const { writeFile } = await import('node:fs/promises');
++		await turn(d, 'portrait');
++		const look = async (name: string) => {
++			const seen = await d.call('viewport', [], { again: true });
++			const places = await d.call('dialogPlaces', [], { again: true });
++			const bars = await d.bars!.measure();
++			const shot = await d.screenshot('screen');
++			const { width, height, data } = PNG.sync.read(shot);
++			const ratio = seen.devicePixelRatio;
++			const box = places.parts[0]?.map(Number);
++			if (!box) return console.log(`LAB ${name}: no dialog`);
++			const x = Math.round((box[0]! + box[2]! * 0.55) * ratio);
++			// The dialog's ground is white, and what is behind it dimmed: its first white run of 20 px.
++			let top = -1;
++			for (let y = bars.top, run = 0; y < height && top < 0; y++) {
++				const i = (y * width + x) * 4;
++				run = data[i]! > 250 && data[i + 1]! > 250 && data[i + 2]! > 250 ? run + 1 : 0;
++				if (run === 20) top = y - 19;
++			}
++			const drawn = (top - bars.top) / ratio;
++			const off = Math.round((drawn - box[1]!) * 10) / 10;
++			console.log(`LAB ${name}: drawn ${drawn.toFixed(1)}, the page has it at ${box[1]}, ${off} px lower; window ${seen.innerHeight}, visible ${seen.visual.height}@${seen.visual.offsetTop}, scrolled ${seen.scrollY}, bars ${bars.top}/${bars.bottom}, picture ${height}`);
++			if (Math.abs(off) > 3) await writeFile(`${c.results}/lab-${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, shot);
++			return off;
++		};
++		for (let round = 1; round <= 12; round++)
++			try {
++				await openPin(d, c.site);
++				await d.call('blur', []);
++				if (d.keyboard) await keyboardGone(d.keyboard);
++				await delay(500);
++				const first = await look(`${round} half a second`);
++				await delay(3000);
++				const later = await look(`${round} later`);
++				if (Math.abs(first ?? 0) <= 3 && Math.abs(later ?? 0) <= 3) continue;
++				await delay(8000);
++				await look(`${round} after 11 s`);
++				// What a page could do by itself.
++				await d.call('onePlace', []);
++				await delay(700);
++				await look(`${round} put together`);
++				const [W, H] = [1200, 1920];
++				await d.swipe({ x: W / 2, y: H * 0.85 }, { x: W / 2, y: H * 0.83 }, 300);
++				await delay(900);
++				await look(`${round} after a finger beside it`);
++			} catch (error) {
++				console.log(`LAB ${round} failed ${String(error).slice(0, 300)}`);
++			}
++	}, { timeout: 40 * 60_000 });
++
+ 	scenario('dialog after turning twice', async (t, c) => {
+ 		const d = c.device;
+ 		const upright = staysUpright(c.target, c.screen);
