@@ -50,10 +50,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-32-tablet-firefox-1, labs: '', only: 'lab keyboard gone' }
-          - { id: android-33-tablet-firefox-1, labs: '', only: 'lab keyboard gone' }
+          - { id: android-33-phone-firefox-2-part1, labs: '', only: '.' }
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 330
     env:
       CI: 'true'
       MYBICOCCA_KNOWN: '0'
