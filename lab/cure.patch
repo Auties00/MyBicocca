@@ -1,56 +1,53 @@
 diff --git a/web/compatibility/src/devices/android/input/press.ts b/web/compatibility/src/devices/android/input/press.ts
-index 43214cb..e807f68 100644
+index 43214cb..aa4f3ea 100644
 --- a/web/compatibility/src/devices/android/input/press.ts
 +++ b/web/compatibility/src/devices/android/input/press.ts
-@@ -3,7 +3,7 @@
- import type { Rect, Viewport } from '../../../page/contract.ts';
- import { NotPressable, PressCovered, describeControl, type Device, type DeviceInfo, type Point } from '../../device.ts';
- import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../../clicked.ts';
--import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../../native.ts';
-+import { explainMarkers, holdsStill, leftItsPlace, outOfSight, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../../native.ts';
- import type { Emulator } from '../adb.ts';
- import type { BrowserApp } from '../browsers.ts';
- import { checkpoint } from '../../../core/lease.ts';
 @@ -63,6 +63,8 @@ export class Press {
  	#redraws = 0;
  	/** Whether the press under way has already moved a zoomed page to show its control (`#panTo`). */
  	#panned = false;
-+	/** Whether the press under way has sought its control again, scrolled away from where it was found (`#prove`). */
++	/** Whether the press under way has sought its control again, with no mark of it seen (`#scrolledAway`). */
 +	#soughtAgain = false;
  	/** How often such a set was also painted over (`repaintOver`), the browser having left them unpainted. */
  	#paintedOver = 0;
  
-@@ -181,10 +183,29 @@ export class Press {
- 					console.log(`::warning title=Page moved at its end::${this.info.browser}: ${line}`);
- 					this.#notes.actionNotes.push(line);
- 				}
-+				// Further back than by its toolbar: it was still zooming out of a field as it was scrolled, and its end came
-+				// 171 px higher ("Elimina account", android-33-phone-firefox-2, CI run 53256142926). A person scrolls on.
-+				if (went.still && back >= 0 && !own && !this.#soughtAgain) {
-+					this.#soughtAgain = true;
-+					await this.#stillAgain();
-+					return this.#prove(what, retried, lifted, resized);
-+				}
- 			}
- 		}
- 		const before = await this.#d.call('target', []);
- 		if (!before) throw new NotPressable(`${name}: nothing is marked`, 'gone');
-+		// Found in a list that was then scrolled elsewhere, before its marks: 558 px above the window (the calendars'
-+		// "Condividi", android-34-foldable-firefox-3, CI run 53256142926). Where that happens under the marks, it is
-+		// sought again below (`leftItsPlace`).
-+		if (this.#app?.engine === 'gecko' && !this.#soughtAgain && outOfSight(before)) {
-+			this.#soughtAgain = true;
-+			const line = `${name}: found, and out of sight a moment later (${standing(before)}); looked for again once it held still`;
-+			// By whom it was scrolled is not known: counted over a run.
-+			console.log(`::warning title=Control scrolled away::${this.info.browser}: ${line}`);
-+			this.#notes.actionNotes.push(line);
-+			await this.#stillAgain();
-+			return this.#prove(what, retried, lifted, resized);
-+		}
- 		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted, resized);
- 		let near: { at: Point; radius: number };
- 		try {
-@@ -408,6 +429,7 @@ export class Press {
+@@ -331,6 +333,7 @@ export class Press {
+ 			// is hidden.
+ 			const now = await this.#d.call('target', []);
+ 			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
++			if (markers.kind === 'missing' && !thrownBack && (await this.#scrolledAway(name, what, before))) return this.#prove(what, retried, lifted, resized);
+ 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
+ 			// marks show, and the page says a moment later that it stands elsewhere.
+ 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
+@@ -402,12 +405,35 @@ export class Press {
+ 		);
+ 	}
+ 
++	/**
++	 * Whether a control no mark of which was seen had been scrolled away from where it was found, before its marks: then
++	 * it is somewhere else once it is sought again, and worth another look; once a press. One hidden in its place comes
++	 * to the same place again, and fails. In CI run 53256142926 it was scrolled by Firefox (the page 171 px back, "Elimina
++	 * account", android-33-phone-firefox-2), by the app (to the folder in the page's address, past a course's first
++	 * slide, android-31-tablet-firefox-2), and by nobody known (the calendars' list, "Condividi" 558 px above the
++	 * window, android-34-foldable-firefox-3). Counted over a run by its warning.
++	 */
++	async #scrolledAway(name: string, what: { css: string; text?: string }, marked: Placed): Promise<boolean> {
++		if (this.#app?.engine !== 'gecko' || this.#soughtAgain) return false;
++		this.#soughtAgain = true;
++		await this.#stillAgain();
++		const stood = await this.#d.call('target', []);
++		if (!stood || (await this.#d.call('seek', [what])) !== 'found') return false;
++		const now = await this.#d.call('target', []);
++		if (!now || !leftItsPlace(stood.rect, now.rect)) return false;
++		const line = `${name}: scrolled away before its marks (${standing(marked)}); sought once more (${standing(now)})`;
++		console.log(`::warning title=Control scrolled away::${this.info.browser}: ${line}`);
++		this.#notes.actionNotes.push(line);
++		return true;
++	}
++
+ 	/** Where to press; in Firefox at a page's end, once more after a finger's scroll (fingerScroll.ts). */
+ 	async #proven(what: { css: string; text?: string }): Promise<Point> {
+ 		this.#keyboardAway = false;
  		this.#redrawn = false;
  		await this.#d.typing.previewAway();
  		this.#panned = false;
@@ -59,53 +56,37 @@ index 43214cb..e807f68 100644
  		this.#barOverLayer = await this.#d.scroll.barOffPage(describeControl(what));
  		return provenAfterScroll({
 diff --git a/web/compatibility/src/devices/android/joined.test.ts b/web/compatibility/src/devices/android/joined.test.ts
-index 44df717..d92e9c1 100644
+index 44df717..b012fa9 100644
 --- a/web/compatibility/src/devices/android/joined.test.ts
 +++ b/web/compatibility/src/devices/android/joined.test.ts
-@@ -364,6 +364,31 @@ test("a control with no mark on the screen gets a finger's scroll where Firefox
+@@ -364,6 +364,30 @@ test("a control with no mark on the screen gets a finger's scroll where Firefox
  	}
  });
  
-+test('a control scrolled away between the seek and its marks is sought once more, and no further', async () => {
-+	// The page thrown back further than by a toolbar; the control in a list that was scrolled on.
-+	for (const how of ['page', 'list'])
-+		for (const [times, pressed] of [[1, true], [9, false]] as const) {
-+			const { device, state, page } = await firefox('162.0.1');
-+			let [seeks, left] = [0, times];
-+			const target = page.target as () => { rect: object };
-+			page.seek = () => (seeks++, 'found');
-+			if (how === 'page') page.onePlaceStill = () => (left-- > 0 ? { still: true, from: 427, to: 256, ms: 245 } : null);
-+			else
-+				page.target = () => {
-+					const at = target();
-+					return left-- > 0 ? { ...at, rect: { ...at.rect, y: -558 } } : at;
-+				};
-+			android.picture = () => picture(state.painted && seeks > 1 && pressed, false);
-+			const press = device.press(BUTTON);
-+			if (pressed) await press;
-+			else await assert.rejects(press, /no marker on the 400×800 screen/);
-+			assert.ok(seeks >= 2, `${how}: sought ${seeks} times`);
-+			const notes = device.actionNotes!().filter((note) => /out of sight a moment later|the page went from 427 to 256/.test(note));
-+			assert.ok(notes.length >= 1 && notes.length <= 2, `${how}, ${times}: ${notes.join(' | ')}`);
-+			await device.close();
-+		}
++test('a control no mark of which is seen is sought once more, and looked for again only where that moves it', async () => {
++	// [how often it is scrolled away after it was found, whether it is pressed in the end]
++	for (const [times, pressed] of [[0, false], [1, true], [9, false]] as const) {
++		const { device, state, page } = await firefox('162.0.1');
++		const target = page.target as () => { rect: object };
++		let [away, left, seeks] = [false, times, 0];
++		page.seek = () => ((away = false), seeks++, 'found');
++		// Scrolled on between the seek and the marks: the page tells of the new place alone.
++		page.target = () => {
++			const at = target();
++			return away ? { ...at, rect: { ...at.rect, y: 20 } } : at;
++		};
++		page.onePlaceStill = () => (left-- > 0 && (away = true), null);
++		android.picture = () => picture(state.painted && !away && times > 0, false);
++		const press = device.press(BUTTON);
++		if (pressed) await press;
++		else await assert.rejects(press, /no marker on the 400×800 screen/);
++		const notes = device.actionNotes!().filter((note) => note.includes('scrolled away before its marks'));
++		assert.equal(notes.length, times ? 1 : 0, `${times}: ${notes.join(' | ')}`);
++		assert.equal(seeks, times ? 3 : 2);
++		await device.close();
++	}
 +});
 +
  test("a new tab is told from a page of the browser's own by the socket the browser was found on", async () => {
  	const { state } = phone('com.opera.browser', '105.1.5290.92006');
  	appium.contexts = ['NATIVE_APP', 'WEBVIEW_com.opera.browser'];
-diff --git a/web/compatibility/src/devices/native.ts b/web/compatibility/src/devices/native.ts
-index 4ca1f66..0b61037 100644
---- a/web/compatibility/src/devices/native.ts
-+++ b/web/compatibility/src/devices/native.ts
-@@ -71,6 +71,10 @@ export function panFor({ rect, viewport: { innerWidth, innerHeight, visual } }:
- 	return Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1 ? pan : null;
- }
- 
-+/** Whether none of a control is in the page's window, where `seek` had scrolled it into it. */
-+export const outOfSight = ({ rect, viewport: { innerWidth, innerHeight } }: Placed) =>
-+	rect.y + rect.height <= 0 || rect.y >= innerHeight || rect.x + rect.width <= 0 || rect.x >= innerWidth;
-+
- /** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
- export function viewMoved(a: Viewport, b: Viewport) {
- 	return (
