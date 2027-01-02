@@ -1,0 +1,97 @@
+Date: Sat, 2 Jan 2027 03:53:55 +0100
+Subject: [PATCH] Compatibility: the picture judged on iOS is the last one
+ before the placing marks
+
+The suite pictures the screen, reads the bars for a second, and then has the page draw its placing marks. A picture of the app's placeholders, whose text came by itself within that second, was told as a page drawn only by the marks (paint services/fees, iOS 26.0). The last picture before the marks is judged now; a page that only the marks bring out stays red.
+---
+ web/compatibility/src/devices/ios/device.ts   |  3 ++
+ .../src/devices/ios/pagePlace.test.ts         | 32 ++++++++++++-------
+ 2 files changed, 24 insertions(+), 11 deletions(-)
+
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 7219ec884..f6333f1af 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -1457,6 +1457,9 @@ return true;`,
+ 				if (waited) ({ frame, bars } = await this.screenPoints());
+ 				this.stayedBlank = waited === BLANK_LOOKS && (await blank(frame.png)) ? shown : undefined;
+ 			}
++			// The last picture before the marks is the one judged. The bars took a second to read: a picture of the app's
++			// placeholders, whose text came by itself in that second, was blamed on the marks (iOS 26.0, CI run 53185750960).
++			frame = await this.frame();
+ 			const at = await this.call('placeMarks', []);
+ 			let found: ReturnType<typeof marksPlace>;
+ 			try {
+diff --git a/web/compatibility/src/devices/ios/pagePlace.test.ts b/web/compatibility/src/devices/ios/pagePlace.test.ts
+index 1ad8a37ed..a2496db5a 100644
+--- a/web/compatibility/src/devices/ios/pagePlace.test.ts
++++ b/web/compatibility/src/devices/ios/pagePlace.test.ts
+@@ -19,9 +19,12 @@ const COLOURS = [
+ ];
+ 
+ /** A white screen, with the three marks where `placeMarks` draws them where `marks`; the page's text never drawn. */
+-function screen(marks: boolean, text = false) {
++function screen(marks: boolean, text = false, placeholders = false) {
+ 	const p = new PNG({ width: W * SCALE, height: H * SCALE });
+ 	p.data.fill(255);
++	// The app's grey bars, lower than the lines of text that take their place.
++	if (placeholders && !text)
++		for (let y = 400 * SCALE; y < 480 * SCALE; y++) for (let x = 40 * SCALE; x < 300 * SCALE; x++) p.data.set([225, 222, 220, 255], (y * W * SCALE + x) * 4);
+ 	if (marks)
+ 		at.forEach((m, i) => {
+ 			for (let y = (m.y - 6) * SCALE; y < (m.y + 6) * SCALE; y++) for (let x = (m.x - 6) * SCALE; x < (m.x + 6) * SCALE; x++) p.data.set([...COLOURS[i], 255], (y * W * SCALE + x) * 4);
+@@ -35,13 +38,13 @@ function screen(marks: boolean, text = false) {
+  * The real pagePlace, its device's calls stood in for: its screen `lag` pictures behind the page. `drawn`: whether the
+  * page's text is, after that many pictures and whether marks were ever drawn.
+  */
+-function device(lag: number, drawn: (pictures: number, marked: boolean) => boolean = () => false, placed: number[] = []): Device {
++function device(lag: number, drawn: (pictures: number, marked: boolean) => boolean = () => false, placed: number[] = [], placeholders = false): Device {
+ 	let marks = false;
+ 	let marked = false;
+ 	const shown: boolean[] = [];
+ 	const frame = async () => {
+ 		shown.push(marks);
+-		return { png: screen(shown[Math.max(0, shown.length - 1 - lag)], drawn(shown.length, marked)), scale: SCALE, size: { width: W * SCALE, height: H * SCALE } };
++		return { png: screen(shown[Math.max(0, shown.length - 1 - lag)], drawn(shown.length, marked), placeholders), scale: SCALE, size: { width: W * SCALE, height: H * SCALE } };
+ 	};
+ 	// Three short lines where the marks stand: a mark left on the screen would count as their letters.
+ 	const boxes = at.map((m, i) => ({ text: 'riga ' + i, left: 16, top: m.y - 9, width: 90, height: 18, main: true }));
+@@ -84,12 +87,19 @@ test('a page that draws itself late is waited for before the marks, and passes w
+ 	assert.equal((await drawnPicture('p', () => viewportLook(atOnce, false))).note, undefined);
+ });
+ 
+-test('a page drawn only once the marks were drawn over it stays red', async () => {
+-	const d = device(0, (_, marked) => marked);
+-	await assert.rejects(
+-		drawnPicture('p', () => viewportLook(d, false)),
+-		/none of the page's text until the placing marks were drawn over it/
+-	);
++test('a page drawn only once the marks were drawn over it stays red, blank before or with its placeholders', async () => {
++	for (const placeholders of [false, true]) {
++		const d = device(0, (_, marked) => marked, [], placeholders);
++		await assert.rejects(
++			drawnPicture('p', () => viewportLook(d, false)),
++			/none of the page's text until the placing marks were drawn over it/
++		);
++	}
++});
++
++test('placeholders whose text comes by itself before the marks are no fault: the last picture before the marks is judged', async () => {
++	const d = device(0, (pictures) => pictures > 1, [], true);
++	await drawnPicture('p', () => viewportLook(d, false));
+ });
+ 
+ test('a screen one colour through a whole wait is waited for once: its later looks go on at once, and stay red', async () => {
+@@ -98,7 +108,7 @@ test('a screen one colour through a whole wait is waited for once: its later loo
+ 	const d = device(0, () => false, placed);
+ 	await assert.rejects(drawnPicture('p', () => viewportLook(d, false)), /the browser drew no text at all on the page/);
+ 	const before = placed.map((n, i) => n - (i ? placed[i - 1] : 0));
+-	assert.equal(before[0], 1 + 5 + 1, 'the first look: its picture, five more, and the bars read again');
+-	assert.ok(before.slice(1).every((n) => n <= 6), `the later looks wait no more: ${before.join(', ')}`);
++	assert.equal(before[0], 1 + 5 + 1 + 1, 'the first look: its picture, five more, the bars read again, and the last before the marks');
++	assert.ok(before.slice(1).every((n) => n <= 7), `the later looks wait no more: ${before.join(', ')}`);
+ 	assert.equal(before.length, 3);
+ });
+-- 
+2.45.0.windows.1
+
