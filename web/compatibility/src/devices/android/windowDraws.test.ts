@@ -54,6 +54,23 @@ test('a slow screen is waited for, one that stands still is told, and the page g
 	assert.deepEqual(still.asked, [FILL, null]);
 });
 
+test('a look that takes all the time by itself is not the last: the page shown meanwhile is looked at again', async () => {
+	let clock = 0;
+	/** The colour is on the screen from the 2nd second on. */
+	const run = (shows: number) =>
+		windowDraws({
+			fill: async () => {},
+			shot: async () => Buffer.from(clock >= shows ? 'green' : 'white'),
+			filled: async (png) => ((clock += DRAWS_WITHIN_MS + 1000), png.toString() === 'green'),
+			pause: async () => void (clock += 500),
+			now: () => clock
+		});
+	assert.equal(await run(2000), true);
+	clock = 0;
+	assert.equal(await run(Infinity), false);
+	assert.ok(clock < 3 * DRAWS_WITHIN_MS, 'one that never shows is not looked at for ever');
+});
+
 /** A browser's window: what lies over it at each answer, and whether it draws with so many starts and answers behind it. */
 function over(dialogs: string[][], draws: (started: number, answered: number) => boolean) {
 	const done = { started: 0, answered: 0, kept: 0 };
