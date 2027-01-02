@@ -46,6 +46,7 @@ import it.attendance100.mybicocca.core.release.BulletItem
 import it.attendance100.mybicocca.core.release.CalloutKind
 import it.attendance100.mybicocca.core.release.ReleaseBlock
 import it.attendance100.mybicocca.core.release.ReleaseNotes
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Renders parsed [ReleaseNotes] as a GitHub-style changelog: sized headings, bulleted items, and
@@ -128,7 +129,7 @@ private fun VersionChip(version: String) {
         text = if (version.startsWith("v")) version else "v$version",
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
-        color = accent,
+        color = MaterialTheme.colorScheme.accentText(tint = 0.12f),
         modifier = Modifier
             .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 1.dp),
@@ -138,6 +139,7 @@ private fun VersionChip(version: String) {
 @Composable
 private fun CalloutBox(kind: CalloutKind, text: String, version: String?, styles: InlineStyles) {
     val accent = calloutAccent(kind)
+    val labelColor = MaterialTheme.colorScheme.accentText(accent, tint = 0.10f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -166,7 +168,7 @@ private fun CalloutBox(kind: CalloutKind, text: String, version: String?, styles
                 Icon(
                     imageVector = calloutIcon(kind),
                     contentDescription = null,
-                    tint = accent,
+                    tint = labelColor,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(6.dp))
@@ -174,7 +176,7 @@ private fun CalloutBox(kind: CalloutKind, text: String, version: String?, styles
                     text = calloutLabel(kind),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent,
+                    color = labelColor,
                 )
                 if (version != null) {
                     Spacer(Modifier.weight(1f))
@@ -214,9 +216,9 @@ data class InlineStyles(
 @Composable
 private fun rememberInlineStyles(): InlineStyles {
     val scheme = MaterialTheme.colorScheme
-    return remember(scheme.primary, scheme.onSurface, scheme.surfaceContainerHighest) {
+    return remember(scheme) {
         InlineStyles(
-            linkColor = scheme.primary,
+            linkColor = scheme.accentText(),
             codeColor = scheme.onSurface,
             codeBackground = scheme.surfaceContainerHighest,
         )

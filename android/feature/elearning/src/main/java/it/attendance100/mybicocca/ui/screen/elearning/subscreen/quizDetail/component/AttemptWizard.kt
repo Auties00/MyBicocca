@@ -50,10 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,7 +64,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
-import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
+import it.attendance100.mybicocca.domain.model.elearning.quiz.countsDown
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
@@ -80,8 +77,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.L
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
@@ -105,6 +102,8 @@ internal fun AttemptWizard(
     state: AttemptUiState.InProgress,
     quiz: Quiz?,
     attempt: QuizAttempt?,
+    end: Instant?,
+    now: () -> Instant,
     viewModel: QuizDetailViewModel,
     onRequestSubmit: () -> Unit,
     onRequestClose: () -> Unit,
@@ -128,29 +127,15 @@ internal fun AttemptWizard(
     val isLastPage = state.page.nextPage == null
     val showDots = totalPages != null && totalPages in 2..MAX_PAGE_DOTS
 
-    val hasLimit = (quiz?.timeLimitSeconds ?: 0) > 0
-    // E-Learning's own end also knows what the teacher changed for one student.
-    val end = state.page.endsAt ?: attempt?.let { quiz?.endOf(it) }
-    var now by remember { mutableStateOf(viewModel.elearningNow()) }
-    val currentEnd by rememberUpdatedState(end)
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = viewModel.elearningNow()
-            // Every second, as the end or the clock may just have been put right.
-            if (currentEnd?.let { it <= now } == true) viewModel.onTimeUp()
-            delay(1_000)
-        }
-    }
     LifecycleStartEffect(Unit) {
         viewModel.onScreen(true)
         onStopOrDispose { viewModel.onScreen(false) }
     }
     // The page itself is only drawn anew when one of these changes, not with every second.
-    fun left(until: Instant) = Duration.between(now, until)
+    fun left(until: Instant) = Duration.between(now(), until)
     val lastMinute by remember(end) { derivedStateOf { end != null && left(end).toMinutes() < 1 } }
     val expired by remember(end) { derivedStateOf { end != null && left(end) <= Duration.ZERO } }
-    // Like on the site, a mere closing date counts down only in its last hour.
-    val showTimer by remember(end, hasLimit) { derivedStateOf { end != null && (hasLimit || left(end).toHours() < 1) } }
+    val showTimer by remember(end, quiz) { derivedStateOf { end != null && quiz.countsDown(left(end)) } }
     // E-Learning closes the attempt with the answers it has: it should have them all by then.
     LaunchedEffect(lastMinute) { if (lastMinute && !expired) viewModel.onSaveDraft() }
 
@@ -170,6 +155,7 @@ internal fun AttemptWizard(
                 if (!showDots) {
                     if (showTimer) Spacer(Modifier.height(10.dp))
                     LinearWavyProgressIndicator(
+                        color = MaterialTheme.colorScheme.accentMark(),
                         progress = {
                             if (totalPages == null || totalPages == 0) 0f
                             else ((pageIndex + 1).toFloat() / totalPages).coerceIn(0f, 1f)

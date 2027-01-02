@@ -4,13 +4,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -41,7 +44,8 @@ import java.time.Instant
  * State and behaviour coverage for the quiz detail sheet's overview entry. A real
  * [QuizDetailViewModel] over faked use cases renders the overview from observed Room state: an
  * unresolved quiz shows the loading marker, a loaded quiz shows the overview with the start CTA,
- * and tapping it starts an attempt; a loaded quiz with attempts exposes the history action whose
+ * and tapping it starts an attempt once the student has said so; a loaded quiz with attempts exposes the
+ * history action whose
  * tap morphs the sheet onto the keyed attempt list. The page reads the app-wide snackbar
  * controller, so the test renders through `setBicoccaContent`, which installs the app-wide
  * CompositionLocals plus the production theme. Anchored on [QuizDetailTestTags].
@@ -69,6 +73,7 @@ class QuizDetailPageTest {
         timeOpen = null,
         timeClose = null,
         timeLimitSeconds = null,
+        overdueHandling = null,
         gracePeriodSeconds = null,
         maxAttempts = null,
         passGrade = null,
@@ -115,6 +120,7 @@ class QuizDetailPageTest {
             every { this@mockk.invoke(any(), any()) } returns flowOf(Loadable.Loaded(bestGrade))
         },
         refreshAttempts = mockk<RefreshQuizAttemptsUseCase>(relaxed = true),
+        refreshQuizzes = mockk(relaxed = true),
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = mockk(relaxed = true),
@@ -168,6 +174,11 @@ class QuizDetailPageTest {
         setPage(vm)
 
         compose.onNodeWithTag(QuizDetailTestTags.PRIMARY_ACTION).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(QuizDetailTestTags.CONFIRM_START).fetchSemanticsNodes().isNotEmpty()
+        }
+        coVerify(exactly = 0) { start.invoke(any(), any(), any()) }
+        compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.elearning_quiz_start_attempt)).performClick()
         compose.waitForIdle()
 
         coVerify { start.invoke(accountId, quizId, any()) }

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>CI Checks &amp; Builds</title>
@@ -23,11 +23,12 @@
 		</a>
 		<p class="where" id="where"></p>
 		<div class="tools">
-			<a class="run-link" id="run-link" rel="noopener" aria-label="Run on GitHub" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-1-2.5c3 0 6-1.5 6-6a4.5 4.5 0 0 0-1.2-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.5 1.3a12 12 0 0 0-6.4 0C6.3 2.3 5.3 2.6 5.3 2.6a4.2 4.2 0 0 0-.1 3.2A4.5 4.5 0 0 0 4 9c0 4.5 3 6 6 6a3 3 0 0 0-1 2.5V21"/></svg><span>Run on GitHub</span></a>
 			<label class="runs" id="runs-box" hidden><span class="sr">Run</span><select id="runs"></select></label>
+			<a class="run-link" id="run-link" rel="noopener" aria-label="Run on GitHub" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-1-2.5c3 0 6-1.5 6-6a4.5 4.5 0 0 0-1.2-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.5 1.3a12 12 0 0 0-6.4 0C6.3 2.3 5.3 2.6 5.3 2.6a4.2 4.2 0 0 0-.1 3.2A4.5 4.5 0 0 0 4 9c0 4.5 3 6 6 6a3 3 0 0 0-1 2.5V21"/></svg><span>Run on GitHub</span></a>
 			<button class="icon-button" id="theme" type="button" aria-label="Switch light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
 		</div>
 	</div>
+	<div class="top-meter" id="top-meter" hidden></div>
 </header>
 <main id="main" class="wrap" tabindex="-1">
 	<p class="loading" id="loading" role="status">Loading the results…</p>

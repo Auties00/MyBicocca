@@ -99,6 +99,7 @@ import it.attendance100.mybicocca.ui.screen.search.component.DictationDialog
 import it.attendance100.mybicocca.ui.screen.search.component.SearchHistoryRow
 import it.attendance100.mybicocca.ui.screen.search.component.SearchResultRow
 import it.attendance100.mybicocca.ui.screen.search.component.TopHitCard
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -364,7 +365,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.accentText(),
         modifier = modifier,
     )
 }

@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -42,7 +43,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaOrderAvailability
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer

@@ -47,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,6 +77,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.button.TextButton
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
@@ -248,6 +249,7 @@ private fun LoginForm(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(LibraryTestTags.LOGIN_EMAIL_FIELD),
+                    colors = accentFieldColors(),
                 )
             } else {
                 Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {

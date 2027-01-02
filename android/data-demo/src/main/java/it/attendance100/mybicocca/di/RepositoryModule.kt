@@ -1,6 +1,9 @@
 package it.attendance100.mybicocca.di
 
+import it.attendance100.mybicocca.demo.repository.DemoAdminMessageRepository
 import it.attendance100.mybicocca.demo.repository.DemoCoffeecAppRepository
+import it.attendance100.mybicocca.demo.repository.DemoConnectivityRepository
+import it.attendance100.mybicocca.demo.repository.DemoMapRepository
 import it.attendance100.mybicocca.demo.repository.DemoMensaPickupPointRepository
 import dagger.Binds
 import dagger.Module
@@ -15,7 +18,6 @@ import it.attendance100.mybicocca.demo.repository.DemoAttendanceRepository
 import it.attendance100.mybicocca.data.calendar.IcsCalendarExporter
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
 import it.attendance100.mybicocca.demo.repository.DemoExternalCalendarRepository
-import it.attendance100.mybicocca.data.repository.ConnectivityRepositoryImpl
 import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.data.repository.DeepLinkRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
@@ -37,7 +39,6 @@ import it.attendance100.mybicocca.demo.repository.DemoLibraryRepository
 import it.attendance100.mybicocca.demo.repository.DemoMensaAllergenPreferencesRepository
 import it.attendance100.mybicocca.demo.repository.DemoMensaRepository
 import it.attendance100.mybicocca.demo.repository.NoOpLibraryCrowdingSyncScheduler
-import it.attendance100.mybicocca.data.repository.MapRepositoryImpl
 import it.attendance100.mybicocca.data.repository.NotificationSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PdfViewerSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
@@ -119,7 +120,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindAdminMessageRepository(impl: it.attendance100.mybicocca.data.admin.AdminMessageRepositoryImpl): it.attendance100.mybicocca.domain.repository.admin.AdminMessageRepository
+    abstract fun bindAdminMessageRepository(impl: DemoAdminMessageRepository): it.attendance100.mybicocca.domain.repository.admin.AdminMessageRepository
 
     @Binds
     @Singleton
@@ -149,7 +150,7 @@ abstract class RepositoryModule {
     abstract fun bindCalendarExporter(impl: IcsCalendarExporter): CalendarExporter
     @Binds
     @Singleton
-    abstract fun bindConnectivityRepository(impl: ConnectivityRepositoryImpl): ConnectivityRepository
+    abstract fun bindConnectivityRepository(impl: DemoConnectivityRepository): ConnectivityRepository
 
     @Binds
     @Singleton
@@ -221,7 +222,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindMapRepository(impl: MapRepositoryImpl): MapRepository
+    abstract fun bindMapRepository(impl: DemoMapRepository): MapRepository
 
     @Binds
     @Singleton

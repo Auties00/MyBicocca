@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.courseselection.spaceRoleLabel
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Pinned header of the space picker ([SheetRoute.CourseSpacePicker]): "Apri corso" over the
@@ -52,7 +53,7 @@ fun courseSpacePickerHeader(count: Int): SheetHeaderSpec {
     return SheetHeaderSpec(
         title = stringResource(R.string.course_picker_title),
         subtitle = buildAnnotatedString {
-            withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold)) { append(spaces) }
+            withStyle(SpanStyle(color = scheme.accentText(), fontWeight = FontWeight.Bold)) { append(spaces) }
             append(" $available")
         },
     )

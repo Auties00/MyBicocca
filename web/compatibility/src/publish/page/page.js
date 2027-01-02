@@ -35,10 +35,11 @@
 		for (const child of children.flat(Infinity)) if (child !== undefined && child !== null && child !== false) el.append(typeof child === 'string' || typeof child === 'number' ? String(child) : child);
 		return el;
 	}
-	const svg = (path) => {
+	const svg = (path, cls) => {
 		const s = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
 		s.setAttribute('viewBox', '0 0 24 24');
 		s.setAttribute('aria-hidden', 'true');
+		if (cls) s.setAttribute('class', cls);
 		const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
 		p.setAttribute('d', path);
 		s.append(p);
@@ -49,8 +50,22 @@
 		phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
 		globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
 		android: 'M7 10h10v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM7 9a5 5 0 0 1 10 0zM9.5 6.5 8 4.5M14.5 6.5 16 4.5M4.5 11v5M19.5 11v5',
-		page: 'M4 5h16v14H4zM4 9h16M8 13h8M8 16h5'
+		page: 'M4 5h16v14H4zM4 9h16M8 13h8M8 16h5',
+		check: 'M5 12.5l4.5 4.5L19 7.5',
+		x: 'M7 7l10 10M17 7 7 17',
+		clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2',
+		dash: 'M7 12h10',
+		spin: 'M12 3a9 9 0 1 1-9 9',
+		down: 'M6 9l6 6 6-6',
+		open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+		download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+		older: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 8v4l2.5 2.5',
+		search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+		qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2'
 	};
+	/** A state as a small round sign, beside the word that says it. */
+	const STATE_ICON = { passed: ICONS.check, failed: ICONS.x, broken: ICONS.x, running: ICONS.spin, waiting: ICONS.clock, 'not run': ICONS.dash, cancelled: ICONS.dash, skipped: ICONS.dash };
+	const sign = (s) => h('span', { class: `si ${String(s).replace(' ', '')}`, 'aria-hidden': 'true' }, svg(STATE_ICON[s] ?? ICONS.dash));
 
 	// The guards of every address taken from the files (guard.js).
 	const guard = window.ReportGuard;
@@ -58,7 +73,7 @@
 	const outside = guard.outside;
 
 	// ---- The address ---------------------------------------------------------------------------
-	const KEYS = ['q', 'state', 'device', 'part', 'checks'];
+	const KEYS = ['q', 'state', 'device', 'part', 'checks', 'tab'];
 	function readView() {
 		const p = new URLSearchParams(location.hash.slice(1));
 		const view = {};
@@ -110,7 +125,7 @@
 					const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url)));
 					qr[url] = `qr/${[...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')}.svg`;
 				} catch {
-					// no code then: the tile keeps its place for it
+					// no code then: the build shows none
 				}
 		if (!report && !Object.keys(links).length && !head) throw Error('nothing yet');
 		// All read: put in place at once.
@@ -186,7 +201,8 @@
 	const ended = (r) => r.state === 'running' && ((!!r.started && Date.now() - r.started > 24 * 3600_000) || (live.sha === r.sha && live.data?.ended === true));
 	const STATE_WORD = { passed: 'Passed', failed: 'Failed', broken: 'Stopped', running: 'Running', waiting: 'Waiting', 'not run': 'Not run', cancelled: 'Cancelled', skipped: 'Skipped' };
 	const PSTATE = { new: 'New', again: 'Seen before', flaky: 'Flaky', known: 'Known' };
-	const CHECK_WORD = { passed: 'passed', failed: 'failed', known: 'known red', skipped: 'skipped', 'not run': 'not run' };
+	// `interrupted`: cut short by the job's stop; counted as not run, never passed nor failed.
+	const CHECK_WORD = { passed: 'passed', failed: 'failed', known: 'known red', skipped: 'skipped', interrupted: 'interrupted', 'not run': 'not run' };
 	/** The device list's order of states. */
 	const RANK = { failed: 0, broken: 0, running: 1, waiting: 2, passed: 3, 'not run': 4, cancelled: 4, skipped: 4 };
 	const FILTERS = [
@@ -372,6 +388,7 @@
 	}
 	/** The pull request's head has moved (a push, the screenshot bot's commit): follow the new commit. */
 	function follow(sha) {
+		if (live.sha && live.sha !== sha) state.pushed = sha;
 		live.followed = sha;
 		live.sha = sha;
 		live.done = false;
@@ -393,7 +410,7 @@
 	// A device not run again (reused) has no job in this run: GitHub has nothing to say of it.
 	const deviceIds = (r) => (r && r.sha === live.sha ? r.devices.filter((d) => !d.reused).map((d) => ({ id: d.id, label: d.short || d.label })) : []);
 	/** What GitHub last said of the commit's checks. */
-	// Before GitHub's first answer, every part of checks.json waits (its preview's tile "Being built"), so
+	// Before GitHub's first answer, every part of checks.json waits (its preview "Being built"), so
 	// that the page has its rows at once; the answers fill them in, and leave out what this pull request
 	// does not run.
 	// Not once GitHub has refused or could not be reached: then nothing is guessed, and what was handed in
@@ -463,38 +480,36 @@
 		// running or waiting.
 		const rows = rowStates(sections);
 		const j = { total: rows.length, done: rows.filter((k) => k !== 'running' && k !== 'waiting').length };
+		const running = rows.filter((k) => k === 'running').length;
 		// The devices' count only from GitHub's word, not from the guess before it.
 		const d = summary?.guess ? undefined : summary?.devices;
-		const bar = j.total
-			? [
-					h('div', { class: 'progress-head' }, h('b', { text: `${j.done} of ${j.total} done` }), d?.total ? h('span', { class: 'hint', text: `devices: ${d.done} of ${d.total}` }) : undefined),
-					h(
-						'div',
-						{ class: 'progress-bar', role: 'img', 'aria-label': `${j.done} of ${j.total} done` },
-						// Widths through the style object, which the page's CSP allows (a style attribute it would not).
-						[
-							['passed', j.done],
-							['waiting', j.total - j.done]
-						].map(([cls, n]) => {
-							if (!n) return undefined;
-							const bit = h('span', { class: cls });
-							bit.style.flexGrow = String(n);
-							return bit;
-						})
-					)
-				]
+		// One bar, its parts by state, in the order they end in: passed, failed, not run, then what goes
+		// (the waiting part the bar's own ground).
+		const meter = j.total
+			? h(
+					'div',
+					{ class: 'meter', role: 'img', 'aria-label': `${j.done} of ${j.total} done${running ? `, ${running} running` : ''}` },
+					// Widths through the style object, which the page's CSP allows (a style attribute it would not).
+					['passed', 'failed', 'not-run', 'running', 'waiting'].map((cls) => {
+						const n = rows.filter((k) => k === cls).length;
+						if (!n) return undefined;
+						const bit = h('span', { class: cls });
+						bit.style.flexGrow = String(n);
+						return bit;
+					})
+				)
 			: undefined;
-		const said = live.why ? `${data ? `As it was at ${clock(data.at)}. ` : ''}${progress.WHY[live.why]} ${clock(live.due)}` : !data ? 'Asking GitHub…' : `Last updated at ${clock(data.at)}`;
-		const web = summary?.sections.find((s) => s.id === 'web');
-		return h(
-			'section',
-			{ class: 'progress', 'aria-labelledby': 'progress-title' },
-			h('h2', { id: 'progress-title', class: 'sr', text: 'The checks as they go' }),
-			h('p', { class: 'hint updated', role: 'status', text: said }),
-			!j.total ? h('p', { class: 'hint', text: 'No check has started yet.' }) : bar,
-			web && !d?.total ? h('p', { class: 'hint', text: 'Devices start once the web checks pass.' }) : undefined,
-			web ? h('p', { class: 'hint', text: 'Problems, pictures and films of the devices come with the report, at the end.' }) : undefined
-		);
+		const said = live.why ? `${data ? `As it was at ${clock(data.at)}. ` : ''}${progress.WHY[live.why]} ${clock(live.due)}` : !data ? 'Asking GitHub…' : `Updated ${clock(data.at)}`;
+		// The bar on the top bar's lower edge; the words small, in the row of the filters.
+		return {
+			meter,
+			text: h(
+				'p',
+				{ class: 'progress-text', role: 'status' },
+				j.total || !live.why ? h('span', { class: 'done' }, j.total ? `${j.done} of ${j.total} done` : 'No check has started yet', running ? ` · ${running} running` : '') : undefined,
+				h('span', { class: live.why ? 'why' : 'when', text: said })
+			)
+		};
 	}
 
 	// ---- Page ----------------------------------------------------------------------------------
@@ -513,17 +528,40 @@
 			return { cls: 'running', title: failed ? `${failed} failed · running` : 'Running' };
 		}
 		const parts = sections.flatMap((s) => s.parts);
-		if (!r && !parts.length) return { cls: 'running', title: 'Nothing has run yet', line: 'Nothing has run yet.' };
-		if (r && ended(r) && !countedDevices(sections)?.devices.some((d) => d.state === 'passed' || d.state === 'failed'))
-			return { cls: 'failed', title: 'Ended without a report', line: 'Cancelled or stopped before its devices were tested: see the run on GitHub.' };
-		if (r && ended(r)) return { cls: 'failed', title: failed ? `${failed} failed · ended early` : 'Ended early', line: 'Cancelled or stopped before its report: see the run on GitHub.' };
+		if (!r && !parts.length) return { cls: 'running', title: 'Nothing has run yet' };
+		// Ended early: the title says so, the run on GitHub beside it in the head.
+		if (r && ended(r) && !countedDevices(sections)?.devices.some((d) => d.state === 'passed' || d.state === 'failed')) return { cls: 'failed', title: 'Ended without a report', run: true };
+		if (r && ended(r)) return { cls: 'failed', title: failed ? `${failed} failed · ended early` : 'Ended early', run: true };
 		if (r?.state === 'running' && !live.sha) return { cls: 'running', title: 'Still running', line: 'This run had not ended when it was last written.' };
 		if (failed) return { cls: 'failed', title: `${failed} failed` };
 		const notRun = standingOf(sections).notRun + parts.filter((p) => counted(p) && p.state === 'cancelled').length;
 		if (notRun) return { cls: 'failed', title: `${notRun} not run` };
 		// "All passed" only of something counted: with nothing at all, nothing has run yet.
-		if (!parts.some(counted) && !countedDevices(sections)?.devices.length) return { cls: 'running', title: 'Nothing has run yet', line: 'Nothing has run yet.' };
+		if (!parts.some(counted) && !countedDevices(sections)?.devices.length) return { cls: 'running', title: 'Nothing has run yet' };
 		return { cls: 'passed', title: 'All passed' };
+	}
+
+	/** The run on GitHub, from the report. */
+	const runUrl = () => (state.report?.run?.url ? outside(state.report.run.url, true) : undefined);
+	/**
+	 * The top bar beside the name: the pull request, the commit (a push seen while the page is open said
+	 * so) and, quietly, when; on its lower edge, while the checks go, how far they are. How the whole stands
+	 * is in the tab's title and icon, the chips, and the page's heading for screen readers.
+	 */
+	function topBar(v, pr, sha, time, meter) {
+		const pushed = state.pushed && state.pushed === sha;
+		doc.getElementById('where').replaceChildren(
+			...[
+				pr !== undefined ? h('span', { class: 'where-pr', text: `#${pr}` }) : undefined,
+				sha ? h('code', { class: 'where-sha', text: sha.slice(0, 7) }) : undefined,
+				typeof time === 'number' ? h('span', { class: 'where-time', text: ago(time) }) : undefined,
+				pushed ? h('span', { class: 'new-commit', text: 'New commit' }) : undefined
+			].filter(Boolean)
+		);
+		const bar = doc.getElementById('top-meter');
+		bar.replaceChildren(...(meter ? [meter] : []));
+		bar.hidden = !meter;
+		return h('h1', { class: 'sr', id: 'verdict-title', text: `${v.title}${pr !== undefined ? ` · pull request #${pr}` : ''}` });
 	}
 
 	/** Each row the chips count, by its chip: the parts, a summing-up one only where it is the one that failed, and the devices that ran. */
@@ -559,21 +597,34 @@
 		const sha = live.sha ?? r?.sha ?? state.head?.sha;
 		// The time of what is shown: the newer push's, or the report's.
 		const time = live.sha && !live.data?.ended ? undefined : state.head && state.head.sha !== r?.sha ? state.head.at : (r?.published ?? r?.started ?? state.head?.at);
-		doc.getElementById('where').textContent = [pr !== undefined ? `#${pr}` : 'Run', sha ? sha.slice(0, 7) : '', typeof time === 'number' ? ago(time) : ''].filter(Boolean).join(' · ');
 		const runLink = doc.getElementById('run-link');
-		const runUrl = r?.run?.url && outside(r.run.url, true);
-		runLink.hidden = !runUrl;
-		if (runUrl) runLink.href = runUrl.href;
+		runLink.hidden = !runUrl();
+		if (runUrl()) runLink.href = runUrl().href;
 		renderRuns();
 		doc.getElementById('loading')?.remove();
 
-		const heading = h('h1', { class: 'sr', id: 'verdict-title', text: `${v.title}${pr !== undefined ? ` · pull request #${pr}` : ''}` });
-		const line = v.line ? h('p', { class: `state-line ${v.cls}`, role: 'status', text: v.line }) : undefined;
-		const blocks = [heading, line, previews(sections), ...notices(), progressView(sections)];
-		if (sections.length) blocks.push(checksView(sections, view));
+		const going = progressView(sections);
+		const blocks = [topBar(v, pr, sha, time, going?.meter), v.line ? h('p', { class: 'state-line', role: 'status', text: v.line }) : undefined, ...notices()];
+		if (sections.length) blocks.push(...checksView(sections, view, going?.text));
+		// Nothing to show yet but why: GitHub not reached, its limit used up, nothing asked yet.
+		else if (going) blocks.push(h('div', { class: 'empty' }, going.text));
 		if (r?.notes?.length) blocks.push(h('footer', {}, h('ul', {}, r.notes.map((n) => h('li', { text: n })))));
+		// Where the reader was in the devices' table and in the line of chips, kept over the redraw.
+		const kept = ['.matrix-box', '.chips'].map((sel) => {
+			const el = main.querySelector(sel);
+			return el ? [sel, el.scrollTop, el.scrollLeft] : undefined;
+		});
+		// The page's own place too: WebKit lets it fall to the top while main is empty for a moment.
+		const y = window.scrollY;
 		main.replaceChildren(...blocks.filter(Boolean));
+		if (window.scrollY !== y) window.scrollTo(0, y);
+		for (const [sel, top, left] of kept.filter(Boolean)) {
+			const el = main.querySelector(sel);
+			if (el) Object.assign(el, { scrollTop: top, scrollLeft: left });
+		}
 		if (focused) focusKey(focused);
+		// The chip just chosen in sight, where the line scrolls.
+		if (focused?.startsWith('chip:')) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		// The side sheet drawn anew only when what it shows has changed: a poll leaves a reader where they are.
 		const sig = view.device && r ? `device:${view.device}:${r.published ?? ''}:${view.checks ?? ''}:${liveDevices(r)?.get(view.device)?.state ?? ''}` : view.part ? `part:${view.part}:${JSON.stringify(sections.flatMap((s) => s.parts).find((p) => p.id === view.part) ?? null, (k, x) => (k === 'minutes' ? undefined : x))}` : '';
 		if (sig && sig === sheetSig && !sheet.hidden) return;
@@ -584,11 +635,14 @@
 	}
 
 	/** Gives the focus to the control of that key, the one in sight where the table and the cards both have it. */
-	function focusKey(key) {
+	function focusKey(key, scroll = false) {
 		const all = [...main.querySelectorAll(`[data-key="${CSS.escape(key)}"]`)];
 		const el = all.find((x) => x.offsetParent !== null) ?? all[0];
 		if (!el) return false;
-		el.focus();
+		// Without scrolling: a redraw gives the focus back where the reader is, it does not take them to it.
+		el.focus({ preventScroll: true });
+		// Unless asked: after a sheet beside the page closes, its row (the page laid out anew) brought back into sight.
+		if (scroll) el.scrollIntoView({ block: 'nearest' });
 		if (el.type === 'search') el.setSelectionRange(el.value.length, el.value.length);
 		return true;
 	}
@@ -615,61 +669,97 @@
 		};
 	}
 
-	/** The previews of the pull request: a tile each, ready, being built, failed, or not shown when not built at all. */
-	function previews(sections) {
-		// The parts as the rows show them: GitHub's word, else what was handed in, else the guess before the first answer.
-		const parts = new Map(sections.flatMap((s) => s.parts.map((p) => [p.id, p])));
-		const { web, android, landing } = state.links;
-		const commit = (link) => (link?.older && typeof link.sha === 'string' ? ` · ${link.sha.slice(0, 7)}` : '');
-		const tiles = [
-			{ name: 'Web app', icon: ICONS.globe, link: web, url: web?.live, line: 'Real sign-in', part: 'web-preview' },
-			{ name: 'Web demo', icon: ICONS.play, link: web, url: web?.demo, line: 'Made-up data', part: 'web-preview' },
-			{ name: 'Android demo', icon: ICONS.android, link: android, url: android?.demo?.url, line: ['Made-up data', size(android?.demo?.size)].filter(Boolean).join(' · '), part: 'apks' },
-			{ name: 'Android dev', icon: ICONS.android, link: android, url: android?.dev?.url, line: ['Real sign-in', size(android?.dev?.size)].filter(Boolean).join(' · '), part: 'apks' },
-			{ name: 'Landing page', icon: ICONS.page, link: landing, url: landing?.url, line: 'The public site', part: 'landing' }
-		];
-		const shown = tiles
+	/** What each step makes, by the step's id: the previews, the APKs, the landing page. */
+	const BUILDS = {
+		'web-preview': [
+			{ name: 'Web app', icon: ICONS.globe, link: 'web', url: (l) => l?.live, line: 'Real sign-in', verb: 'Open' },
+			{ name: 'Web demo', icon: ICONS.play, link: 'web', url: (l) => l?.demo, line: 'Made-up data', verb: 'Open' }
+		],
+		apks: [
+			{ name: 'Android demo', icon: ICONS.android, link: 'android', url: (l) => l?.demo?.url, size: (l) => l?.demo?.size, line: 'Made-up data', verb: 'Download' },
+			{ name: 'Android dev', icon: ICONS.android, link: 'android', url: (l) => l?.dev?.url, size: (l) => l?.dev?.size, line: 'Real sign-in', verb: 'Download' }
+		],
+		landing: [{ name: 'Landing page', icon: ICONS.page, link: 'landing', url: (l) => l?.url, line: 'The public site', verb: 'Open' }]
+	};
+
+	/**
+	 * What a step makes, in the step: ready to open; built from an earlier commit than the one shown,
+	 * still to be opened but marked so, with what its new build is doing; not there yet, being built or
+	 * published; failed, with its job. A build never made and nothing going shows nothing.
+	 */
+	function buildsOf(part) {
+		const list = BUILDS[part.id];
+		if (!list) return undefined;
+		const going = live.sha && !live.data?.ended;
+		// The commit the page shows: the newest pushed, else the report's.
+		const shownSha = state.head?.sha ?? state.report?.sha;
+		const job = part.url && outside(part.url, true);
+		const cards = list
 			.map((t) => {
-				const url = t.url && outside(t.url);
-				const part = parts.get(t.part);
-				if (url && !(part && (part.state === 'running' || part.state === 'waiting') && t.link?.older)) {
-					const qr = state.qr[t.url] ?? state.qr[url.href];
-					const none = () => h('span', { class: 'qr none', 'aria-hidden': 'true' });
-					const code =
-						typeof qr === 'string' && /^qr\/[0-9a-f]{16}\.svg$/.test(qr)
-							? h('img', { class: 'qr', src: new URL(qr, new URL('./', location.href)), alt: `QR code: ${t.name} on a phone`, width: '76', height: '76', onerror: (e) => e.target.replaceWith(none()) })
-							: undefined;
-					// The code's place is kept when there is none, so that a tile keeps its size.
-					// What it is, then its size and its commit, each on a line of its own in every tile.
-					const [what, ...more] = (t.line + commit(t.link)).split(' · ');
-					return h(
-						'a',
-						{ class: 'tile', href: url, rel: 'noopener', 'data-key': `tile:${t.name}` },
-						h('span', { class: 'tile-icon' }, svg(t.icon)),
-						h('span', { class: 'tile-words' }, h('b', { text: t.name }), h('span', { text: what }), more.map((m) => h('span', { class: 'tile-size', text: m }))),
-						code ?? none()
+				const link = state.links[t.link];
+				const url = t.url(link) && outside(t.url(link));
+				const card = (cls, ...children) => h('div', { class: `build ${cls}`.trim() }, h('div', { class: 'build-in' }, h('span', { class: 'build-icon', 'aria-hidden': 'true' }, svg(t.icon)), ...children));
+				if (url) {
+					const older = typeof link.sha === 'string' && !!shownSha && link.sha !== shownSha;
+					// The new build's state, where this one is older: going, failed, or done and not here yet.
+					const next = !older
+						? undefined
+						: part.state === 'running' || part.state === 'waiting'
+							? h('span', { class: 'running', text: 'New one being built' })
+							: part.state === 'failed'
+								? h('span', { class: 'failed' }, 'New build failed', job ? [' · ', h('a', { href: job, rel: 'noopener', text: 'See the job' })] : undefined)
+								: part.state === 'passed' && going
+									? h('span', { class: 'running', text: 'New one being published' })
+									: undefined;
+					const qr = state.qr[t.url(link)] ?? state.qr[url.href];
+					const qrUrl = typeof qr === 'string' && /^qr\/[0-9a-f]{16}\.svg$/.test(qr) ? new URL(qr, new URL('./', location.href)) : undefined;
+					const key = `qr:${t.name}`;
+					const big = state.open.get(key) === true;
+					return card(
+						older ? 'older' : '',
+						// The same card, older or not: the tag of the commit it was built from beside its name, what the new
+						// build does as its small line; the new one in its place moves nothing.
+						h(
+							'span',
+							{ class: 'build-main' },
+							h('span', { class: 'build-name' }, t.name, older ? h('span', { class: 'tag older', title: `Built from ${link.sha}` }, svg(ICONS.older), `From ${link.sha.slice(0, 7)}`) : undefined),
+							h('span', { class: 'build-line' }, next ?? h('span', { text: [t.line, size(t.size?.(link))].filter(Boolean).join(' · ') }))
+						),
+						h(
+							'span',
+							{ class: 'build-action' },
+							qrUrl
+								? h(
+										'button',
+										{ class: 'icon-button qr-toggle', type: 'button', 'data-key': key, 'aria-expanded': String(big), 'aria-label': `QR code: ${t.name} on a phone`, onclick: () => (state.open.set(key, !big), render()) },
+										svg(ICONS.qr)
+									)
+								: undefined,
+							h('a', { class: 'button', href: url, rel: 'noopener', 'data-key': `build:${t.name}`, 'aria-label': `${t.verb} ${t.name}${older ? `, from the earlier commit ${link.sha.slice(0, 7)}` : ''}` }, svg(t.verb === 'Download' ? ICONS.download : ICONS.open), t.verb)
+						),
+						qrUrl ? h('img', { class: 'qr', src: qrUrl, alt: `QR code: ${t.name} on a phone`, width: '72', height: '72', onerror: (e) => e.target.remove() }) : undefined,
+						qrUrl && big ? h('img', { class: 'qr-big', src: qrUrl, alt: `QR code: ${t.name} on a phone`, width: '168', height: '168' }) : undefined
 					);
 				}
-				if (!part) return undefined;
-				if (part.state === 'failed') {
-					const job = part.url && outside(part.url, true);
-					return h('div', { class: 'tile failed' }, h('span', { class: 'tile-icon' }, svg(t.icon)), h('span', { class: 'tile-words' }, h('b', { text: t.name }), job ? h('a', { href: job, rel: 'noopener', text: 'Failed: see the job' }) : h('span', { text: 'Failed' })));
-				}
-				// Built, its link not read yet (it is read again each round, while the checks go): the tile stays, so
-				// that tiles do not come and go. Once everything has ended, a link that never came shows no tile.
+				if (part.state === 'failed')
+					return card('failed', h('span', { class: 'build-main' }, h('span', { class: 'build-name', text: t.name }), h('span', { class: 'build-line' }, 'Build failed', job ? [' · ', h('a', { href: job, rel: 'noopener', text: 'See the job' })] : undefined)));
+				// Built, its link not read yet (it is read again each round, while the checks go): the card stays, so
+				// that cards do not come and go. Once everything has ended, a link that never came shows none.
 				if (part.state === 'running' || part.state === 'waiting' || (part.state === 'passed' && live.sha && !live.data?.ended))
-					return h('div', { class: 'tile building', 'aria-disabled': 'true' }, h('span', { class: 'tile-icon' }, svg(t.icon)), h('span', { class: 'tile-words' }, h('b', { text: t.name }), h('span', { text: part.state === 'passed' ? 'Being published' : 'Being built' })));
+					return card(
+						'building',
+						h('span', { class: 'build-main' }, h('span', { class: 'build-name', text: t.name }), h('span', { class: 'build-line' }, part.state === 'waiting' ? 'Not started yet' : part.state === 'passed' ? 'Being published' : 'Being built'))
+					);
 				return undefined;
 			})
 			.filter(Boolean);
-		// The grid by their number (page.css: n1 to n5), so that rows come out even.
-		return shown.length ? h('section', { class: `tiles n${Math.min(shown.length, 5)}`, 'aria-label': 'Previews' }, shown) : undefined;
+		return cards.length ? h('div', { class: 'builds', role: 'group', 'aria-label': `What ${part.label} makes` }, cards) : undefined;
 	}
 
 	/** `31MiB` as `31 MB`. */
 	function size(text) {
 		const m = typeof text === 'string' ? /^([\d.]+)\s*([KMG])i?B$/i.exec(text.trim()) : null;
-		return m ? `${m[1]} ${m[2].toUpperCase()}B` : text;
+		return m ? `${m[1]}\u00a0${m[2].toUpperCase()}B` : text;
 	}
 
 	/** What the author has to do, from the pull request's notices (links/*-screenshots.json). */
@@ -696,15 +786,16 @@
 			out.push(
 				h(
 					'div',
-					{ class: `note warn notice${unfolded ? ' open' : ''}`, role: 'note' },
+					{ class: `banner${unfolded ? ' open' : ''}`, role: 'note' },
 					h(
 						'button',
-						{ class: 'notice-toggle', type: 'button', 'data-key': key, 'aria-expanded': String(unfolded), onclick: toggle },
+						{ class: 'banner-toggle', type: 'button', 'data-key': key, 'aria-expanded': String(unfolded), onclick: toggle },
 						h('b', { text: `${plural(names.length, `${what} screenshot`)} missing` }),
-						h('span', { class: 'notice-names', text: names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '') })
+						h('span', { class: 'banner-names', text: names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '') }),
+						svg(ICONS.down)
 					),
 					url ? h('a', { class: 'button', href: url, rel: 'noopener', title: HOW }, 'Update Screenshots') : undefined,
-					unfolded ? h('p', { class: 'notice-more', text: `Not yet in ${folder}: ${names.join(', ')}. ${HOW}` }) : undefined
+					unfolded ? h('p', { class: 'banner-more', text: `Not yet in ${folder}: ${names.join(', ')}. ${HOW}` }) : undefined
 				)
 			);
 		}
@@ -713,8 +804,7 @@
 
 	// ---- Devices -------------------------------------------------------------------------------
 	/** Every section of the checks: its parts as rows, the web app's with its devices; one search and state over all. */
-	function checksView(sections, view) {
-		const r = state.report;
+	function checksView(sections, view, progressText) {
 		const dev = countedDevices(sections);
 		const stateOf = dev ? deviceState(dev) : () => 'passed';
 		// What the chips count: each part and each device that ran once; a part that sums up the others only
@@ -724,34 +814,132 @@
 		const count = (key) => (key === 'known' ? known : rows.filter((k) => k === key).length);
 		const search = h('input', { type: 'search', placeholder: 'Search checks and devices', 'aria-label': 'Search checks and devices', 'data-key': 'search', value: view.q || '' });
 		search.addEventListener('input', debounce(() => writeView({ q: search.value }), 250));
-		const filters = h(
-			'div',
-			{ class: 'filters' },
-			h('label', { class: 'search' }, search),
-			h(
-				'div',
-				{ class: 'chips', role: 'group', 'aria-label': 'Show' },
-				FILTERS.filter(([key]) => !key || count(key) || view.state === key).map(([key, word]) =>
-					h('button', { class: 'chip', 'data-key': `chip:${key}`, 'aria-pressed': String((view.state || '') === key), onclick: () => writeView({ state: key }) }, word, h('span', { class: 'n', text: key ? count(key) : rows.length }))
-				)
-			)
+		// The chips only where they choose something: with more than one state among the rows.
+		const kinds = FILTERS.filter(([key]) => key && key !== 'known' && count(key)).length;
+		const chips =
+			kinds > 1 || view.state
+				? h(
+						'div',
+						{ class: 'chips', role: 'group', 'aria-label': 'Show' },
+						FILTERS.filter(([key]) => !key || count(key) || view.state === key).map(([key, word]) =>
+							h('button', { class: 'chip', 'data-key': `chip:${key}`, 'aria-pressed': String((view.state || '') === key), onclick: () => writeView({ state: key }) }, word, h('span', { class: 'n', text: key ? count(key) : rows.length }))
+						)
+					)
+				: undefined;
+		// On a phone the search is a press away (the button beside the tabs), open while it holds words.
+		const searching = !!view.q || state.open.get('search') === true;
+		const searchButton = h(
+			'button',
+			{
+				class: 'icon-button search-toggle',
+				type: 'button',
+				'data-key': 'search-toggle',
+				'aria-expanded': String(searching),
+				'aria-label': 'Search checks and devices',
+				onclick: () => {
+					state.open.set('search', !searching);
+					render();
+					if (!searching) focusKey('search');
+				}
+			},
+			svg(ICONS.search)
 		);
 		const filtering = !!(view.q || view.state);
 		// Of what the chosen chip counts; a device checked by hand is a row of its platform, counted by no chip.
 		const found = dev ? deviceRows(dev, view) : { ran: [] };
 		const shownCount = sections.reduce((n, s) => n + s.parts.filter((p) => counted(p) && shown(view, `${s.label} ${p.label}`, FILTER[p.state])).length, 0) + found.ran.length;
 		const ofAll = view.state === 'known' ? known : rows.length;
-		return h(
+		// The devices of the web app's section: a block of their own, beside the steps on a big screen, a tab
+		// of their own below 1024.
+		const withDevices = sections.find((s) => s.devices);
+		const devicesCard = withDevices ? devicesView(withDevices, view, stateOf, filtering) : undefined;
+		const tab = devicesCard && view.tab === 'devices' ? 'devices' : 'steps';
+		doc.body.classList.toggle('wide', !!devicesCard);
+		const failedSteps = sections.flatMap((s) => s.parts).filter((p) => counted(p) && FILTER[p.state] === 'failed').length;
+		const failedDevices = dev ? dev.devices.filter((d) => chipOf(d, stateOf(d)) === 'failed').length : 0;
+		const tabs = devicesCard
+			? h(
+					'div',
+					{ class: 'tablist', role: 'tablist', 'aria-label': 'Steps or devices', onkeydown: tabKeys },
+					[
+						['steps', 'Steps', failedSteps],
+						['devices', 'Devices', failedDevices]
+					].map(([key, word, failed]) =>
+						h(
+							'button',
+							{ class: 'tab', type: 'button', role: 'tab', id: `tab-${key}`, 'data-key': `tab:${key}`, 'aria-selected': String(tab === key), 'aria-controls': key === 'steps' ? 'steps' : 'devices', tabindex: tab === key ? '0' : '-1', onclick: () => showTab(key) },
+							word,
+							failed ? h('span', { class: 'n failed', 'aria-label': `${failed} failed`, text: failed }) : undefined
+						)
+					)
+				)
+			: undefined;
+		const steps = h(
 			'section',
-			{ class: 'checks-view', 'aria-labelledby': 'checks-title' },
-			h('h2', { id: 'checks-title', class: 'sr', text: 'Checks' }),
-			filters,
-			// Said only while it says something: with a search or a state chosen.
-			filtering
-				? h('p', { class: 'hint', role: 'status', text: `${shownCount} of ${ofAll} shown` })
-				: undefined,
+			{ class: 'steps', id: 'steps', 'aria-labelledby': tabs ? 'tab-steps' : 'checks-title', role: tabs ? 'tabpanel' : undefined },
+			h('h2', { id: 'checks-title', class: 'sr', text: 'Steps' }),
 			[...sections].sort((a, b) => sectionRank(a, stateOf) - sectionRank(b, stateOf)).map((section) => sectionView(section, view, stateOf, filtering))
 		);
+		if (devicesCard && tabs) {
+			devicesCard.classList.add('tabbed');
+			devicesCard.setAttribute('role', 'tabpanel');
+			devicesCard.setAttribute('aria-labelledby', 'tab-devices');
+		}
+		return [
+			// One row on the page's grid: below 1024 the tabs (or, without devices, the steps' name), the checks'
+			// progress, on a phone the search's button; the search over the steps' column, the chips over the devices'.
+			h(
+				'div',
+				{ class: `toolbar${devicesCard ? ' two' : ''}${tabs ? '' : ' plain'}${searching ? ' searching' : ''}` },
+				tabs ?? h('p', { class: 'tabs-title', 'aria-hidden': 'true', text: 'Steps' }),
+				progressText,
+				searchButton,
+				h('label', { class: 'search' }, svg(ICONS.search), search),
+				chips
+			),
+			// Said only while it says something: with a search or a state chosen.
+			filtering ? h('p', { class: 'hint', role: 'status', text: `${shownCount} of ${ofAll} shown` }) : undefined,
+			h('div', { class: `board${devicesCard ? ' two' : ''}`, 'data-tab': tab }, steps, devicesCard)
+		];
+	}
+	/**
+	 * Another tab: its panel from its top. The page keeps its place over a redraw, so from far down the other
+	 * panel would start out of sight (or the page fall to wherever the shorter one ends): back to the tabs then.
+	 */
+	function showTab(key) {
+		writeView({ tab: key === 'devices' ? 'devices' : '' });
+		const bar = main.querySelector('.toolbar');
+		if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: 'start' });
+	}
+	/** Left and right, Home and End between the tabs, as a tab list does. */
+	function tabKeys(e) {
+		const all = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+		const at = all.indexOf(doc.activeElement);
+		if (at < 0) return;
+		const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[e.key];
+		if (to === undefined) return;
+		e.preventDefault();
+		all[(to + all.length) % all.length].click();
+		focusKey(all[(to + all.length) % all.length].dataset.key);
+	}
+	/**
+	 * How many rows of each state, in a few words, by their chips (a device's by chipOf: a failure that fails
+	 * nothing is "not counted"); cut short (cancelled) told apart from not run.
+	 */
+	function countWords(states, chips = states.map((s) => FILTER[s])) {
+		const n = (f) => states.filter((s, i) => f(s, chips[i])).length;
+		return [
+			[(s, c) => c === 'failed', 'failed'],
+			[(s, c) => c === 'running', 'running'],
+			[(s, c) => c === 'waiting', 'waiting'],
+			[(s, c) => c === 'passed', 'passed'],
+			[(s, c) => c === 'not-run' && s === 'cancelled', 'cancelled'],
+			[(s, c) => c === 'not-run' && s !== 'cancelled', 'not run'],
+			[(s, c) => c === 'exempt', 'not counted']
+		]
+			.map(([f, word]) => n(f) && `${n(f)} ${word}`)
+			.filter(Boolean)
+			.join(' · ');
 	}
 	/** Sections with something failing first, then running, waiting, passed. */
 	function sectionRank(section, stateOf) {
@@ -763,55 +951,106 @@
 	function sectionView(section, view, stateOf, filtering) {
 		// Worst first; a part that sums up the others last, and only while no state is chosen.
 		const parts = section.parts
-			.filter((p) => (p.summary && !p.unexplained ? !view.state && shown(view, `${section.label} ${p.label}`, undefined) : shown(view, `${section.label} ${p.label}`, FILTER[p.state])))
-			.sort((a, b) => Number(!!a.summary) - Number(!!b.summary) || (RANK[a.state] ?? 5) - (RANK[b.state] ?? 5));
-		// The devices' table, one element, or none when the search or the filter leaves no device.
-		const devices = section.devices ? [devicesOf(section.devices, view, stateOf)].flat() : [];
-		if (!parts.length && !devices.length) return undefined;
-		// The commit before's devices, right after a push: shown as they were, said so, and not counted.
-		const older = section.older && devices.length ? h('p', { class: 'hint older', text: `These are the devices of the commit before, ${section.older.slice(0, 7)}: this commit's have not started yet.` }) : undefined;
-		// The heading counts the rows the section shows: its parts, the one that sums them up too, and its devices.
-		const all = [...section.parts.map((p) => p.state), ...(section.devices && !section.older ? section.devices.devices.map(stateOf) : [])];
-		const chips = [...section.parts.map((p) => FILTER[p.state]), ...(section.devices && !section.older ? section.devices.devices.map((d) => chipOf(d, stateOf(d))) : [])];
-		const n = (key) => chips.filter((c) => c === key).length;
-		// What the chips count, for this section alone.
-		const words = [n('failed') && `${n('failed')} failed`, n('running') && `${n('running')} running`, n('waiting') && `${n('waiting')} waiting`, n('passed') && `${n('passed')} passed`, n('not-run') && `${n('not-run')} not run`, n('exempt') && `${n('exempt')} not counted`].filter(Boolean).join(' · ');
-		// A section with something to look at is open; one all green is one line, until opened.
+			.filter((p) => counted(p) && shown(view, `${section.label} ${p.label}`, FILTER[p.state]))
+			// What most come for first: the steps that make something (previews, APKs), then the worst.
+			.sort((a, b) => Number(!BUILDS[a.id]) - Number(!BUILDS[b.id]) || Number(!!a.summary) - Number(!!b.summary) || (RANK[a.state] ?? 5) - (RANK[b.state] ?? 5));
+		// The devices are a block of their own (devicesView); here a row that leads to them.
+		const devices = section.devices ? devicesRow(section, view, stateOf) : undefined;
+		if (!parts.length && !devices) return undefined;
+		// The heading counts the steps the section shows, each once: not the part that sums them up (unless it
+		// alone failed), nor the devices' row, whose devices are counted in their own block.
+		const all = section.parts.filter(counted).map((p) => p.state);
+		const words = countWords(all);
+		const signed = [...all, ...(devices ? [devices.state] : [])];
+		const worst = signed.length ? signed.reduce((w, s) => ((RANK[s] ?? 5) < (RANK[w] ?? 5) ? s : w)) : 'waiting';
+		// A section with something to look at is open; one all green is one line, until opened. Folded, it
+		// still shows the steps that make something (previews, APKs), with what they made: those are what
+		// most come for.
 		const key = `section:${section.id}`;
-		const unfolded = state.open.get(key) ?? (filtering || all.some((s) => FILTER[s] !== 'passed' && s !== 'skipped'));
+		const unfolded = state.open.get(key) ?? (filtering || [...all, ...(devices ? [devices.state] : [])].some((s) => FILTER[s] !== 'passed' && s !== 'skipped'));
 		const toggle = () => {
 			state.open.set(key, !unfolded);
 			render();
 		};
+		const ordered = parts.map((p) => ({ p, builds: buildsOf(p) }));
+		// The devices' row before a part that sums the section up.
+		const summing = parts.findIndex((p) => p.summary);
+		if (devices) ordered.splice(summing < 0 ? ordered.length : summing, 0, { devices });
+		const visible = unfolded ? ordered : ordered.filter((x) => x.builds);
 		return h(
 			'section',
-			{ class: `ci-section${unfolded ? ' open' : ''}`, 'aria-label': section.label },
-			h('button', { class: 'section-toggle', type: 'button', 'data-key': key, 'aria-expanded': String(unfolded), onclick: toggle }, h('span', { class: 'section-name', text: section.label }), h('span', { class: 'hint', text: words })),
-			unfolded && parts.length ? h('ul', { class: 'part-rows' }, parts.map((p) => partRow(p))) : undefined,
-			unfolded ? older : undefined,
-			unfolded ? devices : undefined
+			{ class: 'flow', 'aria-label': section.label },
+			h(
+				'button',
+				{ class: 'flow-head', type: 'button', 'data-key': key, 'aria-expanded': String(unfolded), onclick: toggle },
+				sign(worst),
+				h('span', {}, h('span', { class: 'title', text: section.label }), h('span', { class: 'words', text: words })),
+				svg(ICONS.down, 'chev')
+			),
+			visible.length ? h('ul', { class: 'flow-rows' }, visible.map((x) => (x.devices ? h('li', {}, x.devices.el) : h('li', {}, partRow(x.p), x.builds)))) : undefined
 		);
 	}
-	function devicesOf(r, view) {
-		return devices(r, view);
+	/**
+	 * The devices as one row of their section: how they stand, in a few words; it leads to their block
+	 * (below 1024 their tab). Before the commit's own have started, the commit before's are not counted.
+	 */
+	function devicesRow(section, view, stateOf) {
+		const ds = section.older ? [] : section.devices.devices;
+		const states = ds.map(stateOf);
+		const chips = ds.map((d) => chipOf(d, stateOf(d)));
+		const n = (key) => chips.filter((c) => c === key).length;
+		const s = section.older ? 'waiting' : n('running') ? 'running' : n('waiting') ? 'waiting' : n('failed') ? 'failed' : states.length && n('not-run') === states.length ? 'not run' : 'passed';
+		const go = () => {
+			writeView({ tab: 'devices' });
+			const title = doc.getElementById('devices-title');
+			title?.focus({ preventScroll: true });
+			title?.closest('.devices-card')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		};
+		const el = h(
+			'button',
+			{ class: 'row', type: 'button', 'data-key': 'devices-row', onclick: go },
+			sign(s),
+			h('span', { class: 'main' }, h('span', { class: 'title', text: 'Devices' })),
+			h('span', { class: 'trail' }, h('span', { class: s === 'waiting' ? 'sr' : `word ${s.replace(' ', '')}`, text: STATE_WORD[s] })),
+			svg(ICONS.down, 'chev')
+		);
+		return { state: s, el };
+	}
+	function devicesView(section, view, stateOf, filtering) {
+		const r = section.devices;
+		const body = devices(r, view);
+		if (!body.length && !filtering) return undefined;
+		const ds = section.older ? [] : r.devices;
+		// A run that ended early says so here, where it was cut short.
+		const words = [ended(r) ? 'Ended early' : '', countWords(ds.map(stateOf), ds.map((d) => chipOf(d, stateOf(d))))].filter(Boolean).join(' · ');
+		// While the run goes, what only its report brings, said where it is missed.
+		const going = r.state === 'running' && !ended(r) && !section.older;
+		return h(
+			'section',
+			{ class: `devices-card${section.older ? ' older' : ''}`, id: 'devices', 'aria-labelledby': 'devices-title' },
+			h(
+				'div',
+				{ class: 'devices-head' },
+				// The commit before's devices, right after a push: shown as they were, quieter, with the commit's tag, and not counted.
+				h('h2', { id: 'devices-title', tabindex: '-1', 'data-key': 'devices-title' }, 'Devices', section.older ? h('span', { class: 'tag older', title: `The devices of the commit before, ${section.older}: this commit's have not started yet` }, svg(ICONS.older), `From ${section.older.slice(0, 7)}`) : undefined),
+				h('p', { class: 'hint', text: [words, going ? 'Problems, pictures and films come with the report, at the end.' : ''].filter(Boolean).join(' · ') })
+			),
+			h('div', { class: 'devices-body' }, body.length ? body : h('p', { class: 'devices-empty', role: 'status', text: 'No device matches.' }))
+		);
 	}
 
 	/** A part of a section: its name, state and time; opened, what failed. */
 	function partRow(p) {
 		const failed = p.result?.failed;
+		// The devices before their report, as GitHub says them: waiting until the web checks pass.
+		const desc = p.id === 'devices' && p.state === 'waiting' ? 'Start once the web checks pass' : failed ? (p.result.tests !== undefined ? `${failed} of ${p.result.tests} ${p.id === 'devices' ? 'devices' : 'tests'} failed` : `${failed} failed`) : undefined;
 		return h(
-			'li',
-			{},
-			h(
-				'button',
-				{ class: `part-row ${p.state}`, type: 'button', 'data-key': `part:${p.id}`, onclick: () => writeView({ part: p.id }) },
-				h('span', { class: 'part-dot', 'aria-hidden': 'true' }),
-				h('span', { class: 'part-name', text: p.label }),
-				h('span', {
-					class: `state-text ${p.state}`,
-					text: [STATE_WORD[p.state], failed ? (p.result.tests !== undefined ? `${failed} of ${p.result.tests} ${p.id === 'devices' ? 'devices' : 'tests'}` : `${failed} failed`) : '', p.minutes !== undefined ? `${p.minutes} min` : ''].filter(Boolean).join(' · ')
-				})
-			)
+			'button',
+			{ class: `row ${p.state.replace(' ', '')}`, type: 'button', 'data-key': `part:${p.id}`, onclick: () => writeView({ part: p.id }) },
+			sign(p.state),
+			h('span', { class: 'main' }, h('span', { class: 'title', text: p.label }), desc ? h('span', { class: 'desc', text: desc }) : undefined),
+			h('span', { class: 'trail' }, h('span', { class: p.state === 'waiting' ? 'sr' : `word ${p.state.replace(' ', '')}`, text: STATE_WORD[p.state] }), p.minutes !== undefined ? ` · ${p.minutes} min` : ''),
+			svg(ICONS.down, 'chev')
 		);
 	}
 
@@ -830,6 +1069,8 @@
 			// "Waiting" only for a device GitHub lists a job of: without one, the report's word stands.
 			if (now && (r.state === 'running' ? now.state !== 'waiting' || now.url || r.sha === live.sha && !live.data?.ended : now.state === 'running' || (now.state === 'waiting' && now.url))) return now.state;
 			if (older && (d.state === 'running' || d.state === 'waiting')) return 'cancelled';
+			// A run that ended early: what had not ended was cut short there.
+			if (ended(r) && (d.state === 'running' || d.state === 'waiting')) return 'cancelled';
 			return d.state;
 		};
 	}
@@ -873,18 +1114,29 @@
 		const ordered = [...groups].sort((a, b) => worst(a[1].ran) - worst(b[1].ran) || platformRank(a[0]) - platformRank(b[0]) || a[0].localeCompare(b[0]));
 		const areas = r.areas;
 		const cellOf = (d, a) => {
-			const c = d.areas?.[a.id];
-			if (!c) return stateOf(d) === 'running' || stateOf(d) === 'waiting' ? { cls: 'running', text: '…', label: STATE_WORD[stateOf(d)].toLowerCase() } : { cls: 'none', text: '–', label: 'nothing to check here' };
+			// Running or waiting again on GitHub while the report holds an earlier end: no earlier results as this run's.
+			const again = (stateOf(d) === 'running' || stateOf(d) === 'waiting') && stateOf(d) !== d.state;
+			const c = again ? undefined : d.areas?.[a.id];
+			// No result yet, waiting or running alike: an empty, quiet field. The page does not know which area a
+			// device is at, so nothing here looks at work; its State says "Running" once, in the row.
+			if (!c) return stateOf(d) === 'running' || stateOf(d) === 'waiting' ? { cls: 'pending', text: '', label: `${STATE_WORD[stateOf(d)].toLowerCase()}, no result yet` } : { cls: 'none', text: '–', label: 'nothing to check here' };
 			if (c[1]) return { cls: 'failed', text: String(c[1]), label: `${c[1]} failed` };
-			if (c[2] && !c[0]) return { cls: 'notrun', text: '○', label: `${c[2]} not run` };
+			// A check not run (or cut short) in an area is never a tick, whatever else there passed.
+			if (c[2]) return { cls: 'notrun', text: '○', label: c[0] ? `${c[2]} not run, ${c[0]} passed` : `${c[2]} not run` };
 			return { cls: 'passed', text: '✓', label: `${c[0]} passed` };
 		};
 		const stateText = (d) => {
-			if (d.byHand) return h('span', { class: 'state-text by-hand', text: 'Checked by hand' });
+			if (d.byHand) return h('span', { class: 'word by-hand', text: 'Checked by hand' });
 			const s = stateOf(d);
-			const minutes = going?.get(d.id)?.minutes ?? d.minutes;
+			// GitHub's word while it has one (a device waiting again has no time yet), else the report's.
+			const now = going?.get(d.id);
+			const minutes = now ? now.minutes : d.minutes;
 			// A device not run again: its files were the same as in an earlier run, whose results stand.
-			return h('span', { class: `state-text ${s.replace(' ', '')}`, text: [STATE_WORD[s], d.counts?.failed ? String(d.counts.failed) : '', d.reused ? 'earlier run' : minutes ? `${minutes} min` : '', ...(chipOf(d, s) === 'exempt' ? d.tags : [])].filter(Boolean).join(' · ') });
+			const exempt = chipOf(d, s) === 'exempt' ? d.tags : [];
+			// A failure that fails nothing (report only, quarantined): red as it is, with its tags, counted apart.
+			// Going again on GitHub: the report's count of failures is an earlier run's, not said as this one's.
+			const again = (s === 'running' || s === 'waiting') && s !== d.state;
+			return h('span', { class: `word ${s.replace(' ', '')}` }, [STATE_WORD[s], d.counts?.failed && !again ? String(d.counts.failed) : '', d.reused ? 'earlier run' : minutes ? `${minutes} min` : ''].filter(Boolean).join(' · '), exempt.map((t) => h('span', { class: 'tag exempt', text: t })));
 		};
 		const sorted = (ds) => [...ds].sort((a, b) => (RANK[stateOf(a)] ?? 5) - (RANK[stateOf(b)] ?? 5) || a.label.localeCompare(b.label, 'en', { numeric: true }));
 		const groupsShown = ordered.map(([platform, g]) => {
@@ -901,15 +1153,16 @@
 				.filter(Boolean)
 				.join(' · ');
 			// A group with something to look at is open; one all green is one line, until opened.
-			const open = state.open.get(platform) ?? (!!(q || wanted) || g.ran.some((d) => FILTER[stateOf(d)] !== 'passed'));
+			const open = state.open.get(platform) ?? (!!(q || wanted) || g.ran.some((d) => chipOf(d, stateOf(d)) !== 'passed'));
 			const toggle = () => {
 				state.open.set(platform, !open);
 				render();
 			};
-			const head = (tag) => h(tag, { class: 'group-toggle', type: 'button', 'data-key': `group:${platform}`, 'aria-expanded': String(open), onclick: toggle }, h('span', { class: 'group-name', text: platform }), h('span', { class: 'hint', text: words }));
+			const head = (tag) => h(tag, { class: 'group-toggle', type: 'button', 'data-key': `group:${platform}`, 'aria-expanded': String(open), onclick: toggle }, h('span', { class: 'group-name', text: platform }), h('span', { class: 'hint', text: words }), svg(ICONS.down, 'chev'));
 			return { platform, rows: [...sorted(g.ran), ...g.byHand], open, head };
 		});
-		const nameCell = (d) => h('button', { class: 'row-button', 'data-key': `device:${d.id}`, onclick: () => writeView({ device: d.id }) }, h('span', { class: 'name', text: d.label }), d.what ? h('span', { class: 'what', text: d.what }) : undefined);
+		const lineOf = apart(r.devices);
+		const nameCell = (d) => h('button', { class: 'row-button', 'data-key': `device:${d.id}`, title: d.what || undefined, onclick: () => writeView({ device: d.id }) }, h('span', { class: 'name', text: d.label }), lineOf(d) ? h('span', { class: 'what', text: lineOf(d) }) : undefined);
 		// One table for every platform: the areas named once, at the top, in the same columns for all.
 		const table = h(
 			'div',
@@ -955,21 +1208,41 @@
 								{ class: `device-card${d.byHand ? ' by-hand-row' : ''}`, 'data-key': `device:${d.id}`, onclick: () => writeView({ device: d.id }) },
 								h('span', { class: 'name', text: d.label }),
 								stateText(d),
-								d.what ? h('span', { class: 'what', text: d.what }) : undefined,
+								lineOf(d) ? h('span', { class: 'what', text: lineOf(d) }) : undefined,
 								d.byHand ? undefined : h('span', { class: 'bar', 'aria-hidden': 'true' }, areas.map((a) => h('span', { class: cellOf(d, a).cls, title: a.label })))
 							)
 						)
 					: []
 			])
 		);
-		return h(
-			'div',
-			{ class: 'devices' },
-			h('h3', { class: 'devices-title', text: 'Devices' }),
-			table,
-			cards,
-			h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'cell passed' }), 'passed'), h('span', {}, h('i', { class: 'cell failed' }), 'failed, with how many'), h('span', {}, h('i', { class: 'cell notrun' }), 'not run'), h('span', {}, '– nothing to check there'))
-		);
+		return [table, cards, h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'cell passed' }), 'passed'), h('span', {}, h('i', { class: 'cell failed' }), 'failed, with how many'), h('span', {}, h('i', { class: 'cell notrun' }), 'not run'), h('span', {}, h('i', { class: 'cell pending' }), 'no result yet'), h('span', {}, '– nothing to check there'))];
+	}
+
+	/**
+	 * The line under a device's name: what tells it apart at a glance (brief); where rows share their name,
+	 * what differs between them, from what each is set to; where two such lines are still the same, what
+	 * differs in their ids too.
+	 */
+	function apart(devices) {
+		const byName = Map.groupBy(devices, (d) => d.label);
+		const parts = (x) => (x.what ? x.what.split(', ') : []);
+		const ids = (x) => x.id.split('-').filter((t) => !/^part\d+$/.test(t));
+		const among = (same, f) => (x) => same.every((o) => f(o).includes(x));
+		const settings = (d, same) => [d.what ? parts(d)[0] : '', ...parts(d).filter((x) => !among(same, parts)(x))].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
+		return (d) => {
+			const same = byName.get(d.label) ?? [];
+			if (same.length < 2) return d.what ? brief(d.what) : '';
+			const line = settings(d, same);
+			// The rows whose line from their settings is this one's too: what differs in their ids says the rest.
+			const alike = same.filter((o) => settings(o, same) === line);
+			if (alike.length < 2) return line;
+			return [line, ...ids(d).filter((x) => !among(alike, ids)(x))].filter(Boolean).join(' · ');
+		};
+	}
+	/** Of what a device is set to, what tells it apart at a glance: the device, its text size, its theme, its side. */
+	function brief(what) {
+		const [first, ...rest] = what.split(', ');
+		return [first, ...rest.filter((x) => /^text \d+%$|^(light|dark|landscape|closed|open)$/.test(x))].join(' · ');
 	}
 
 	function debounce(fn, ms) {
@@ -989,20 +1262,59 @@
 	let sheetSig = '';
 	/** Shows the sheet; the focus goes to Close only when it is not in the sheet already. */
 	function showSheet(id, title) {
-		// The control the sheet was first opened from; going on to another device in it keeps that one.
-		if (sheet.hidden) opener = doc.activeElement?.dataset?.key;
+		// The control outside the sheet it was last opened from (going on to another device inside it keeps that one).
+		// (A redraw of the same entry keeps it, wherever the focus is then.) The control pressed wins: Safari
+		// focuses no button on a click, and the focus left in the search would bring a phone's keyboard back.
+		if ((sheet.hidden || openId !== id) && !sheet.contains(doc.activeElement)) opener = pressed ?? doc.activeElement?.dataset?.key ?? (id.startsWith('part:') ? id : `device:${id}`);
+		pressed = undefined;
+		fresh = sheet.hidden || openId !== id;
 		openId = id;
 		doc.getElementById('sheet-title').textContent = title;
+		const opening = sheet.hidden;
 		sheet.hidden = false;
-		scrim.hidden = false;
-		doc.body.style.overflow = 'hidden';
+		placeSheet();
+		// Beside the page, the page narrower now: the row just opened brought back into sight.
+		// The one of its controls in sight: the table's or the strips', whichever the narrower page shows.
+		if (opening && docks.matches)
+			requestAnimationFrame(() => [...main.querySelectorAll(`[data-key="${CSS.escape(id.startsWith('part:') ? id : `device:${id}`)}"]`)].find((x) => x.getClientRects().length)?.scrollIntoView({ block: 'center' }));
 	}
+	/** The page's control last pressed (by pointer or key), before what it does runs: the sheet's opener. */
+	let pressed;
+	main.addEventListener(
+		'click',
+		(e) => {
+			pressed = e.target.closest?.('[data-key]')?.dataset.key;
+			// Only for what this press opens (drawn at once, in the press's own handlers).
+			setTimeout(() => (pressed = undefined));
+		},
+		true
+	);
+	/** Everything beside the sheet, out of reach while the sheet lies over the page (Safari's Tab passes the guard below). */
+	const behind = () => [main, doc.querySelector('.top'), doc.querySelector('.skip')].filter(Boolean);
+	const reach = (open) => behind().forEach((el) => (el.inert = !open));
+	/** From 1920 a column of its own beside the page, which stays to be used; below, over it. Chosen again when the window crosses 1920. */
+	const docks = matchMedia('(min-width: 1920px)');
+	function placeSheet() {
+		if (sheet.hidden) return;
+		const docked = docks.matches;
+		reach(docked);
+		doc.body.classList.toggle('docked', docked);
+		sheet.setAttribute('aria-modal', String(!docked));
+		scrim.hidden = docked;
+		doc.body.style.overflow = docked ? '' : 'hidden';
+		if (!docked && !sheet.contains(doc.activeElement)) doc.getElementById('sheet-close').focus();
+	}
+	docks.addEventListener('change', placeSheet);
+	/** Whether the sheet has just opened (or shows another entry): only then does Close take the focus beside the page. */
+	let fresh = false;
 	/** Fills the sheet, where the reader was in it kept. */
 	function fillSheet(body, children) {
 		const top = body.scrollTop;
 		body.replaceChildren(...children.flat(Infinity).filter(Boolean));
 		body.scrollTop = top;
-		if (!sheet.contains(doc.activeElement)) doc.getElementById('sheet-close').focus();
+		// Over the page the focus belongs in it; beside the page only when it has just opened: a reader typing in the search keeps it.
+		if (!sheet.contains(doc.activeElement) && (fresh || !docks.matches)) doc.getElementById('sheet-close').focus();
+		fresh = false;
 	}
 	async function openDevice(id) {
 		const r = state.report;
@@ -1054,7 +1366,7 @@
 				h('ul', { class: 'checks' }, list.map(({ k, c, p }) => problemRow(k, c, p, d.id, names, detail.configurations.length > 1)))
 			)
 		);
-		const notRun = detail.configurations.reduce((n, c) => n + c.checks.filter((k) => k.state === 'not run').length, 0);
+		const notRun = detail.configurations.reduce((n, c) => n + c.checks.filter((k) => k.state === 'not run' || k.state === 'interrupted').length, 0);
 		const all = view.checks === 'all';
 		const blocks = all
 			? detail.configurations.map((c) => {
@@ -1316,17 +1628,19 @@
 		sheet.hidden = true;
 		scrim.hidden = true;
 		doc.body.style.overflow = '';
+		doc.body.classList.remove('docked');
 		openId = undefined;
 		sheetSig = '';
-		// Back to the control that opened it, drawn anew since by its key.
-		if (opener) focusKey(opener);
+		reach(true);
+		// Back to the control that opened it, drawn anew since by its key, and in sight.
+		if (opener) focusKey(opener, true);
 		opener = undefined;
 	}
 	doc.getElementById('sheet-close').addEventListener('click', () => writeView({ device: '', part: '', checks: '' }));
 	scrim.addEventListener('click', () => writeView({ device: '', part: '', checks: '' }));
 	doc.addEventListener('keydown', (e) => {
 		if (e.key === 'Escape' && !sheet.hidden) writeView({ device: '', part: '', checks: '' });
-		if (e.key === 'Tab' && !sheet.hidden) {
+		if (e.key === 'Tab' && !sheet.hidden && !doc.body.classList.contains('docked')) {
 			const focusable = [...sheet.querySelectorAll('a[href], button:not([disabled]), select, input, summary')];
 			if (!focusable.length) return;
 			const [first, last] = [focusable[0], focusable[focusable.length - 1]];

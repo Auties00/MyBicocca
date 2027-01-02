@@ -50,6 +50,7 @@ import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -189,13 +190,13 @@ private fun appSyntaxTheme(scheme: ColorScheme): SyntaxTheme {
     fun rgb(color: Color) = color.toArgb() and 0x00FFFFFF
     return SyntaxThemes.darcula(darkMode = false).copy(
         code = rgb(scheme.onSurface),
-        keyword = rgb(scheme.primary),
-        string = rgb(scheme.tertiary),
-        literal = rgb(scheme.secondary),
+        keyword = rgb(scheme.accentText()),
+        string = rgb(scheme.accentText(scheme.tertiary)),
+        literal = rgb(scheme.accentText(scheme.secondary)),
         comment = rgb(scheme.onSurfaceVariant.copy(alpha = 0.7f)),
-        metadata = rgb(scheme.secondary),
+        metadata = rgb(scheme.accentText(scheme.secondary)),
         multilineComment = rgb(scheme.onSurfaceVariant.copy(alpha = 0.7f)),
-        mark = rgb(scheme.primary),
+        mark = rgb(scheme.accentText()),
         punctuation = rgb(scheme.onSurfaceVariant),
     )
 }

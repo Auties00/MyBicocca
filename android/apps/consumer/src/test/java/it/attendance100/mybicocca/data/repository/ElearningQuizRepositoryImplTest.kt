@@ -212,6 +212,42 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
+    fun `what becomes of a late attempt stays known when E-Learning stops saying it, and changes with its word`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        val known = quizRow(50).copy(overdueHandling = "graceperiod", gracePeriodSeconds = 600)
+        every { quizDao.observeForCourse(any(), any()) } returns flowOf(listOf(known))
+        suspend fun stored(handling: String?): QuizEntity {
+            coEvery { elearningApi.moodle.quiz.getQuizzesByCourses(any(), any()) } returns
+                MoodleQuizzesResponse(quizzes = listOf(MoodleQuiz(id = 50, course = courseId.value, courseModule = 9, name = "Quiz 50", overdueHandling = handling)))
+            val rows = mutableListOf<List<QuizEntity>>()
+            repository.refreshForCourse(accountId, courseId, force = true)
+            coVerify { quizDao.replaceForCourse(any(), any(), capture(rows)) }
+            return rows.last().single()
+        }
+        assertThat(stored(null).overdueHandling).isEqualTo("graceperiod")
+        assertThat(stored(null).gracePeriodSeconds).isEqualTo(600)
+        assertThat(stored("autoabandon").overdueHandling).isEqualTo("autoabandon")
+        assertThat(stored("autoabandon").gracePeriodSeconds).isNull()
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `without answers a save sends none, and takes the state E-Learning gives the attempt`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        val quiz = elearningApi.moodle.quiz
+        for (state in listOf(AttemptState.InProgress, AttemptState.Overdue, AttemptState.Finished)) {
+            coEvery { quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns MoodleProcessAttemptResponse(state = state.raw)
+            assertThat(repository.saveDraft(accountId, attemptId, emptyList())).isEqualTo(state)
+        }
+        coVerify(exactly = 3) { quiz.processAttempt(attemptId.value, emptyList(), false, false, emptyList(), auth) }
+        coVerify(exactly = 0) { quizDao.upsertAnswers(match { it.isNotEmpty() }) }
+        coVerify(exactly = 0) { quizDao.deleteSent(match { it.isNotEmpty() }) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
     fun `the end of an attempt is noted with its answers whenever the quiz or its attempts are loaded`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
@@ -362,6 +398,7 @@ class ElearningQuizRepositoryImplTest {
         timeOpenMs = null,
         timeCloseMs = null,
         timeLimitSeconds = null,
+        overdueHandling = null,
         gracePeriodSeconds = null,
         maxAttempts = null,
         passGrade = null,

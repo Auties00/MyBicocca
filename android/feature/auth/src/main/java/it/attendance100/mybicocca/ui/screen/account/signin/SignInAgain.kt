@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +59,12 @@ import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.account.EndedAccess
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentText
 
 object SignInAgainTestTags {
     const val WINDOW = "sign_in_again_window"
@@ -161,7 +162,7 @@ fun SignInAgainContent(
                 Text(
                     text = stringResource(R.string.sign_in_again_step, state.step, state.steps),
                     style = MaterialTheme.typography.labelLarge,
-                    color = scheme.primary,
+                    color = scheme.accentText(),
                 )
             }
             Text(

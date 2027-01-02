@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.ConsentCheckboxCard
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaEmailCheck
@@ -93,6 +93,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordRule
 import it.attendance100.mybicocca.domain.model.mensa.isEmailAlreadyUsedMessage
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
@@ -102,6 +103,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUp
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import androidx.compose.ui.platform.testTag
+import it.attendance100.mybicocca.ui.theme.accentText
 
 private const val PRIVACY_URL = "https://unibicocca.compasscloud.it/privacy"
 
@@ -241,6 +243,7 @@ private fun FormStep(
                 label = { Text(stringResource(R.string.mensa_signup_first_name)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f).semantics { contentType = ContentType.PersonFirstName },
+                colors = accentFieldColors(),
             )
             OutlinedTextField(
                 shape = MensaFieldShape,
@@ -250,6 +253,7 @@ private fun FormStep(
                 label = { Text(stringResource(R.string.mensa_signup_last_name)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f).semantics { contentType = ContentType.PersonLastName },
+                colors = accentFieldColors(),
             )
         }
 
@@ -274,6 +278,7 @@ private fun FormStep(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentType = ContentType.NewUsername + ContentType.EmailAddress },
+                colors = accentFieldColors(),
             )
             if (emailAlreadyUsed) {
                 TextButton(
@@ -328,7 +333,7 @@ private fun FormStep(
             onCheckedChange = onPrivacy,
             text = buildAnnotatedString {
                 append(stringResource(R.string.mensa_signup_privacy_prefix))
-                withLink(LinkAnnotation.Url(PRIVACY_URL, TextLinkStyles(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold)))) {
+                withLink(LinkAnnotation.Url(PRIVACY_URL, TextLinkStyles(SpanStyle(color = scheme.accentText(), fontWeight = FontWeight.SemiBold)))) {
                     append(stringResource(R.string.mensa_signup_privacy_link))
                 }
             },
@@ -400,12 +405,13 @@ private fun CaptchaBlock(state: MensaSignUpState, onCaptcha: (String) -> Unit, o
         label = { Text(stringResource(R.string.mensa_signup_captcha)) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
+        colors = accentFieldColors(),
     )
 }
 
 @Composable
 private fun PasswordRuleLine(text: String, met: Boolean) {
-    val color = if (met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (met) MaterialTheme.colorScheme.accentText() else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(
             imageVector = if (met) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,

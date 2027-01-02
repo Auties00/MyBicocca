@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -72,10 +71,12 @@ import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarNode
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.calendar.component.EventCard
 import it.attendance100.mybicocca.ui.screen.calendar.component.EventCardDensity
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.outlined.Person
@@ -388,6 +389,7 @@ private fun ColumnScope.EditContent(unit: CalendarUnit, draft: CalendarEditDraft
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(CalendarsTestTags.NAME_FIELD),
+                colors = accentFieldColors(),
             )
             if (unit.isImported) {
                 OutlinedTextField(
@@ -401,6 +403,7 @@ private fun ColumnScope.EditContent(unit: CalendarUnit, draft: CalendarEditDraft
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                         .testTag(CalendarsTestTags.LABEL_FIELD),
+                    colors = accentFieldColors(),
                 )
             }
         }
@@ -459,7 +462,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.accentText(),
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
         )
         content()
@@ -584,7 +587,7 @@ private fun SaveFooter(draft: CalendarEditDraft, onSave: () -> Unit) {
         shapes = ButtonDefaults.shapes(),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (dark) scheme.primaryContainer else scheme.primary,
-            contentColor = if (dark) scheme.onPrimaryContainer else Color.White,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
         ),
         modifier = Modifier
             .fillMaxWidth()

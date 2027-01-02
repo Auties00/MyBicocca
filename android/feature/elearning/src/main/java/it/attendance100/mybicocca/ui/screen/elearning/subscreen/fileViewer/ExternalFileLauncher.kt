@@ -26,6 +26,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * Opens a file in the device's default app, without any in-app viewer page: the file-viewer
@@ -82,7 +83,7 @@ fun ExternalFileLauncher(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(16.dp))
                     Text(
                         text = stringResource(R.string.elearning_file_opening_external),

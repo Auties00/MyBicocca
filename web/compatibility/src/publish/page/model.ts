@@ -236,11 +236,12 @@ export function deviceWords(job: JobResult) {
 /** `Firefox 162 · Android 10 phone`; the job's id is said in the device's own view only. */
 export const deviceLabelOf = (job: JobResult) => [browserWords(job), deviceWords(job)].filter(Boolean).join(' · ');
 
-/** A phone's or tablet's model and screen without sizes (`Pixel 5, gestures, text 130%, dark`); nothing for a desktop. */
+/** A phone's or tablet's model and screen without sizes (`Pixel 5, gestures, text 130%, dark`); a desktop's display scaling, if any. */
 function whatOf(job: JobResult) {
 	const d = job.configurations.find((c) => c.device)?.device;
-	// A desktop's name says it all; a phone's or tablet's says the model and screen.
-	if (!d || d.platform === 'desktop') return '';
+	// A desktop's name says it all but its display scaling, which another of the same name lacks; a phone's or tablet's says the model and screen.
+	const scale = job.target && 'scale' in job.target ? job.target.scale : undefined;
+	if (!d || d.platform === 'desktop') return typeof scale === 'number' && scale !== 1 ? `display ${Math.round(scale * 100)}%` : '';
 	const screen = d.screen
 		.split(';')[0]
 		.split(', ')

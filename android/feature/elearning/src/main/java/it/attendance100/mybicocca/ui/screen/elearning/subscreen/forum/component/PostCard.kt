@@ -55,6 +55,7 @@ import it.attendance100.mybicocca.domain.model.elearning.forum.PostAttachment
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.component.time.relativeTimeLabel
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * One post rendered as its own card (the connector rails + indentation + swipe live in
@@ -273,7 +274,7 @@ private fun AttachmentChip(attachment: PostAttachment, onClick: () -> Unit) {
             Icon(
                 imageVector = attachmentIcon(attachment.mimeType, attachment.fileName),
                 contentDescription = null,
-                tint = scheme.primary,
+                tint = scheme.accentMark(),
                 modifier = Modifier.size(22.dp),
             )
             Text(

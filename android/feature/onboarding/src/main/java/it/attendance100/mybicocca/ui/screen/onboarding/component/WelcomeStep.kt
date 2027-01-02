@@ -480,6 +480,9 @@ internal fun RealCalendarPreviewContent(
                     weekStart = OnboardingDemoFixtures.weekStart,
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     leadingSpacerWidth = TimelineGutterWidth,
+                    highlightOf = { day ->
+                        if (viewMode == CalendarViewMode.DAY && day == OnboardingDemoFixtures.today) 1f else 0f
+                    },
                 )
             }
 

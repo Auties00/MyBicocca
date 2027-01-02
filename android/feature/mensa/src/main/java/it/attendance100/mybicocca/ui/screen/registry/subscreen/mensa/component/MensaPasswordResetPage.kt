@@ -34,7 +34,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetError
+import it.attendance100.mybicocca.ui.component.button.TextButton
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaPasswordResetState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaPasswordResetViewModel
@@ -194,6 +195,7 @@ private fun ResetFormStep(
                 .fillMaxWidth()
                 .testTag(MensaTestTags.RESET_PASSWORD_EMAIL)
                 .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+            colors = accentFieldColors(),
         )
         Spacer(Modifier.height(2.dp))
         Button(

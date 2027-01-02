@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -91,6 +90,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.state.visi
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -469,7 +469,7 @@ private fun DiscussionsListBody(
                                 .padding(vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -565,7 +565,7 @@ private fun ThreadFooter(canReply: Boolean, onReply: () -> Unit, onSubscribe: ()
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val isOnline = LocalIsOnline.current
     Row(
         modifier = Modifier
@@ -629,7 +629,7 @@ private fun NewDiscussionButton(onClick: () -> Unit, modifier: Modifier = Modifi
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     Button(
         onClick = onClick,
         enabled = LocalIsOnline.current,
@@ -651,7 +651,7 @@ private fun ListLoading(modifier: Modifier = Modifier) {
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark())
     }
 }
 

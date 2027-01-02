@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.ca
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.StagedSharedCalendar
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarQrScannerScreen
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /** What the SharedCalendars step asks of the view model. */
 internal class SharedCalendarsStepActions(
@@ -175,7 +176,7 @@ internal fun SharedCalendarsStepPage(
                         text = stringResource(R.string.onboarding_shared_calendars_added),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = scheme.primary,
+                        color = scheme.accentText(),
                         modifier = Modifier
                             .padding(start = 4.dp)
                             .semantics { heading() },

@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * An enrollable course inside a category: neutral grouped surface, accent book chip, name with
@@ -64,7 +65,7 @@ fun CatalogCourseRow(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                     contentDescription = null,
-                    tint = accent,
+                    tint = scheme.accentMark(accent, tint = 0.16f),
                     modifier = Modifier.size(20.dp),
                 )
             }

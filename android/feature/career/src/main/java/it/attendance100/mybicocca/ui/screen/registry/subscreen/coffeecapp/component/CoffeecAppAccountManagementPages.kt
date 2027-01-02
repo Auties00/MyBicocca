@@ -44,7 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,9 +69,12 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.checkCoffeecAppPasswor
 import it.attendance100.mybicocca.domain.model.coffeecapp.isValidCoffeecAppEmail
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.domain.model.phone.DialRegions
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.input.accentDatePickerColors
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
@@ -166,6 +168,7 @@ internal fun CoffeecAppEditProfilePage(
                     leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().testTag(CoffeecAppTestTags.EDIT_PROFILE_NAME),
+                    colors = accentFieldColors(),
                 )
 
                 // Birth date picker row
@@ -383,6 +386,7 @@ internal fun CoffeecAppEditProfilePage(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        colors = accentFieldColors(),
                     )
                     Button(
                         colors = ConnectedButtonPairDefaults.primaryColors(),
@@ -424,7 +428,7 @@ internal fun CoffeecAppEditProfilePage(
                 }
             },
         ) {
-            DatePicker(state = pickerState)
+            DatePicker(state = pickerState, colors = accentDatePickerColors())
         }
     }
 
@@ -498,6 +502,7 @@ private fun ChangeEmailDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
+                colors = accentFieldColors(),
             )
         },
         confirmButton = {
@@ -538,6 +543,7 @@ private fun ChangePhoneDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
+                colors = accentFieldColors(),
             )
         },
         confirmButton = {

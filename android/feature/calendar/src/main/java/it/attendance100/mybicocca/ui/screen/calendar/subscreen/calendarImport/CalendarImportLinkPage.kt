@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
@@ -114,6 +114,7 @@ fun CalendarImportLinkPage(onOpen: (String) -> Unit, onScan: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CalendarImportLinkTestTags.FIELD),
+            colors = accentFieldColors(),
         )
         FilledTonalButton(
             onClick = { haptic.tap(); onScan() },
@@ -132,7 +133,7 @@ fun CalendarImportLinkPage(onOpen: (String) -> Unit, onScan: () -> Unit) {
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (dark) scheme.primaryContainer else scheme.primary,
-                contentColor = if (dark) scheme.onPrimaryContainer else Color.White,
+                contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
             ),
             modifier = Modifier
                 .fillMaxWidth()

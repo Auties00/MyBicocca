@@ -12,9 +12,9 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 /**
  * Screen-scoped palette for the e-learning course cards: a list of saturated accents plus the
  * tint strengths used to wash a card's hero and body surfaces with the active accent, the
- * star colours, and the two foregrounds for accent-filled chrome ([onAccentFor] picks between
+ * star's colour, and the two foregrounds for accent-filled chrome ([onAccentFor] picks between
  * them). The light and dark variants share the accent list and differ only in tint strengths
- * and star colours. [idleStar], the unfilled star, is translucent so it takes on the card's tint.
+ * and in [favouriteStar], which the card draws in a tone that can be seen on its tint.
  */
 @Immutable
 data class CourseAccentPalette(
@@ -22,7 +22,6 @@ data class CourseAccentPalette(
     val heroTint: Float,
     val bodyTint: Float,
     val favouriteStar: Color,
-    val idleStar: Color,
     val onAccent: Color,
     val onAccentDark: Color,
 )
@@ -43,7 +42,6 @@ val LightCourseAccentPalette = CourseAccentPalette(
     heroTint = 0.22f,
     bodyTint = 0.10f,
     favouriteStar = Color(0xFFF59E0B),
-    idleStar = Color.Black.copy(alpha = 0.28f),
     onAccent = Color.White,
     onAccentDark = OnAccentDark,
 )
@@ -53,7 +51,6 @@ val DarkCourseAccentPalette = CourseAccentPalette(
     heroTint = 0.32f,
     bodyTint = 0.18f,
     favouriteStar = Color(0xFFFBBF24),
-    idleStar = Color.White.copy(alpha = 0.32f),
     onAccent = Color.White,
     onAccentDark = OnAccentDark,
 )

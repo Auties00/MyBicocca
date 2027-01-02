@@ -36,6 +36,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The sheet a course row's split control opens: the lecture stream when the course has several,
@@ -141,7 +142,7 @@ private fun SplitSection(
         text = title,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.accentText(),
         modifier = Modifier
             .padding(start = 8.dp, top = 12.dp, bottom = 8.dp)
             .semantics { heading() },

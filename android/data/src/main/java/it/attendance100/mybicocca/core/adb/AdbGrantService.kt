@@ -65,7 +65,13 @@ class AdbGrantService : Service() {
                         message = getString(R.string.coffeecapp_adb_searching_message),
                     )
                 }
-                startMdnsDiscovery()
+                try {
+                    startMdnsDiscovery()
+                } catch (e: SecurityException) {
+                    // Looking for the device's own service takes the permission for the network, which the demo lacks.
+                    Log.w(TAG, "Discovery not allowed", e)
+                    failAndStop(getString(R.string.coffeecapp_adb_error_with_reason, e.javaClass.simpleName, e.message.orEmpty()))
+                }
             }
 
             ACTION_REPLY -> {

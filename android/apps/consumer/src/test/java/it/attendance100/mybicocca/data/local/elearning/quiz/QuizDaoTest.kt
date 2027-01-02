@@ -282,6 +282,7 @@ class QuizDaoTest {
         timeOpenMs = timeOpenMs,
         timeCloseMs = null,
         timeLimitSeconds = null,
+        overdueHandling = null,
         gracePeriodSeconds = null,
         maxAttempts = 0,
         passGrade = null,

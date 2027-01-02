@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +55,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.theme.heroShapesFor
 import it.attendance100.mybicocca.ui.screen.elearning.theme.onAccentFor
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.readableOn
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -201,6 +202,7 @@ fun NotebookCard(
                 }
                 FavouriteStar(
                     filled = isFavourite,
+                    ground = heroWatermark,
                     onClick = { onToggleFavourite(!isFavourite) },
                     onRemoveFavorite = { stringResource(R.string.elearning_remove_favorite) },
                     onAddFavorite = { stringResource(R.string.elearning_add_favorite) },
@@ -355,15 +357,19 @@ private fun YearTab(
     }
 }
 
+/**
+ * Filled for a favourite and an outline for the others, so its shape tells the state and not its
+ * color alone. [ground] is the shape that may lie behind it, which is harder to see on than the card.
+ */
 @Composable
 private fun FavouriteStar(
     filled: Boolean,
+    ground: Color,
     onClick: () -> Unit,
     onRemoveFavorite: @Composable () -> String = { stringResource(R.string.elearning_remove_favorite) },
     onAddFavorite: @Composable () -> String = { stringResource(R.string.elearning_add_favorite) },
 ) {
-    val palette = LocalCourseAccentPalette.current
-    val tint = if (filled) palette.favouriteStar else palette.idleStar
+    val color = if (filled) LocalCourseAccentPalette.current.favouriteStar else MaterialTheme.colorScheme.onSurfaceVariant
     val haptic = rememberHapticManager()
     IconButton(
         onClick = {
@@ -373,9 +379,9 @@ private fun FavouriteStar(
         modifier = Modifier.size(36.dp),
     ) {
         Icon(
-            imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.Star,
+            imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
             contentDescription = if (filled) onRemoveFavorite() else onAddFavorite(),
-            tint = tint,
+            tint = color.readableOn(ground, contrast = 3f),
             modifier = Modifier.size(22.dp),
         )
     }

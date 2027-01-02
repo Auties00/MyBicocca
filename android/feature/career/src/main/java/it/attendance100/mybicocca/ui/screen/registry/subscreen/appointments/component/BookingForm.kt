@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentFormField
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import kotlinx.coroutines.delay
 
 /**
@@ -130,6 +131,7 @@ private fun TextFieldRow(
         minLines = minLines,
         maxLines = maxLines,
         enabled = enabled,
+        colors = accentFieldColors(),
     )
 }
 
@@ -160,6 +162,7 @@ private fun SelectFieldRow(
             label = { Text(field.requiredLabel()) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             enabled = enabled,
+            colors = accentFieldColors(),
         )
         ExposedDropdownMenu(
             expanded = expanded,

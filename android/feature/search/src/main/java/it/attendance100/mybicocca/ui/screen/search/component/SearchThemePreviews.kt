@@ -23,6 +23,7 @@ import it.attendance100.mybicocca.domain.model.search.SearchToggleId
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 
 private fun previewGroupShape(index: Int, count: Int): Shape {
     val top = if (index == 0) 20.dp else 5.dp
@@ -44,7 +45,7 @@ private fun ThemeSearchPreviewBody(darkTheme: Boolean) {
                 text = "Azioni",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
 
@@ -92,7 +93,7 @@ private fun ThemeSearchPreviewBody(darkTheme: Boolean) {
                 text = "Pagine",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
 

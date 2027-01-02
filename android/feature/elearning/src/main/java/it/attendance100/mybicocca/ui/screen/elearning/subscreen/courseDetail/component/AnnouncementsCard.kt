@@ -93,7 +93,7 @@ fun AnnouncementsCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.announcements_title),
-                            color = scheme.tertiary,
+                            color = scheme.onTertiaryContainer,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp,
@@ -113,7 +113,7 @@ fun AnnouncementsCard(
                         Text(
                             text = announcementCountLabel(forum.discussionCount),
                             style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onTertiaryContainer.copy(alpha = 0.78f),
+                            color = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                             fontStyle = FontStyle.Italic,
                         )
                     }
@@ -146,7 +146,7 @@ fun AnnouncementsCard(
                             Text(
                                 text = stringResource(R.string.announcements_empty),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onTertiaryContainer.copy(alpha = 0.7f),
+                                color = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                                 fontStyle = FontStyle.Italic,
                             )
                         }
@@ -178,7 +178,7 @@ private fun LatestAnnouncementBlock(
             ) {
                 Text(
                     text = stringResource(R.string.announcements_latest),
-                    color = scheme.tertiary,
+                    color = scheme.onTertiaryContainer,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
@@ -187,7 +187,7 @@ private fun LatestAnnouncementBlock(
                 if (time != null) {
                     Text(
                         text = "· ${relativeTimeLabel(time, locale = currentLocale()).asString()}",
-                        color = scheme.onTertiaryContainer.copy(alpha = 0.65f),
+                        color = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -196,7 +196,7 @@ private fun LatestAnnouncementBlock(
                     Icon(
                         imageVector = Icons.Outlined.AttachFile,
                         contentDescription = stringResource(R.string.elearning_course_attachment),
-                        tint = scheme.onTertiaryContainer.copy(alpha = 0.65f),
+                        tint = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                         modifier = Modifier.size(12.dp),
                     )
                 }
@@ -217,7 +217,7 @@ private fun LatestAnnouncementBlock(
                 Text(
                     text = preview,
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onTertiaryContainer.copy(alpha = 0.85f),
+                    color = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -230,7 +230,7 @@ private fun LatestAnnouncementBlock(
                 Text(
                     text = announcement.authorName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onTertiaryContainer.copy(alpha = 0.78f),
+                    color = scheme.onTertiaryContainer.copy(alpha = 0.9f),
                     fontStyle = FontStyle.Italic,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -239,7 +239,7 @@ private fun LatestAnnouncementBlock(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = null,
-                    tint = scheme.tertiary,
+                    tint = scheme.onTertiaryContainer,
                     modifier = Modifier.size(16.dp),
                 )
             }

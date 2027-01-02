@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.state.VideoPlayerPlaylistItem
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * The course playlist as a drawer sliding in from the right edge over a dimmed scrim (tapping the
@@ -154,6 +155,7 @@ private fun PlaylistRow(item: VideoPlayerPlaylistItem, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val rowBg = if (item.isCurrent) scheme.primaryContainer else Color.Transparent
     val titleColor = if (item.isCurrent) scheme.onPrimaryContainer else scheme.onSurface
+    val barColor = if (item.isCurrent) scheme.onPrimaryContainer else scheme.accentMark()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -173,7 +175,7 @@ private fun PlaylistRow(item: VideoPlayerPlaylistItem, onClick: () -> Unit) {
             Icon(
                 imageVector = if (item.completed) Icons.Outlined.CheckCircle else Icons.Outlined.PlayCircleOutline,
                 contentDescription = null,
-                tint = if (item.completed) scheme.primary else scheme.onSurfaceVariant,
+                tint = if (item.completed) scheme.accentMark() else scheme.onSurfaceVariant,
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -198,6 +200,7 @@ private fun PlaylistRow(item: VideoPlayerPlaylistItem, onClick: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 if (item.isLastSeen) {
                     LinearWavyProgressIndicator(
+                        color = barColor,
                         progress = { item.progressFraction },
                         stopSize = 0.dp,
                         modifier = Modifier.fillMaxWidth(),
@@ -210,7 +213,7 @@ private fun PlaylistRow(item: VideoPlayerPlaylistItem, onClick: () -> Unit) {
                             .fillMaxWidth()
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp)),
-                        color = scheme.primary,
+                        color = barColor,
                         trackColor = scheme.surfaceContainerHigh,
                         drawStopIndicator = {},
                     )

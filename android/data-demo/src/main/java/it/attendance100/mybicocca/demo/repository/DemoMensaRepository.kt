@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.demo.repository
 
+import it.attendance100.mybicocca.demo.DemoBarcodes
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoMensa
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +34,7 @@ import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /** The invented canteen week of [DemoMensa], with a signed-in account and one booked order. */
 @Singleton
-class DemoMensaRepository @Inject constructor() : MensaRepository {
+class DemoMensaRepository @Inject constructor(private val barcodes: DemoBarcodes) : MensaRepository {
 
     private val today: LocalDate = DemoClock.now.toLocalDate()
     private val session = MutableStateFlow<MensaSession?>(DemoMensa.session)
@@ -207,9 +209,11 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
         return id to code
     }
 
-    override suspend fun getTakeawayReservations(): List<MensaReservation> = reservations.value
+    override suspend fun getTakeawayReservations(): List<MensaReservation> = reservations.value.also(::drawBarcodes)
 
-    override fun observeTakeawayReservations(): Flow<List<MensaReservation>> = reservations.asStateFlow()
+    override fun observeTakeawayReservations(): Flow<List<MensaReservation>> = reservations.onEach(::drawBarcodes)
+
+    private fun drawBarcodes(orders: List<MensaReservation>) = barcodes.draw(orders.map { it.barcodeValue })
 
     override suspend fun cancelTakeawayReservation(reservationId: Int, motivation: String?) {
         reservations.value = reservations.value.filterNot { it.id == reservationId }

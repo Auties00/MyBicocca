@@ -62,6 +62,7 @@ import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.timeLabel
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -73,6 +74,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import androidx.compose.material.icons.outlined.Delete
@@ -354,7 +356,7 @@ internal fun MensaTakeawayPage(
                                         text = "${price.currencySymbol} ${"%.2f".format(price.total)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = scheme.primary,
+                                        color = scheme.accentText(),
                                     )
                                 }
                                 if (footprint != null) {
@@ -389,6 +391,7 @@ internal fun MensaTakeawayPage(
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp),
                             shape = RoundedCornerShape(16.dp),
+                            colors = accentFieldColors(),
                         )
                     }
                 }

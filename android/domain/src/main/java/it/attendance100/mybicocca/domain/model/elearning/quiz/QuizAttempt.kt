@@ -35,3 +35,6 @@ data class QuizAttempt(
     val previewMode: Boolean,
     val endsAt: Instant? = null,
 )
+
+/** Whether the platform still has it open, if only to be submitted: no other can be started meanwhile. */
+val QuizAttempt.isOpen: Boolean get() = state == AttemptState.InProgress || state == AttemptState.Overdue

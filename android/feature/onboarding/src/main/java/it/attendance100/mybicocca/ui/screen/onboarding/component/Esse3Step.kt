@@ -69,6 +69,7 @@ import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
@@ -519,6 +520,7 @@ private fun Esse3LoginForm(
                     .fillMaxWidth()
                     .testTag(OnboardingTestTags.ESSE3_EMAIL)
                     .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+                colors = accentFieldColors(),
             )
 
             PasswordTextField(

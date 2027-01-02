@@ -58,12 +58,15 @@ import androidx.graphics.shapes.toPath
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.ChoiceOption
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.ClozeSegment
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.ParsedQuestion
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuestionUiModel
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.ReviewMark
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Renders one parsed question, both while answering and in read-only review, as a
@@ -160,6 +163,7 @@ fun QuestionCard(
                         KeyboardOptions.Default
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    colors = accentFieldColors(),
                 )
             }
 
@@ -171,6 +175,7 @@ fun QuestionCard(
                     minLines = 5,
                     placeholder = { Text(stringResource(R.string.elearning_quiz_essay_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
+                    colors = accentFieldColors(),
                 )
             }
 
@@ -242,7 +247,7 @@ private fun QuestionHeaderTile(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.elearning_quiz_question_number, question.slot),
-                    color = scheme.tertiary,
+                    color = scheme.accentText(scheme.tertiary),
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     letterSpacing = 1.4.sp,
@@ -263,7 +268,7 @@ private fun QuestionHeaderTile(
                             } else {
                                 stringResource(R.string.elearning_quiz_flag_question)
                             },
-                            tint = if (flagged) scheme.tertiary else scheme.onSurfaceVariant,
+                            tint = if (flagged) scheme.accentMark(scheme.tertiary) else scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -338,7 +343,11 @@ private fun ChoiceTiles(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.weight(1f)) {
-                    HtmlBody(html = option.labelHtml, color = content)
+                    HtmlBody(
+                        html = option.labelHtml,
+                        color = content,
+                        linkColor = if (container == scheme.surfaceContainerLow) scheme.accentText() else content,
+                    )
                 }
                 Spacer(Modifier.width(10.dp))
                 when {
@@ -490,7 +499,7 @@ private fun ClozeContent(
                                     Icon(
                                         Icons.Rounded.Check,
                                         contentDescription = stringResource(R.string.elearning_quiz_correct),
-                                        tint = scheme.primary,
+                                        tint = scheme.accentMark(),
                                     )
                                 }
                             }
@@ -506,6 +515,7 @@ private fun ClozeContent(
                             null -> null
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        colors = accentFieldColors(),
                     )
                 }
 
@@ -517,7 +527,7 @@ private fun ClozeContent(
                             text = stringResource(R.string.elearning_quiz_gap_answer, gapNumber),
                             style = MaterialTheme.typography.labelSmall,
                             color = when (segment.reviewMark) {
-                                ReviewMark.Correct -> scheme.primary
+                                ReviewMark.Correct -> scheme.accentText()
                                 ReviewMark.Incorrect -> scheme.error
                                 null -> scheme.onSurfaceVariant
                             },
@@ -621,7 +631,7 @@ private fun ReviewNoteTile(title: String, html: String, accent: Boolean, closing
         Column(modifier = Modifier.padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
             Text(
                 text = title.uppercase(),
-                color = if (accent) scheme.onTertiaryContainer else scheme.tertiary,
+                color = if (accent) scheme.onTertiaryContainer else scheme.accentText(scheme.tertiary),
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = 1.2.sp,
@@ -630,6 +640,7 @@ private fun ReviewNoteTile(title: String, html: String, accent: Boolean, closing
             HtmlBody(
                 html = html,
                 color = if (accent) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
+                linkColor = if (accent) scheme.onTertiaryContainer else scheme.accentText(),
             )
         }
     }

@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,10 +57,13 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.delay
 import it.attendance100.mybicocca.ui.component.credentials.FilledCredentials
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
@@ -134,6 +136,7 @@ fun MensaLoginPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+            colors = accentFieldColors(),
         )
         PasswordTextField(
             shape = MensaFieldShape,
@@ -227,7 +230,7 @@ fun MensaForgotPasswordHeaderAction(
         }
     }
     val contentColor by animateColorAsState(
-        targetValue = if (emphasized) scheme.primary else scheme.onSurfaceVariant,
+        targetValue = if (emphasized) scheme.accentText() else scheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 320),
         label = "mensa_forgot_header_color",
     )

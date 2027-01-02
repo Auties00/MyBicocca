@@ -43,6 +43,7 @@ import it.attendance100.mybicocca.domain.repository.OfferedProgramme
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSelectionContent
@@ -59,7 +60,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.ui.graphics.Color
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
@@ -282,7 +282,7 @@ private fun CoursesStep(state: FollowProgrammeState, actions: FollowProgrammeAct
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     val catalog = state.catalog
     Column(modifier = Modifier.fillMaxSize()) {
@@ -316,6 +316,7 @@ private fun CoursesStep(state: FollowProgrammeState, actions: FollowProgrammeAct
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(FollowProgrammeTestTags.NAME),
+                colors = accentFieldColors(),
             )
             state.createError?.let {
                 Spacer(Modifier.height(8.dp))

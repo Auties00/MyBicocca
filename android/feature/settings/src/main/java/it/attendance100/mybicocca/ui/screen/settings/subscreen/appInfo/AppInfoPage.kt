@@ -31,7 +31,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +73,7 @@ import it.attendance100.mybicocca.domain.model.update.UpdateCheckResult
 import it.attendance100.mybicocca.domain.model.update.UpdateModalKind
 import it.attendance100.mybicocca.domain.model.update.UpdateStatus
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
@@ -88,6 +88,7 @@ import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.navigation.SearchDelayedAction
 import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.launch
 import java.time.Year
 import kotlin.math.roundToInt
@@ -791,7 +792,7 @@ private fun UpdateSettingsScene(
             Text(
                 text = stringResource(R.string.settings_update_stable_header),
                 style = MaterialTheme.typography.labelLarge,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
 
@@ -819,7 +820,7 @@ private fun UpdateSettingsScene(
             Text(
                 text = stringResource(R.string.settings_update_beta_header),
                 style = MaterialTheme.typography.labelLarge,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
 
@@ -888,7 +889,7 @@ private fun UpdateSettingsScene(
             Text(
                 text = stringResource(R.string.settings_update_network_header),
                 style = MaterialTheme.typography.labelLarge,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
 
@@ -960,7 +961,7 @@ private fun CheckIntervalSlider(
             Text(
                 text = stringResource(R.string.settings_update_check_frequency_header),
                 style = MaterialTheme.typography.labelLarge,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
             Spacer(Modifier.weight(1f))

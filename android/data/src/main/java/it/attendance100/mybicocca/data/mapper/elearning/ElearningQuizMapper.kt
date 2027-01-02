@@ -21,6 +21,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
 import it.attendance100.mybicocca.domain.model.elearning.quiz.LeftOut
+import it.attendance100.mybicocca.domain.model.elearning.quiz.OverdueHandling
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
@@ -46,8 +47,9 @@ fun MoodleQuiz.toEntity(accountId: AccountId): QuizEntity =
         timeOpenMs = timeOpen.toMillisOrNullSec(),
         timeCloseMs = timeClose.toMillisOrNullSec(),
         timeLimitSeconds = timeLimit,
+        overdueHandling = overdueHandling,
         // Moodle sends a length also when the quiz has no such period.
-        gracePeriodSeconds = gracePeriod?.toLong()?.takeIf { overdueHandling == "graceperiod" },
+        gracePeriodSeconds = gracePeriod?.toLong()?.takeIf { overdueHandling == OverdueHandling.GracePeriod.raw },
         maxAttempts = attempts,
         passGrade = null,
         sumGrades = sumGrades,
@@ -68,6 +70,7 @@ fun QuizEntity.toDomain(): Quiz =
         timeOpen = timeOpenMs?.let(Instant::ofEpochMilli),
         timeClose = timeCloseMs?.let(Instant::ofEpochMilli),
         timeLimitSeconds = timeLimitSeconds,
+        overdueHandling = OverdueHandling.fromRaw(overdueHandling),
         gracePeriodSeconds = gracePeriodSeconds,
         maxAttempts = maxAttempts,
         passGrade = passGrade,

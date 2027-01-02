@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.transcript.GradeRollup
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.util.Locale
 
 private const val MIN_PASSING_GRADE = 18
@@ -88,7 +90,7 @@ fun HypotheticalGradePage(
     currentWeighted: Float?,
     isWeighted: Boolean,
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryColor = MaterialTheme.colorScheme.accentText()
     val textColor = MaterialTheme.colorScheme.onSurface
     val grayColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -168,6 +170,7 @@ fun HypotheticalGradePage(
                 },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(16.dp),
+                colors = accentFieldColors(),
             )
 
             if (isWeighted) {
@@ -189,6 +192,7 @@ fun HypotheticalGradePage(
                     } else null,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp),
+                    colors = accentFieldColors(),
                 )
             }
         }

@@ -35,6 +35,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The finished-attempt review as one page inside the quiz sheet: a grade hero, optional
@@ -119,7 +120,7 @@ private fun ReviewGradeHero(review: AttemptReview, questions: List<AttemptQuesti
     Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
         Text(
             text = stringResource(R.string.elearning_quiz_review_eyebrow),
-            color = scheme.tertiary,
+            color = scheme.accentText(scheme.tertiary),
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
             letterSpacing = 1.6.sp,

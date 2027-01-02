@@ -154,6 +154,7 @@ private fun DialRegionList(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
+            colors = accentFieldColors(),
         )
         // Opens on the current country, a couple of rows down so it is not glued to the top.
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = (sorted.indexOf(selected) - 2).coerceAtLeast(0))

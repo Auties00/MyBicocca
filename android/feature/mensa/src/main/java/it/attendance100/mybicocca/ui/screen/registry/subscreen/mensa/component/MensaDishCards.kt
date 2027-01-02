@@ -92,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Whether a dish can be ordered where the user is ordering from. Provided by the Mensa page, which
@@ -258,7 +259,7 @@ internal fun MensaDishPlateCard(
                         Text(
                             text = badge.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = scheme.tertiary,
+                            color = scheme.accentText(scheme.tertiary),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),

@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * Terminal result page for an in-sheet action: the same cookie-icon empty-state visual as
@@ -48,9 +49,8 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
  * "Chiudi" as the connected leading half of the pair. An Error without a body falls back to
  * the friendly message derived from its cause.
  *
- * Brand-red fills keep explicit white content in the light scheme (onPrimary resolves to
- * black-on-red in the dark scheme), and the retry button holds the brand fill while disabled
- * mid-retry instead of dimming under its spinner.
+ * The retry button holds the brand fill while disabled mid-retry instead of dimming under its
+ * spinner.
  *
  * @param retryInProgress while true the "Riprova" button shows a spinner and both actions
  * disable — the caller is performing (or deliberately holding a loading beat over) the retry.
@@ -72,7 +72,7 @@ fun SheetResultPage(
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
     val icon: ImageVector
     val container: Color
@@ -91,7 +91,7 @@ fun SheetResultPage(
         is SheetOutcome.Unclear -> {
             icon = Icons.Outlined.WarningAmber
             container = registryAccent(RegistryAccent.Warning).copy(alpha = 0.16f)
-            onContainer = registryAccent(RegistryAccent.Warning)
+            onContainer = scheme.accentMark(registryAccent(RegistryAccent.Warning), tint = 0.16f)
         }
         is SheetOutcome.Error -> {
             icon = Icons.Outlined.ErrorOutline

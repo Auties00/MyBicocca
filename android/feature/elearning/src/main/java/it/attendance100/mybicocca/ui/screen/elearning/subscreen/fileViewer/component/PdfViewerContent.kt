@@ -55,6 +55,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.settings.PdfPagerOrientation
 import it.attendance100.mybicocca.domain.model.settings.PdfThemeMode
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -321,7 +322,7 @@ private fun PdfPage(document: PdfDocument, index: Int, widthPx: Int, isDarkTheme
                     )
             )
         } else {
-            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(28.dp))
         }
     }
 }

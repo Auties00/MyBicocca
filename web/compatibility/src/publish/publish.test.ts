@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { encode } from 'uqr';
 import { GROUPS, SETUP_STOPPED_STEP, groupOf, jobName, targetOfJob } from '../config/groups.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
-import { PAGE_FILES, writePage } from './page/write.ts';
+import { FONTS, PAGE_FILES, pageFile, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { summaryText } from './comment.ts';
@@ -334,7 +334,7 @@ describe('the report page', () => {
 	test('loads nothing from elsewhere, and puts what the files say on screen as text only', () => {
 		const html = page('index.html');
 		// Its own files, and GitHub's public API for the checks as they go: nothing else.
-		assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https:\/\/api\.github\.com; base-uri 'none'; form-action 'none'">/);
+		assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self' https:\/\/api\.github\.com; base-uri 'none'; form-action 'none'">/);
 		assert.doesNotMatch(html.replace(' https://api.github.com;', ';'), /<script>|<style>|https?:\/\//);
 		for (const file of ['page.js', 'guard.js', 'progress.js']) {
 			const js = page(file);
@@ -667,7 +667,7 @@ describe('the report page', () => {
 		assert.match(js, /const byHand = view\.state \? \[\] : byHandOf\(r\)\.filter\(finds\);/);
 	});
 
-	test('a preview’s commit is said only when older than the commit the page shows; tiles come out even; headings count the rows', async () => {
+	test('each build stands in the step that makes it, an older one marked with its commit; headings count the rows', async () => {
 		const p = progressOf();
 		const here = new URL('https://r2.example/web-compatibility/pr/9/');
 		const newer = 'c'.repeat(40);
@@ -687,11 +687,88 @@ describe('the report page', () => {
 		files['../../runs/7/1/report.json'] = { version: 1, sha: older, state: 'done', devices: [] };
 		const read = await p.readBeside({ here, get, runFolder: (f: string) => /^\.\.\/\.\.\/runs\/\d+\/\d+\/$/.test(f) });
 		assert.deepEqual([read.links.landing.older, read.links.android.older], [false, true]);
+		const js = page('page.js');
+		// No row of tiles: each build in its step, the web app's two at the previews, the APKs at theirs, the landing page at its own.
+		assert.doesNotMatch(js, /class: 'tiles?\b|function previews\(/);
+		assert.deepEqual([...js.matchAll(/^\t\t'?([\w-]+)'?: \[(?:\n\t\t\t)?\{ name: '([^']+)'/gm)].map((m) => [m[1], m[2]]), [
+			['web-preview', 'Web app'],
+			['apks', 'Android demo'],
+			['landing', 'Landing page']
+		]);
+		// Older than the commit shown, at once (a push seen while the page is open too, before R2 is read again): still to be opened, marked with its commit.
+		assert.match(js, /const shownSha = state\.head\?\.sha \?\? state\.report\?\.sha;/);
+		assert.match(js, /const older = typeof link\.sha === 'string' && !!shownSha && link\.sha !== shownSha;/);
+		assert.match(js, /`From \$\{link\.sha\.slice\(0, 7\)\}`/);
+		assert.match(js, /if \(live\.sha && live\.sha !== sha\) state\.pushed = sha;/, 'a push seen while open, said in the head');
+		// A folded section still shows the steps that make something, with what they made.
+		assert.match(js, /const visible = unfolded \? ordered : ordered\.filter\(\(x\) => x\.builds\);/);
+		// Each thing counted once: a heading counts its steps as the chips do (not the part that sums them up
+		// unless it alone failed, nor the devices' row, whose devices their own block counts), and shows no other.
+		assert.match(js, /const all = section\.parts\.filter\(counted\)\.map\(\(p\) => p\.state\);/);
+		assert.match(js, /\.filter\(\(p\) => counted\(p\) && shown\(view, `\$\{section\.label\} \$\{p\.label\}`, FILTER\[p\.state\]\)\)/);
+		// The two sentences of the progress card, each where it applies, not as a card of their own.
+		assert.doesNotMatch(js, /Devices start once the web checks pass\./);
+		assert.match(js, /'Start once the web checks pass'/);
+		assert.match(js, /going \? 'Problems, pictures and films come with the report, at the end\.' : ''/);
+	});
+
+	test('a redraw leaves the reader where they were: in the table, in the chips, in the search beside an open sheet', () => {
+		const js = page('page.js');
+		// The place in the devices' table and in the line of chips, kept; a chip just chosen in sight.
+		assert.match(js, /const kept = \['\.matrix-box', '\.chips'\]\.map\(/);
+		assert.match(js, /if \(el\) Object\.assign\(el, \{ scrollTop: top, scrollLeft: left \}\);/);
+		assert.match(js, /main\.replaceChildren\(\.\.\.blocks\.filter\(Boolean\)\);\n\t\tif \(window\.scrollY !== y\) window\.scrollTo\(0, y\);/, 'the page’s own place');
+		assert.match(js, /el\.focus\(\{ preventScroll: true \}\);/, 'the focus given back without scrolling');
+		// Beside the page (from 1920) Close takes the focus only when the sheet has just opened; where it lies
+		// is chosen again when the window crosses 1920; its opener is the control outside it pressed last.
+		assert.match(js, /if \(!sheet\.contains\(doc\.activeElement\) && \(fresh \|\| !docks\.matches\)\) doc\.getElementById\('sheet-close'\)\.focus\(\);/);
+		assert.match(js, /docks\.addEventListener\('change', placeSheet\);/);
+		assert.match(js, /if \(\(sheet\.hidden \|\| openId !== id\) && !sheet\.contains\(doc\.activeElement\)\) opener = pressed \?\? doc\.activeElement\?\.dataset\?\.key \?\? /);
+		// Over the page, everything beside the sheet out of reach (Safari's Tab passes a guard); in reach again before the focus goes back.
+		assert.match(js, /const reach = \(open\) => behind\(\)\.forEach\(\(el\) => \(el\.inert = !open\)\);/);
+		assert.match(js, /reach\(true\);\n\t\t\/\/ Back to the control that opened it, drawn anew since by its key, and in sight\.\n\t\tif \(opener\) focusKey\(opener, true\);/);
+		assert.match(js, /if \(scroll\) el\.scrollIntoView\(\{ block: 'nearest' \}\);/);
+		assert.match(page('page.css'), /main \[data-key\] \{ scroll-margin: 76px 0 16px; \}/, 'below the top bar');
+		// A device waiting and one running whose areas are not known look alike, empty and quiet: no field of
+		// theirs has the colour of work; "Running" is said once, by its State.
+		assert.match(js, /\? \{ cls: 'pending', text: '', label: `\$\{STATE_WORD\[stateOf\(d\)\]\.toLowerCase\(\)\}, no result yet` \}/);
+		assert.doesNotMatch(js, /cls: 'running', text: '…'/);
+		assert.doesNotMatch(page('page.css'), /\.cell\.running|\.bar \.running/);
+		// In the strips too, nothing to check there (a thin line) is not drawn as no result yet (an empty field).
+		assert.match(page('page.css'), /\.bar \.none \{ height: 2px; background: var\(--hairline-strong\); \}/);
+		// The row opened brought into sight: the one of its controls the page shows (table or strips).
+		assert.match(js, /\.find\(\(x\) => x\.getClientRects\(\)\.length\)\?\.scrollIntoView\(\{ block: 'center' \}\)/);
+		assert.match(js, /if \(!docked && !sheet\.contains\(doc\.activeElement\)\) doc\.getElementById\('sheet-close'\)\.focus\(\);/);
+		// The devices' heading keeps the focus its row gives it; the tabs' panels are panels.
+		assert.match(js, /h\('h2', \{ id: 'devices-title', tabindex: '-1', 'data-key': 'devices-title' \}/);
+		assert.match(js, /role: tabs \? 'tabpanel' : undefined/);
+		// The State column in sight however long the names, and the table as strips below its own room.
 		const css = page('page.css');
-		for (const n of [2, 3, 4, 5]) assert.match(css, new RegExp(`\\.tiles\\.n${n} \\{ grid-template-columns: repeat\\(${n}, 1fr\\); \\}`));
-		assert.match(css, /\.tiles \.tile:last-child:nth-child\(odd\) \{ grid-column: 1 \/ -1; \}/, 'on a phone an odd last tile over the full width');
-		assert.match(page('page.js'), /class: `tiles n\$\{Math\.min\(shown\.length, 5\)\}`/);
-		assert.match(page('page.js'), /const all = \[\.\.\.section\.parts\.map\(\(p\) => p\.state\)/, 'a section’s heading counts every row it shows');
+		assert.match(css, /\.matrix td\.total, \.matrix thead th:last-child \{ position: sticky; right: 0;/);
+		assert.match(css, /@container \(width < 54em\) \{ \.matrix-box, \.legend \{ display: none; \} \.device-list \{ display: grid; \} \}/);
+		// The commit before's devices quieter without losing contrast: no opacity.
+		assert.match(css, /\.devices-card\.older \.devices-body \{ filter: saturate\(0\.15\); \}/);
+	});
+
+	test('in the web app’s own style: its tokens as tokens.css has them, its two faces from its own fonts', () => {
+		const css = page('page.css');
+		const tokens = readFileSync(fileURLToPath(new URL('../../../packages/styles/src/tokens.css', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
+		// Every colour, type, space, radius and motion value of the app's first two :root blocks, the same here.
+		const declared = (text: string) => new Map([...text.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2].replace(/\s+/g, ' ').trim()]));
+		const app = declared(tokens.split('@media (color-gamut: p3)')[0].split(/\[data-palette='oceano'\]/)[0] + tokens.split('/* Type.')[1].split('--gutter: 16px;')[0]);
+		const ours = declared(css);
+		assert.ok(app.size > 120, String(app.size));
+		for (const [name, value] of app) assert.equal(ours.get(name), value, name);
+		// The faces beside the page, the app's own files; nothing from elsewhere.
+		const urls = [...css.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
+		assert.deepEqual(urls, ['instrument-sans.woff2', 'newsreader.woff2']);
+		for (const f of urls) assert.ok((PAGE_FILES as readonly string[]).includes(f), f);
+		for (const [file, app] of Object.entries(FONTS)) assert.ok(pageFile(file as (typeof PAGE_FILES)[number]).equals(readFileSync(fileURLToPath(new URL(`../../../apps/consumer/static/fonts/${app}`, import.meta.url)))), file);
+		// No title block: the pull request and commit in the top bar, the state in the tab, the chips, and a heading for screen readers.
+		assert.match(page('page.js'), /return h\('h1', \{ class: 'sr', id: 'verdict-title', text:/);
+		assert.match(page('index.html'), /<p class="where" id="where"><\/p>/);
+		// Motion stilled where asked.
+		assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n\t\*, ::before, ::after \{ animation-duration: 0s !important;/);
 	});
 
 	test('never says all passed without the list of checks', () => {

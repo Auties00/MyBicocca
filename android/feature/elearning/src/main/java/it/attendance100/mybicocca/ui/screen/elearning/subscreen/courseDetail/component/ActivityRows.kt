@@ -47,6 +47,7 @@ import it.attendance100.mybicocca.domain.model.elearning.forum.ForumType
 import it.attendance100.mybicocca.domain.model.elearning.grade.GradeItem
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.ui.component.shape.OrganicShapes
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -113,7 +114,7 @@ fun AssignmentRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = when {
                             overdue -> scheme.error
-                            dueSoon -> scheme.tertiary
+                            dueSoon -> scheme.accentText(scheme.tertiary)
                             else -> scheme.onSurfaceVariant
                         },
                         fontStyle = FontStyle.Italic,
@@ -310,7 +311,7 @@ fun QuizRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = when {
                         closed && !completed -> scheme.error
-                        closingSoon -> scheme.tertiary
+                        closingSoon -> scheme.accentText(scheme.tertiary)
                         else -> scheme.onSurfaceVariant
                     },
                     fontStyle = FontStyle.Italic,

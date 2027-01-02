@@ -56,6 +56,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
 import it.attendance100.mybicocca.ui.component.input.ConsentCheckboxCard
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
@@ -66,6 +67,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.durat
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -163,6 +165,7 @@ internal fun ConfirmPage(
                     singleLine = true,
                     enabled = !submitting,
                     modifier = Modifier.fillMaxWidth(),
+                    colors = accentFieldColors(),
                 )
             }
 
@@ -178,6 +181,7 @@ internal fun ConfirmPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(LibraryTestTags.CONFIRM_PHONE_FIELD),
+                    colors = accentFieldColors(),
                 )
             }
 
@@ -299,7 +303,7 @@ private fun ConsentRow(
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val linkStyles = TextLinkStyles(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold))
+    val linkStyles = TextLinkStyles(SpanStyle(color = scheme.accentText(), fontWeight = FontWeight.SemiBold))
 
     val label = agreement.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.library_terms)
     val fullText = stringResource(R.string.library_accept, label)

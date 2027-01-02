@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.SearchRow
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /** Width of one ancestry gutter column in the results tree. */
 private val RailStep = 14.dp
@@ -70,17 +71,18 @@ fun SearchTreeCategoryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val tint = if (row.isMatch) 0.16f else 0.10f
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = if (row.isMatch) 0.16f else 0.10f)),
+                        .background(accent.copy(alpha = tint)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.FolderOpen,
                         contentDescription = null,
-                        tint = accent,
+                        tint = scheme.accentMark(accent, tint),
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -140,7 +142,7 @@ fun SearchTreeCourseRow(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                         contentDescription = null,
-                        tint = accent,
+                        tint = scheme.accentMark(accent, tint = 0.16f),
                         modifier = Modifier.size(16.dp),
                     )
                 }

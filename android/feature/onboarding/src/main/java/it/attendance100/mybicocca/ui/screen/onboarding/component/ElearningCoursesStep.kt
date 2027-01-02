@@ -80,6 +80,8 @@ import it.attendance100.mybicocca.ui.screen.onboarding.overview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.io.IOException
 
 /**
@@ -459,7 +461,7 @@ private fun CourseHeader(group: ElearningCourseGroup) {
             text = italianTitleCase(group.name),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = scheme.primary,
+            color = scheme.accentText(),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
@@ -507,7 +509,7 @@ private fun ElearningSpaceRow(
                     text = spaceRoleLabel(space.role, space.unitCode, space.variant, space.studentsOwn, space.host),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (item.toFollow) FontWeight.SemiBold else null,
-                    color = if (item.toFollow) scheme.primary else scheme.onSurfaceVariant,
+                    color = if (item.toFollow) scheme.accentText() else scheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -523,7 +525,7 @@ private fun ElearningSpaceRow(
                     text = stringResource(item.status.label),
                     style = MaterialTheme.typography.bodySmall,
                     color = when (item.status) {
-                        ElearningSpaceStatus.Enrolled -> scheme.primary
+                        ElearningSpaceStatus.Enrolled -> scheme.accentText()
                         ElearningSpaceStatus.Failed -> scheme.error
                         else -> scheme.onSurfaceVariant
                     },
@@ -588,7 +590,7 @@ private fun IconTile(icon: ImageVector, highlighted: Boolean) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (highlighted) scheme.primary else scheme.onSurfaceVariant,
+            tint = if (highlighted) scheme.accentMark(tint = 0.16f) else scheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
     }

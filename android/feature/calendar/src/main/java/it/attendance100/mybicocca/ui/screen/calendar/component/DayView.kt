@@ -50,6 +50,7 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -282,6 +283,11 @@ private fun DayStripCarousel(
                                 .height(StripRowHeight),
                             contentPadding = PaddingValues(0.dp),
                             leadingSpacerWidth = 0.dp,
+                            highlightOf = { day ->
+                                val position = dayPos - PAGER_ANCHOR
+                                val distance = (day.toEpochDay() - anchorDay.toEpochDay()) - position
+                                (1f - abs(distance)).coerceIn(0f, 1f)
+                            },
                         )
                     }
                 }

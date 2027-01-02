@@ -56,6 +56,7 @@ import it.attendance100.mybicocca.ui.screen.profile.component.WaveOrigin
 import it.attendance100.mybicocca.ui.screen.profile.component.WaveRenderMode
 import it.attendance100.mybicocca.ui.screen.profile.component.WaveStep
 import it.attendance100.mybicocca.ui.screen.profile.component.toKotlinCode
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.Instant
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -527,7 +528,7 @@ private fun TunerSectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.accentText(),
     )
 }
 

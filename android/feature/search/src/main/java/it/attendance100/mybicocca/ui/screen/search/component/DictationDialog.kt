@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -137,8 +136,7 @@ fun DictationDialog(
 }
 
 /**
- * The close action stays brand red with explicit white content: the M3 error role shifts pink
- * in dark schemes, and onPrimary resolves to black-on-red there.
+ * The close action stays in the accent color: the M3 error role shifts pink in dark schemes.
  */
 @Composable
 private fun DictationCard(
@@ -177,7 +175,7 @@ private fun DictationCard(
                     onClick = { haptic.tap(); onFinish() },
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) { Text(stringResource(R.string.common_close)) }
             }
