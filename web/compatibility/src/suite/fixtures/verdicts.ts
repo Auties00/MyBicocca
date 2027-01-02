@@ -123,6 +123,7 @@ const device = {
 const site = {
 	errors: [],
 	sourceless: [],
+	left: [],
 	language: 'it',
 	versions: {},
 	url: (build: string, at: string) => `http://127.0.0.1/${build}/${at}`,

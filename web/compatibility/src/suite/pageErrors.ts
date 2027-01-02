@@ -1,5 +1,5 @@
 // What the page's exceptions leave a scenario to answer for: all of them, but those the browser's own
-// console names as a script of the browser's.
+// console names as a script of the browser's, and those Firefox brought about as it left a page.
 import type { Device, Thrower } from '../devices/device.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import type { Site } from '../site/contract.ts';
@@ -10,10 +10,11 @@ import type { Site } from '../site/contract.ts';
  * browser's console said about then.
  */
 export async function pageErrors(
-	site: Pick<Site, 'errors' | 'sourceless'>,
+	site: Pick<Site, 'errors' | 'sourceless' | 'left'>,
 	device: Pick<Device, 'ownErrors'>,
 	note: (line: string) => void
 ): Promise<string[]> {
+	for (const entry of site.left) note(`Not the page's: Firefox ended its script as it left it: ${entry}`);
 	const left = [...site.errors];
 	if (!site.sourceless.length || !device.ownErrors) return left;
 	const errors = [...site.sourceless];

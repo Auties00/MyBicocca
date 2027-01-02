@@ -188,7 +188,7 @@ export class AppLock {
 			checkIdle();
 			if (!this.locked) this.#touch(now);
 		};
-		// By Svelte's `on`: the app must lock whatever Svelte is doing as the event comes.
+		// By Svelte's `on`: the app must lock also where Firefox left a computation unended (data/cutShort.svelte.ts).
 		on(
 			document,
 			'visibilitychange',

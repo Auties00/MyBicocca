@@ -9,7 +9,7 @@ const target = targets.find((one) => one.id === process.env.MYBICOCCA_FIXTURE_TA
 begin({
 	target,
 	screen: target.kind === 'android' ? target.screens[0] : target.kind === 'ios' ? target.screen : undefined,
-	site: { versions: {}, errors: [], sourceless: [] } as unknown as Site,
+	site: { versions: {}, errors: [], sourceless: [], left: [] } as unknown as Site,
 	results: '.',
 	restartsLeft: 0,
 	unprevented: new Set(),

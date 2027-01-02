@@ -163,6 +163,7 @@ class TestSite implements Site {
 
 	readonly errors: string[] = [];
 	readonly sourceless: SourcelessError[] = [];
+	readonly left: string[] = [];
 	readonly requests: string[] = [];
 	readonly probe?: ProbeServer;
 
@@ -311,6 +312,7 @@ class TestSite implements Site {
 		Object.assign(this, this.#defaults());
 		this.errors.length = 0;
 		this.sourceless.length = 0;
+		this.left.length = 0;
 		this.#droppedErrors = 0;
 		this.#asked.clear();
 		this.#university?.reset();
@@ -477,6 +479,10 @@ class TestSite implements Site {
 		if (generation < this.#generation) return c.body(null, 204);
 		if (kind === 'outside') {
 			this.#outside(message, page, stack ?? '', c.req.header('user-agent'));
+			return c.body(null, 204);
+		}
+		if (kind === 'left') {
+			keep(this.left, `#${generation} ${clip(message, 2000)} (${clip(page, 300)}, ${Math.round(at)} ms)`, ERRORS_KEPT);
 			return c.body(null, 204);
 		}
 		const entry =

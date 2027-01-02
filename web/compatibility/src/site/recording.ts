@@ -9,7 +9,7 @@ import type { ErrorReport } from '../page/options.ts';
  * document that sent it. Lengths are clipped here rather than refused: a long error is still an error.
  */
 export const Report: z.ZodType<ErrorReport & { generation?: number }> = z.object({
-	kind: z.enum(['exception', 'rejection', 'console', 'setup', 'outside']),
+	kind: z.enum(['exception', 'rejection', 'console', 'setup', 'outside', 'left']),
 	page: z.string(),
 	message: z.string(),
 	stack: z.string().optional(),

@@ -105,9 +105,10 @@ export interface ErrorReport {
 	/**
 	 * exception: uncaught (window `error`); rejection: a promise rejected that no handler took;
 	 * console: `console.error`; setup: a part of the setup itself failed; outside: something was asked of
-	 * another host, and stopped (`message` is its address).
+	 * another host, and stopped (`message` is its address); left: an exception that Firefox brought about
+	 * itself as it left the page (errorLog.ts).
 	 */
-	kind: 'exception' | 'rejection' | 'console' | 'setup' | 'outside';
+	kind: 'exception' | 'rejection' | 'console' | 'setup' | 'outside' | 'left';
 	/** `location.pathname + location.search` of the document that reported it. */
 	page: string;
 	/** At most 2000 characters. */

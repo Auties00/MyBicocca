@@ -4,6 +4,7 @@ import '#lib/polyfills.ts';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { version } from '$app/env';
 import { updated } from '$app/state';
+import { reloadIfCutShort } from '#lib/data/cutShort.svelte.ts';
 import { failedCode, installPreloadRecovery, isCodeLoadError } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { sweepHandoffs } from '#lib/features/auth/moodleHandoffStore.ts';
@@ -22,6 +23,7 @@ import { m } from '#lib/paraglide/messages.js';
 export const init: ClientInit = async () => {
 	installSignInDocument();
 	installTelemetry();
+	reloadIfCutShort();
 	installPreloadRecovery({ isStale: () => updated.check(), version });
 	installPressWhileTyping();
 	installOpenerTracking();

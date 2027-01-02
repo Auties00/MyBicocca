@@ -98,6 +98,7 @@ const sourceless: { entry: string; at: number }[] = [];
 const site = {
 	errors,
 	sourceless,
+	left: [],
 	requests: [],
 	worker: [],
 	answers: 0,

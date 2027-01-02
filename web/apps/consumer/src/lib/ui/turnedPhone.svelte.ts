@@ -191,8 +191,9 @@ export const phoneTurned = new TurnedPhone();
 export function followPhone(): () => void {
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	const look = () => {
-		// Untracked: an event can come while Svelte works something out, and it lets no state be set then
-		// (Firefox 120, `state_unsafe_mutation` from here, CI run 53017330283).
+		// Untracked: Firefox can end the script of a page it is leaving inside a computation, which then counts
+		// as still under way, and Svelte lets no state be set then (data/cutShort.svelte.ts; most likely what
+		// Firefox 120 threw from here, `state_unsafe_mutation`, CI run 53017330283).
 		untrack(() => phoneTurned.look());
 		for (const timer of timers) clearTimeout(timer);
 		timers = LOOK_AGAIN.map((delay) => setTimeout(() => phoneTurned.look(), delay));

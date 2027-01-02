@@ -18,15 +18,15 @@ function explain(value: unknown): { message: string; stack?: string } {
 }
 
 /** Sends one report. A beacon outlives the page; where it is refused, fetch with keepalive. */
-export function report(kind: ErrorReport['kind'], message: string, stack?: string) {
+export function report(kind: ErrorReport['kind'], message: string, stack?: string, at = now()) {
 	const body: ErrorReport = {
 		kind,
 		page: location.pathname + location.search,
 		message: message.slice(0, 2000),
-		at: now()
+		at
 	};
 	// Not `Date`, which a scenario may have set (`clock`).
-	if (performance.timeOrigin) body.thrown = Math.round(performance.timeOrigin + performance.now());
+	if (performance.timeOrigin) body.thrown = Math.round(performance.timeOrigin + at);
 	if (stack) body.stack = stack.slice(0, 4000);
 	const generation = window.__ciSetup?.generation;
 	if (typeof generation === 'number') body.generation = generation;
@@ -58,6 +58,33 @@ export function guarded(part: string, run: () => void) {
 	}
 }
 
+/** How long an error that Firefox may have brought about itself waits for its page to be left. */
+const LEAVING_MS = 1000;
+
+/**
+ * Firefox ends a page's running script as its tab is sent elsewhere (Back, the address bar: its pref
+ * `dom.ipc.cancel_content_js_when_navigating`), and no `finally` block runs. Ended inside one of Svelte's
+ * computations, Svelte takes that one for still under way, and each timer of the page that sets state then
+ * throws `state_unsafe_mutation`, until the next page comes (CI run 53256142926: three within 35 ms). So in
+ * Firefox that error waits a second: where its page is left by then it is told as `left`, which the report notes
+ * and no scenario fails for; on a page that stays it is reported as any other.
+ */
+const mayBeCut = (message: string) =>
+	/Firefox\//.test(navigator.userAgent) && message.includes('state_unsafe_mutation');
+
+/** Calls `stays` in a second, or `left` as the page is left before that. */
+function onceKnown(stays: () => void, left: () => void) {
+	const leaving = () => {
+		clearTimeout(timer);
+		left();
+	};
+	const timer = setTimeout(() => {
+		removeEventListener('pagehide', leaving);
+		stays();
+	}, LEAVING_MS);
+	addEventListener('pagehide', leaving, { once: true });
+}
+
 /** Errors, rejections and console.error, reported; the page's trace noted. */
 export function reporting() {
 	// A ResizeObserver that answers a frame late is reported as an error, and older browsers do so a
@@ -73,7 +100,15 @@ export function reporting() {
 		// Where it was thrown, when it has no stack: nowhere for a script whose errors the browser keeps
 		// to itself ("Script error.": another origin's, or one the web inspector ran).
 		const where = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : NO_SOURCE;
-		report('exception', event.message, error?.stack || where);
+		const stack = error?.stack || where;
+		const at = now();
+		if (!mayBeCut(event.message)) return report('exception', event.message, stack, at);
+		note('held back for a second', error ?? event.message);
+		const tell = (kind: ErrorReport['kind']) => report(kind, event.message, stack, at);
+		onceKnown(
+			() => tell('exception'),
+			() => tell('left')
+		);
 	});
 	// After the page's own listeners: one that recovers (a reload) takes the rejection from the report.
 	addEventListener('unhandledrejection', (event) =>

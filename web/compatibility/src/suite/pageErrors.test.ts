@@ -7,7 +7,7 @@ const sourceless = [
 	{ entry: entry('/services'), at: 1000 },
 	{ entry: entry('/services'), at: 9000 }
 ];
-const site = { errors: ['#2 console: Error: the app said so', ...sourceless.map((e) => e.entry)], sourceless };
+const site = { errors: ['#2 console: Error: the app said so', ...sourceless.map((e) => e.entry)], sourceless, left: [] };
 
 test("an error the browser's console names as its own is set aside, and noted", async () => {
 	const notes: string[] = [];
@@ -39,5 +39,12 @@ test('no console, or one that cannot be read, leaves every error', async () => {
 
 test('an error with a source is never asked about', async () => {
 	const ownErrors = async () => assert.fail('asked');
-	assert.deepEqual(await pageErrors({ errors: ['#2 exception: TypeError: x'], sourceless: [] }, { ownErrors }, () => {}), ['#2 exception: TypeError: x']);
+	assert.deepEqual(await pageErrors({ errors: ['#2 exception: TypeError: x'], sourceless: [], left: [] }, { ownErrors }, () => {}), ['#2 exception: TypeError: x']);
+});
+
+test('what Firefox brought about as it left a page fails nothing, and is noted one by one', async () => {
+	const notes: string[] = [];
+	const left = ['#2 Error: a (/elearning, 772 ms)', '#2 Error: a (/elearning, 799 ms)'];
+	assert.deepEqual(await pageErrors({ errors: [], sourceless: [], left }, {}, (line) => notes.push(line)), []);
+	assert.deepEqual(notes, left.map((entry) => `Not the page's: Firefox ended its script as it left it: ${entry}`));
 });
