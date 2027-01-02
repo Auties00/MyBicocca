@@ -32,6 +32,10 @@ function notThePages(target: EventTarget | null): boolean {
  * measured: a finger drew the page up twice at the furthest it goes, the document goes on below the
  * window, and the browser's bar is still there. Where the bar folds, the first of the two folds it.
  *
+ * Looked at as the finger leaves the page and again once the scrolling has ended: as it leaves, Firefox
+ * often tells the page a place 9 to 18 px short of the one it stands at, and by that alone five fingers
+ * on a short page gave it no room in 2 of 3 openings.
+ *
  * The room goes as the bar does fold: the window grows by what the page loses, and its last line stays at
  * the window's foot. A keyboard leaves it, and a phone turned has it as high as the bar then is.
  */
@@ -40,6 +44,8 @@ export function keepEndInReach(): () => void {
 	const body = document.body;
 	let from: number | undefined;
 	let triedBefore = false;
+	/** A finger drew the page up, and has not been seen at the furthest. */
+	let drew = false;
 	/** Kept until the window changes: to measure it lays the page out. */
 	let whole: number | undefined;
 	const bar = () => (whole ??= windowWithoutBar()) - window.innerHeight;
@@ -52,6 +58,7 @@ export function keepEndInReach(): () => void {
 			body.style.paddingBlockEnd = now > 2 ? `${now}px` : '';
 	};
 	const start = (event: TouchEvent) => {
+		if (drew) triedBefore = drew = false;
 		from =
 			event.touches.length === 1 && !notThePages(event.target)
 				? event.touches[0].clientY
@@ -61,21 +68,30 @@ export function keepEndInReach(): () => void {
 		const up = from === undefined ? 0 : from - event.changedTouches[0].clientY;
 		from = undefined;
 		if (up < DRAWN_UP_PX || pinched()) return;
+		drew = true;
+		look();
+	};
+	const look = () => {
+		if (!drew) return;
 		const below = root.scrollHeight - window.innerHeight - window.scrollY;
 		// Near its end alone is there more to ask; a keyboard takes more than any bar.
 		const near = below > 2 && below < KEYBOARD_OCCLUSION_THRESHOLD_PX;
 		const stays = near && bar() > 2 && bar() < KEYBOARD_OCCLUSION_THRESHOLD_PX;
 		const furthest = stays ? Math.max(0, root.scrollHeight - window.innerHeight - bar()) : 0;
 		const outOfReach = stays && Math.abs(window.scrollY - furthest) <= 2;
-		if (outOfReach && triedBefore) body.style.paddingBlockEnd = `${bar()}px`;
-		triedBefore = outOfReach;
+		if (!outOfReach) return;
+		if (triedBefore) body.style.paddingBlockEnd = `${bar()}px`;
+		triedBefore = true;
+		drew = false;
 	};
 	window.addEventListener('touchstart', start, { passive: true });
 	window.addEventListener('touchend', end, { passive: true });
+	window.addEventListener('scrollend', look);
 	window.addEventListener('resize', resized);
 	return () => {
 		window.removeEventListener('touchstart', start);
 		window.removeEventListener('touchend', end);
+		window.removeEventListener('scrollend', look);
 		window.removeEventListener('resize', resized);
 		body.style.paddingBlockEnd = '';
 	};

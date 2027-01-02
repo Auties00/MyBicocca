@@ -91,6 +91,37 @@ it('does so on a page that is longer than the window, yet shorter than without t
 	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
 });
 
+it('sees a page at its furthest once the scrolling has ended, if not as the finger leaves it', () => {
+	const late = (told: number, rests: number) => {
+		page.scrolled = told;
+		draw(300);
+		page.scrolled = rests;
+		listeners.get('scrollend')!();
+	};
+	late(214, 224.8);
+	expect(room()).toBe('');
+	// One finger counts once, however often the scrolling ends.
+	listeners.get('scrollend')!();
+	expect(room()).toBe('');
+	late(201, 224.8);
+	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
+});
+
+it('wants the two fingers one after the other at the furthest', () => {
+	draw(300);
+	page.scrolled = 120;
+	draw(300);
+	listeners.get('scrollend')!();
+	page.scrolled = 224.8;
+	draw(300);
+	expect(room()).toBe('');
+	// The scrolling a script or a wheel does is no finger's.
+	listeners.get('scrollend')!();
+	expect(room()).toBe('');
+	draw(300);
+	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
+});
+
 it('leaves every other page as it is', () => {
 	const twice = (by = 300, fingers = 1) => {
 		draw(by, fingers);
