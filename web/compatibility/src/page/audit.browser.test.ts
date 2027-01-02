@@ -585,6 +585,39 @@ inBrowsers(() => {
 		assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'in sight under the bar');
 	});
 
+	test('a page\'s end is looked at where a finger left it, with what a bar at the foot of the window covers', async () => {
+		await open('clean');
+		const left = async (scrolled: number, bar: string) => {
+			await browser.execute(
+				(scrolled, bar) => {
+					document.querySelector('.foot')?.remove();
+					const main = document.querySelector('main')!;
+					main.innerHTML = '<p style="height:2000px;margin:0">Long</p><a href="#end" style="display:block;width:200px;height:20px">The last words</a>';
+					document.body.style.margin = '0';
+					main.style.cssText = 'margin:0;padding:0 0 100px';
+					const foot = Object.assign(document.createElement('nav'), { className: 'foot', textContent: 'Foot' });
+					foot.style.cssText = 'height:50px;bottom:0;background:#fff;' + bar;
+					(bar.includes('sticky') ? main : document.body).append(foot);
+					const end = document.querySelector('main a')!.getBoundingClientRect().bottom + scrollY;
+					// Scrolled so that the last words end `scrolled` px above the window's foot.
+					scrollTo({ top: end - innerHeight + scrolled, behavior: 'instant' });
+				},
+				scrolled,
+				bar
+			);
+			return call('endAsLeft');
+		};
+		const fixed = 'position:fixed;left:0;right:0';
+		const under = await left(40, fixed);
+		assert.deepEqual(under.under, { at: 'a "The last words"', by: 'nav.foot "Foot"', px: 10 });
+		assert.equal(under.scrolled, await browser.execute(() => Math.round(scrollY)), 'nothing was scrolled');
+		assert.ok(under.kept <= 1, 'no bar of the browser over a page in a desktop window');
+		assert.equal((await left(60, fixed)).under, undefined, 'clear of it');
+		assert.equal((await left(40, 'position:fixed;left:300px;right:0')).under, undefined, 'beside it');
+		assert.equal((await left(40, 'position:sticky')).under?.by, 'nav.foot "Foot"', 'a bar that sticks');
+		await open('clean');
+	});
+
 	test('the audit looks at the buttons of the map without scrolling the box round its lowered sheet', async () => {
 		await open('ends');
 		await browser.execute(() => {

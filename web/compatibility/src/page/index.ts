@@ -33,6 +33,7 @@ import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, paint, repaintOver, target } from './marks.ts';
 import { fillWindow, inReach, liftFromBottom, panFrom, seek, unseen } from './seek.ts';
 import { holdToast, keepToast, letToastGo, toastOver } from './toasts.ts';
+import { endAsLeft } from './ending.ts';
 import { onePlace, onePlaceStill } from './firefoxPlace.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen, sinceScroll } from './press.ts';
@@ -62,6 +63,7 @@ export const api = {
 	liftFromBottom,
 	onePlace,
 	onePlaceStill,
+	endAsLeft,
 	inReach,
 	panFrom,
 	url,

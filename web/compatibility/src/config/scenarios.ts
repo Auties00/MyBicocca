@@ -42,7 +42,7 @@ const ANOTHER_SECTION =
 	'main button.toggle[aria-expanded=false], main nav a[data-section]:not([aria-current])';
 /** An event's details as a popover beside its card (wide layouts; a phone opens a sheet instead). */
 const EVENT_BESIDE = { panel: '[data-event-details]', anchor: 'button.card.selected[data-event]' };
-const startQuiz = [
+export const startQuiz = [
 	press('main button', 'Inizia il tentativo'),
 	confirm,
 	see('main input[type=radio]')

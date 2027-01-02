@@ -143,6 +143,51 @@ function* endsBefore(texts: Element[], main: Element, end: number): Generator<Au
 	if (lowest) yield { rule: 'ends-early', at: describe(lowest), past: Math.round(most) };
 }
 
+/** What a finger left at the window's foot (`endAsLeft`), in CSS pixels. */
+export interface LeftAtEnd {
+	scrolled: number;
+	/** What the browser's own bar keeps of the window. */
+	kept: number;
+	/** The lowest text or control under a bar of the page, and by how much. */
+	under?: { at: string; by: string; px: number };
+}
+
+/**
+ * The page's end where a finger left it: nothing is scrolled here, for a script comes further than a finger in
+ * Firefox with a bar that stays. Any bar of the page counts that stands at the window's foot, fixed or sticky.
+ */
+export function endAsLeft(): LeftAtEnd {
+	const probe = document.createElement('div');
+	probe.style.cssText = 'position:absolute;visibility:hidden;height:100lvh';
+	document.documentElement.append(probe);
+	const kept = Math.round(probe.getBoundingClientRect().height - innerHeight);
+	probe.remove();
+	const left: LeftAtEnd = { scrolled: Math.round(scrollY), kept };
+	const main = document.querySelector('main');
+	if (!main) throw Error('The page has no <main>: nothing to look at the end of');
+	const barOf = (e: Element | null) => {
+		for (let a = e; a && !a.contains(main); a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return a;
+		return undefined;
+	};
+	const bars = new Set<Element>();
+	for (const up of [6, 30, 60])
+		for (let x = 0.05; x < 1; x += 0.1) {
+			const bar = barOf(document.elementFromPoint(innerWidth * x, innerHeight - up));
+			if (bar && bar.getBoundingClientRect().height < 0.6 * innerHeight) bars.add(bar);
+		}
+	const items = [...textsOf(main), ...[...main.querySelectorAll('a,button,label')].filter(shown)].filter((e) => !barOf(e));
+	for (const bar of bars) {
+		const over = bar.getBoundingClientRect();
+		for (const e of items) {
+			const r = e.getBoundingClientRect();
+			const px = Math.round(shownEnd(e, main) - over.top);
+			if (px > 1 && px > (left.under?.px ?? 0) && shownEnd(e, main) > r.top && r.right > over.left && r.left < over.right)
+				left.under = { at: describe(e), by: describe(bar), px };
+		}
+	}
+	return left;
+}
+
 /**
  * What a fixed bar of the page holds has only the window to stay in: Firefox on Android scrolls as far as with
  * its own bars shown, so without them the page ends above the window's foot, and the bar stands under its end.
