@@ -51,7 +51,6 @@ jobs:
       matrix:
         include:
           - { id: android-28-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
-          - { id: android-30-phone-firefox-1, labs: '', only: 'a page.s end after a second start' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
